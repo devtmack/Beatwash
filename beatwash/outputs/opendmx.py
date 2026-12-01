@@ -98,7 +98,8 @@ def diagnose(port: Optional[str], error: str, ports: Optional[List[dict]] = None
             return f"Beatwash is already running and holding {port}.", "Close Beatwash, then run the check again."
         if qlc_running:
             return f"QLC+ is holding {port}.", "Close QLC+, then run the check again."
-        return f"Another program is holding {port}.", "Close any other lighting program (QLC+, Beatwash, FreeStyler), then run the check again."
+        return f"Another program is holding {port}.",\
+            "Close any other lighting program (QLC+, Beatwash, FreeStyler), then run the check again."
     if port and cable and port != cable:
         known = next((p for p in ports if p["device"] == port), None)
         if known is None:
