@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Sequence, Tuple
 
 from .music import MusicState
+from ..safety import max_per_beat
 
 RGB = Tuple[float, float, float]
 
@@ -248,7 +249,7 @@ def fade_out(ctx, p):
 # ============================================================================ gates
 @effect("strobe", "Strobe", "gate", "Fast flashes, in beats", per_beat=4)
 def strobe(ctx, p):
-    on = (ctx.beat * p["per_beat"]) % 1.0 < 0.35
+    on = (ctx.beat * max_per_beat(ctx.music.bpm, p["per_beat"])) % 1.0 < 0.35
     return [on] * ctx.n
 
 
@@ -258,13 +259,13 @@ def strobe_ramp(ctx, p):
     if prog < p["from_bar_fraction"]:
         return [True] * ctx.n
     k = (prog - p["from_bar_fraction"]) / (1 - p["from_bar_fraction"])
-    per_beat = 1 + int(k * 7)               # 1 -> 8 flashes per beat
+    per_beat = max_per_beat(ctx.music.bpm, 1 + int(k * 7))   # 1 -> 8 flashes per beat, capped
     return [(ctx.beat * per_beat) % 1.0 < 0.4] * ctx.n
 
 
 @effect("random_strobe", "Per-fixture strobe", "gate", "Random fixtures flash", per_beat=4, density=0.4)
 def random_strobe(ctx, p):
-    step = int(ctx.beat * p["per_beat"])
+    step = int(ctx.beat * max_per_beat(ctx.music.bpm, p["per_beat"]))
     rng = ctx.rng(step + 7)
     return [rng.random() < p["density"] for _ in range(ctx.n)]
 
