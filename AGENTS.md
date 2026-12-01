@@ -320,7 +320,8 @@ GigBARs (all 11 models, past and current) are covered by `tests/test_gigbar.py`:
 GigBAR, IRC, 2, LT, Flex, Move, Move ILS, Move+ ILS, 3 ILS, Bridge ILS and Bridge Beam ILS.
 Derbies with a colour macro channel show the nearest preset and turn slowly while lit
 (`render._render_parts`). No DMX chart was found for the first GigBAR (it uses the IRC
-chart) or the GigBAR Go ILS (not in the catalog yet).
+chart). A "GigBAR Go ILS" named in one retailer guide has no Chauvet page, manual or listing,
+so it is treated as not a real product.
 
 Later: phrase-color overview, more fixture types (movers are supported),
 pixel effects as effect editor base types, and laser pattern control.
