@@ -98,7 +98,7 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   --out <dir>` starts a sim on a fresh data folder and shoots every page at the four sizes
   below; `--docs` regenerates `docs/screenshots/` at desktop, iPad landscape and phone.
   `--preview ripple,fire` also shoots the effects page with an effect of each named base open
-  and previewing on the 3D stage; CI's `ui` job uploads these for the QLC+ ports as `effect-previews/`.
+  and previewing on the 3D stage.
   Check desktop at 1440x900,
   iPad landscape at 1180x820, iPad portrait at 820x1180, and phone at 390x844.
 
