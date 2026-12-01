@@ -82,4 +82,4 @@
 /* The stage borrowed by another view (setup wizard, effect editor): a fixed share of the
    window, since the kill bar and header no longer sit directly around it. */
 .s3.is-borrowed{height:min(60vh,560px);min-height:360px}
-@media (max-width:900px){.s3.is-borrowed{grid-template-columns:minmax(0,1fr)}.s3.is-borrowed .s3-insp{display:none}}
+@media (max-width:900px){.s3.is-borrowed{grid-template-columns:minmax(0,1fr);height:auto;min-height:0}.s3.is-borrowed .s3-wrap{height:min(50vh,420px)}.s3.is-borrowed .s3-insp{display:none}}

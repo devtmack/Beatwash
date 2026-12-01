@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The setup wizard's API (``/api/setup/*``), added to the app by ``server.create_app``."""
 
 from __future__ import annotations

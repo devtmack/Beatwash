@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Find the offset table for a rekordbox build Beatwash has never seen, with no help.
 
 The DJ only has to use rekordbox normally: load a track and play it. Discovery then

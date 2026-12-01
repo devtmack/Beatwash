@@ -66,7 +66,11 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   simulated time (with link drops) and checks every frame against the strobe and safety
   limits. Its last pass also runs manual cue playbacks (a strobe cue, a moving fader).
   Run it after any engine or safety change.
-- For screenshots, use Playwright against the sim server. Check desktop at 1440x900,
+- For screenshots, use Playwright against the sim server. It is an optional extra, not
+  part of `[dev]`: `pip install -e ".[screenshots]"` then `python -m playwright install
+  chromium` (skip the install where a Chromium is already provided). `python tools/screenshots.py
+  --out <dir>` starts a sim on a fresh data folder and shoots every page at the four sizes
+  below. Check desktop at 1440x900,
   iPad landscape at 1180x820, iPad portrait at 820x1180, and phone at 390x844.
 
 ## Architecture map
@@ -256,12 +260,11 @@ Live/Patch/Effects rebuild on it (#28), the iPad console at `/console` (#25), th
 view (#27), MIDI controller presets with LED feedback at `/midi` (#29, written by
 ChatGPT), the `/midi` link (#30), venue profiles at `/venues` (#31), the one-click
 Windows installer published as a GitHub Release (#32), Art-Net/sACN output (#33), the
-SAFE_LOOK fallback fix (#34), and manual cue mode at `/cues` (#35), including the
-per-track cue timeline on the beat grid against rekordbox phrases.
-
-ChatGPT is working on pixel mapping for the bars (`chatgpt/pixel-mapping`) and rekordbox
-desktop as a music source (`chatgpt/rekordbox-desktop`); leave those areas to it and
-review its PRs.
+SAFE_LOOK fallback fix (#34), manual cue mode at `/cues` (#35, including the per-track
+cue timeline on the beat grid against rekordbox phrases), the GPL-3.0 relicense (#39),
+Preview only (#40), Beatwash's own rekordbox desktop reader (#41, opt-in switch #44),
+the first-run setup wizard (#42), pixel mapping for the bars (#43, by ChatGPT) and the
+effect editor (#45).
 
 Notes on what's merged:
 
@@ -288,9 +291,8 @@ When the hardware is in hand:
   feedback and setup sysex), mDNS `beatwash.local` on
   Windows.
 
-In review: the first-run setup wizard (`duet/setup-wizard`). Picking rekordbox there shows
-the source's own notice, and accepting it is the opt-in (same as the Live switch).
+The setup wizard: picking rekordbox there shows the source's own notice, and accepting it
+is the opt-in (same as the Live switch).
 
 Later: phrase-color overview, more fixture types (movers are supported),
-pixel effects as effect editor base types, and laser pattern control. The effect editor
-is in review on `duet/effect-editor`.
+pixel effects as effect editor base types, and laser pattern control.

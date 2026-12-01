@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Offset tables: which chain finds which value, per rekordbox build.
 
 A table is found once per rekordbox build and cached in ``<data dir>/offsets/`` as

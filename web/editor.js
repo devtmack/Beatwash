@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 // Beatwash effect editor ("Your effects" on the Effects tab). Plain JS, no build step.
 // An effect is a stack of layers: a base type (chase, wave, pulse, strobe...) with speed in
 // beats, a direction along the stage, colours, a fixture group and a few shaping settings.
@@ -301,8 +302,13 @@
         ly.direction = v; changed();
       })));
     }
+    // Shape settings most effects never need sit behind "Fine-tune", so a layer reads simply.
+    var more = el("details", {"class": "fxe-more"});
+    more.open = !!E.fineTune;
+    more.ontoggle = function () { E.fineTune = more.open; };
+    more.appendChild(el("summary", {"class": "bw-caption"}, "Fine-tune"));
     if (uses.indexOf("curve") >= 0) {
-      g.appendChild(field("Curve", select(E.meta.curves.map(function (x) { return [x, CURVE_NAMES[x] || x]; }), ly.curve, function (v) {
+      more.appendChild(field("Curve", select(E.meta.curves.map(function (x) { return [x, CURVE_NAMES[x] || x]; }), ly.curve, function (v) {
         ly.curve = v; changed();
       })));
     }
@@ -318,7 +324,8 @@
         changed();
       })));
     });
-    if (f.childNodes.length) p.appendChild(f);
+    if (f.childNodes.length) more.appendChild(f);
+    if (more.childNodes.length > 1) p.appendChild(more);
 
     // Colours
     var c = el("div", {"class": "fxe-grid"});

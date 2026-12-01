@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The rekordbox desktop reader: live deck state from rekordbox's memory, kept working
 across rekordbox updates.
 

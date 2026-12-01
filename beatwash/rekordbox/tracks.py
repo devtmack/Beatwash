@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """What the ANLZ files say about a loaded track: beat grid, phrases, song file, and a
 title and artist taken from the file name. rekordbox writes these files itself
 (``%APPDATA%/Pioneer/rekordbox/share/PIONEER/USBANLZ``); nothing here opens the encrypted

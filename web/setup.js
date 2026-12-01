@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 // Beatwash first-run setup wizard (#setup on the control page). Plain JS, no build step.
 // Six steps: music, output, fixtures, place, test, save. Every step can be skipped, and the
 // whole wizard can be skipped. The server keeps where you are (beatwash/setup.py), so a
@@ -270,7 +271,7 @@
       res.textContent = "";
       W.lib.slice(0, 40).forEach(function (r) {
         var li = el("li", {role: "option", tabindex: "0"});
-        li.append(el("span", null, (r.maker ? r.maker + " " : "") + r.label));
+        li.append(el("span", null, (r.maker && r.label.toLowerCase().indexOf(r.maker.toLowerCase()) !== 0 && r.maker.toLowerCase() !== "generic" ? r.maker + " " : "") + r.label));
         li.appendChild(el("small", null, r.modes.map(function (m) { return m.channels + "ch"; }).join(" · ")));
         li.onclick = li.onkeydown = function (e) {
           if (e.type === "keydown" && e.key !== "Enter" && e.key !== " ") return;
@@ -353,6 +354,8 @@
       }
     }
     drawRig(); drawPlan(); search();
+    // The page can open on this step before the show state has loaded: list the library again once it has.
+    if (!BW.state()) BW.onLoad(function () { if (body.isConnected && !q.value.trim()) search(); });
     W.redrawPlan = drawPlan;
   }
   function lineItems() {

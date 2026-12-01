@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Read-only access to another process's memory.
 
 ``ProcessMemory`` is what the rest of the reader works against. ``WindowsProcess`` is the

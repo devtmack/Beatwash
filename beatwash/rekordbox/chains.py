@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Pointer chains: how a value is found in rekordbox's memory, and how chains are found.
 
 A chain is ``derefs`` plus ``final``. The first deref is relative to the start of the

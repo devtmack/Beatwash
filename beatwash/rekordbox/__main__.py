@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Check and use the rekordbox reader on its own.
 
     python -m beatwash.rekordbox             # follow rekordbox, print the decks, save a report

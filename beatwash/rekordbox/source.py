@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """rekordbox desktop as a Beatwash music source (key ``"rekordbox"`` in the engine's
 music sources). Off until the user turns it on; the choice is saved in
 ``<data dir>/rekordbox.json``."""

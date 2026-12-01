@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Screenshot every page of a simulated Beatwash at the four review sizes.
+
+    pip install -e ".[screenshots]"
+    python -m playwright install chromium     # skip if a Chromium is already provided
+    python tools/screenshots.py --out shots
+
+It starts ``python -m beatwash --sim`` on a fresh, throwaway data folder (so it never
+touches your own show), marks first-run setup as skipped except for the ``setup`` page,
+and saves ``<out>/<page>-<size>.png``. It also reports any page that scrolls sideways or
+logs a console error, and exits non-zero if one does.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.request
+from pathlib import Path
+
+SIZES = {"desktop": (1440, 900), "ipad-landscape": (1180, 820),
+         "ipad-portrait": (820, 1180), "phone": (390, 844)}
+PAGES = {"live": "/#live", "stage": "/#stage", "patch": "/#patch", "effects": "/#effects",
+         "setup": "/#setup", "cues": "/cues", "venues": "/venues", "midi": "/midi",
+         "outputs": "/outputs", "console": "/console"}
+
+
+def wait_up(base: str, proc: subprocess.Popen, timeout: float = 30.0) -> None:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if proc.poll() is not None:
+            raise SystemExit("Beatwash exited before it came up")
+        try:
+            urllib.request.urlopen(base + "/api/state", timeout=1)
+            return
+        except OSError:
+            time.sleep(0.3)
+    raise SystemExit("Beatwash didn't come up in time")
+
+
+def post(base: str, path: str, body: dict) -> None:
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        urllib.request.urlopen(req, timeout=5)
+    except OSError:
+        pass
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--out", type=Path, default=Path("screenshots"))
+    ap.add_argument("--port", type=int, default=8790)
+    ap.add_argument("--pages", default=",".join(PAGES), help="comma-separated, from: " + ", ".join(PAGES))
+    ap.add_argument("--sizes", default=",".join(SIZES), help="comma-separated, from: " + ", ".join(SIZES))
+    ap.add_argument("--scale", type=int, default=2, help="device scale factor (2 for people, 1 for checks)")
+    ap.add_argument("--chromium", default=os.environ.get("BEATWASH_CHROMIUM", ""),
+                    help="a Chromium binary to use instead of Playwright's own download")
+    args = ap.parse_args(argv)
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print('Playwright is missing: pip install -e ".[screenshots]"', file=sys.stderr)
+        return 2
+
+    args.out.mkdir(parents=True, exist_ok=True)
+    base = f"http://127.0.0.1:{args.port}"
+    problems = []
+    with tempfile.TemporaryDirectory(prefix="beatwash-shots-") as data:
+        env = {**os.environ, "APPDATA": data}
+        proc = subprocess.Popen([sys.executable, "-m", "beatwash", "--sim", "--no-browser", "--no-audio",
+                                 "--http-port", str(args.port)], env=env,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            wait_up(base, proc)
+            with sync_playwright() as p:
+                browser = p.chromium.launch(**({"executable_path": args.chromium} if args.chromium else {}))
+                for size in args.sizes.split(","):
+                    w, h = SIZES[size]
+                    for page in args.pages.split(","):
+                        # The wizard opens by itself on a fresh install; only the setup page wants it.
+                        post(base, "/api/setup", {"action": "restart" if page == "setup" else "skip_all"})
+                        pg = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=args.scale)
+                        errors = []
+                        pg.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
+                        pg.on("console", lambda m, errors=errors: m.type == "error" and errors.append(m.text))
+                        pg.goto(base + PAGES[page])
+                        pg.wait_for_timeout(2000)
+                        wide = pg.evaluate("document.documentElement.scrollWidth")
+                        path = args.out / f"{page}-{size}.png"
+                        pg.screenshot(path=str(path), full_page=True)
+                        if wide > w:
+                            problems.append(f"{page} at {size}: scrolls sideways ({wide}px wide)")
+                        problems += [f"{page} at {size}: {e}" for e in errors]
+                        print(path)
+                        pg.close()
+                browser.close()
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    for line in problems:
+        print("PROBLEM", line, file=sys.stderr)
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
