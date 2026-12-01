@@ -6,13 +6,16 @@
     python tools/screenshots.py --out shots
     python tools/screenshots.py --docs        # regenerate docs/screenshots/ (desktop, iPad landscape, phone)
     python tools/screenshots.py --pages effects --preview fire,aurora   # the editor previewing those bases
+    python tools/screenshots.py --pages stage --aim     # moving heads pointed at the DJ and sweeping
 
 It starts ``python -m beatwash --sim`` on a fresh, throwaway data folder (so it never
 touches your own show), marks first-run setup as skipped except for the ``setup`` page,
 and saves ``<out>/<page>-<size>.png``. It also reports any page that scrolls sideways or
 logs a console error, and exits non-zero if one does. With ``--preview`` the effects page is
 also shot once per editor base type, with an effect of that base open and previewing on the
-3D stage, as ``<out>/effects-<base>-<size>.png``.
+3D stage, as ``<out>/effects-<base>-<size>.png``. With ``--aim`` the stage page is also shot
+with two moving heads added, one on the DJ and one sweeping the dance floor, and the first
+picked so its Point at panel shows, as ``<out>/stage-aim-<size>.png``.
 """
 
 from __future__ import annotations
@@ -83,6 +86,43 @@ def capture(pg, path: Path) -> None:
     pg.screenshot(path=str(path))
 
 
+MOVER = "ofl:5star-systems/spica-250m"
+
+
+def put(base: str, path: str, body: dict) -> dict:
+    req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="PUT",
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def aim_shot(base: str, pg, size: str, out: Path) -> Path:
+    """Two moving heads on the truss, one held on the DJ and one sweeping a saved position."""
+    with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+        st = json.loads(r.read())
+    heads = [f for f in st["show"]["fixtures"] if f["name"].startswith("Aim head")]
+    if not heads:
+        for i in (1, 2):
+            post(base, "/api/fixtures", {"catalog": MOVER, "name": f"Aim head {i}"})
+        with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+            st = json.loads(r.read())
+        fixtures = st["show"]["fixtures"]
+        for f in fixtures:
+            if f["name"] == "Aim head 1":
+                f.update(x=0.3, mount="truss", point_at="DJ")
+            elif f["name"] == "Aim head 2":
+                f.update(x=0.7, mount="truss", point_at="Floor sweep")
+        put(base, "/api/patch", {"name": st["show"]["name"], "stage": st["show"]["stage"], "fixtures": fixtures,
+                                 "positions": [{"name": "Floor sweep", "a": [0.2, -0.4, 0], "b": [0.8, -0.4, 0]}]})
+    pg.reload()
+    pg.wait_for_timeout(2500)
+    pg.locator(".s3-rig button", has_text="Aim head 1").first.click()
+    pg.wait_for_timeout(2500)
+    path = out / f"stage-aim-{size}.png"
+    capture(pg, path)
+    return path
+
+
 def preview_shots(base: str, pg, bases: list, size: str, out: Path) -> list:
     """Open an effect of each base in the editor, preview it on the stage and shoot it."""
     names = {key: f"{key.replace('_', ' ').capitalize()} preview" for key in bases}
@@ -118,6 +158,8 @@ def main(argv=None) -> int:
                     help="regenerate docs/screenshots/ at desktop, iPad landscape and phone sizes")
     ap.add_argument("--preview", default="",
                     help="comma-separated editor base types to shoot previewing on the effects page")
+    ap.add_argument("--aim", action="store_true",
+                    help="also shoot the stage with moving heads pointed at the DJ and a saved sweep")
     args = ap.parse_args(argv)
     if args.docs:
         args.out = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
@@ -161,6 +203,8 @@ def main(argv=None) -> int:
                             problems.append(f"{page} at {size}: scrolls sideways ({wide}px wide)")
                         problems += [f"{page} at {size}: {e}" for e in errors]
                         print(path)
+                        if page == "stage" and args.aim:
+                            print(aim_shot(base, pg, size, args.out))
                         if page == "effects" and args.preview:
                             for shot in preview_shots(base, pg, args.preview.split(","), size, args.out):
                                 print(shot)

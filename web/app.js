@@ -1138,8 +1138,10 @@
     identify: function (id) {
       return api("POST", "/api/identify", {id: id}).then(function (r) { S.identify = r.identify; markIdent(); return r; });
     },
-    saveLayout: function (fixtures, stage) {
-      return api("PUT", "/api/patch", {name: S.show.name, stage: stage, fixtures: fixtures}).then(function (r) {
+    saveLayout: function (fixtures, stage, positions) {
+      var body = {name: S.show.name, stage: stage, fixtures: fixtures};
+      if (positions) body.positions = positions;     // saved mover positions (beatwash/aim.py)
+      return api("PUT", "/api/patch", body).then(function (r) {
         if (r._status === 422) { refresh(); return r; }
         load(r); return r;
       });

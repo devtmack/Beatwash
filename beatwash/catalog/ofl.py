@@ -296,4 +296,8 @@ def _physical(p: dict) -> dict:
     bulb = p.get("bulb") or {}
     if bulb.get("type"):
         out["bulb"] = {"type": bulb["type"]}
+    focus = p.get("focus") or {}      # a moving head's pan and tilt range, for pointing it at things
+    ranges = {k: focus[k] for k in ("panMax", "tiltMax") if isinstance(focus.get(k), (int, float)) and focus[k] > 0}
+    if ranges:
+        out["focus"] = ranges
     return out

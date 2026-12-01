@@ -148,6 +148,15 @@
     r.oninput = function () { onchange(r.value / 100); };
     return r;
   }
+  // The places a moving head can point at, when the show has moving heads: the built-in
+  // ones and the positions saved on the Stage view.
+  function moverPlaces() {
+    var BW = window.Beatwash, st = BW && BW.state(), profs = BW && BW.profiles();
+    if (!st || !profs) return [];
+    var heads = st.show.fixtures.some(function (f) { var p = profs[f.profile]; return p && p.kind === "moving_head"; });
+    if (!heads) return [];
+    return ["DJ", "Dance floor", "Crowd", "Ceiling"].concat((st.show.positions || []).map(function (q) { return q.name; }));
+  }
   function changed() {
     E.dirty = true;
     var d = document.getElementById("fxe-dirty");
@@ -205,6 +214,20 @@
       renderEditor();
     };
     box.appendChild(addLayer);
+
+    // Moving heads: follow the music, or point at a place while this effect runs (beatwash/aim.py)
+    var places = moverPlaces();
+    if (places.length || d.movers) {
+      var mv = el("div", {"class": "fxe-grid"});
+      var opts = [["", "Follow the music"]].concat(places.map(function (n) { return [n, n]; }));
+      if (d.movers && places.indexOf(d.movers) < 0) opts.push([d.movers, d.movers + " (not in this show)"]);
+      mv.appendChild(field("Moving heads", select(opts, d.movers || "", function (v) {
+        if (v) d.movers = v; else delete d.movers;
+        changed();
+      })));
+      box.appendChild(mv);
+      box.appendChild(el("p", {"class": "bw-caption"}, "Heads you pointed somewhere on the Stage view stay there. A saved position with two spots sweeps slowly between them."));
+    }
 
     // Tags
     box.appendChild(el("p", {"class": "bw-bracket"}, "When the engine may pick it"));
