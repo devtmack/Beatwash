@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import os
 import shutil
 import sys
 import threading
@@ -22,8 +21,8 @@ REPO_SHOWS = Path(__file__).resolve().parent.parent / "shows"
 
 
 def data_dir() -> Path:
-    base = os.environ.get("APPDATA") or os.path.join(Path.home(), ".config")
-    d = Path(base) / "beatwash"
+    from .system import app_data_base
+    d = app_data_base() / "beatwash"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
@@ -100,10 +99,12 @@ def main(argv=None) -> int:
     elif not args.no_xdj:
         from .xdj.link import XdjLink
         music["xdj"] = XdjLink()
-    from .rekordbox.source import RekordboxMusic
-    music["rekordbox"] = RekordboxMusic(data_dir())      # idle until the user turns it on
-    if args.rekordbox:
-        music["rekordbox"].set_enabled(True)
+    if sys.platform != "darwin":
+        # rekordbox desktop is read on Windows only; on a Mac the source (and its switch) is left out.
+        from .rekordbox.source import RekordboxMusic
+        music["rekordbox"] = RekordboxMusic(data_dir())      # idle until the user turns it on
+        if args.rekordbox:
+            music["rekordbox"].set_enabled(True)
     from .engine.recorder import RecordingMusic, ShowRecorder
     music["recording"] = RecordingMusic(data_dir() / "recordings")   # plays only when picked as "Music from"
     if args.music_file:

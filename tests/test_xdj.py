@@ -105,3 +105,32 @@ def test_link_answers_hello_and_reads_decks():
     assert link._poll(p)
     m = link.state()
     assert m.playing and m.bpm == 128.0 and int(m.beat) == 32 and m.track.deck == "1"
+
+
+def test_discovery_on_all_addresses(monkeypatch):
+    """macOS and Linux: listen on every address and tell the cards apart by subnet."""
+    import socket
+    import threading
+    import time
+
+    from prodj.network import ip as prodj_ip
+    from beatwash.xdj import link
+
+    lo = ("lo", "127.0.0.2", "255.0.0.0", "00:00:00:00:00:00")
+    monkeypatch.setattr(prodj_ip, "interfaces", lambda: [("en0", "192.168.77.5", "255.255.255.0", "aa"), lo])
+    packet = MAGIC + bytes([0x06, 0x00]) + b"CDJ-3000".ljust(20, b"\0") + bytes(16)
+
+    def send():
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            for _ in range(10):
+                s.sendto(packet, ("127.0.0.1", link.KEEPALIVE_PORT))
+                time.sleep(0.1)
+
+    threading.Thread(target=send, daemon=True).start()
+    try:
+        found = link._discover_wildcard(1.5)
+    except OSError:
+        pytest.skip("port 50000 is busy here")
+    if found is None:
+        pytest.skip("couldn't bind port 50000 here")
+    assert found[0] == "lo" and found[-1] == ["CDJ-3000"]

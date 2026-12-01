@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import os
 import select
 import socket
 import sys
@@ -51,14 +50,57 @@ HELLO, REPLY = 0x10, 0x11
 
 
 def cache_root() -> Path:
-    base = os.environ.get("APPDATA") or str(Path.home() / ".config")
-    d = Path(base) / "beatwash" / "xdj_cache"
+    from ..system import app_data_base
+    d = app_data_base() / "beatwash" / "xdj_cache"
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
+def card_for(src: str, cards) -> Optional[tuple]:
+    """The network card (iface, ip, mask, mac) on the same subnet as address ``src``."""
+    from ipaddress import IPv4Address, IPv4Network
+    for card in cards:
+        if IPv4Address(src) in IPv4Network(f"{card[1]}/{card[2]}", strict=False):
+            return card
+    return None
+
+
+def _discover_wildcard(timeout: float) -> Optional[Tuple[str, str, str, str, List[str]]]:
+    """macOS and Linux: a socket bound to one card's address doesn't hear broadcasts there,
+    so listen on all cards and tell them apart by the sender's subnet."""
+    from prodj.network.ip import interfaces
+    cards = interfaces()
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    if hasattr(socket, "SO_REUSEPORT"):
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+    heard: Dict[tuple, set] = {}
+    try:
+        s.bind(("", KEEPALIVE_PORT))
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            ready, _, _ = select.select([s], [], [], 0.5)
+            if not ready:
+                continue
+            data, addr = s.recvfrom(2048)
+            card = card_for(addr[0], cards)
+            if data[:10] != MAGIC or card is None or addr[0] == card[1]:
+                continue
+            heard.setdefault(card, set()).add(data[0x0C:0x20].split(b"\0")[0].decode(errors="ignore"))
+    except OSError:
+        return None
+    finally:
+        s.close()
+    if not heard:
+        return None
+    card = sorted(heard, key=lambda c: 0 if "pioneer" in c[0].lower() else 1)[0]
+    return (*card, sorted(heard[card]))
+
+
 def discover(timeout: float = 3.0) -> Optional[Tuple[str, str, str, str, List[str]]]:
     """Listen for Pro DJ Link keep-alives on every card. Returns (iface, ip, mask, mac, models)."""
+    if sys.platform != "win32":
+        return _discover_wildcard(timeout)
     from prodj.network.ip import interfaces
     socks = []
     for iface, ip, mask, mac in interfaces():
@@ -88,7 +130,6 @@ def discover(timeout: float = 3.0) -> Optional[Tuple[str, str, str, str, List[st
             x[-1].close()
     found = [x for x in socks if x[1] in heard]
     if not found:
-        # Linux/macOS: a wildcard socket hears broadcasts that per-address binds miss.
         return None
     found.sort(key=lambda x: 0 if "pioneer" in x[0].lower() else 1)
     iface, ip, mask, mac, _ = found[0]
@@ -194,7 +235,9 @@ class XdjLink(MusicSource):
         iface, ip, mask, mac, models = found
         self.status = f"Found {', '.join(models)} on {iface}"
         p = ProDj()
-        p.keepalive_ip = p.beat_ip = p.status_ip = ip
+        # Windows: listen on the players' card only, so rekordbox can share the laptop. macOS and
+        # Linux only deliver broadcasts to sockets on all addresses; we still send from ``ip``.
+        p.keepalive_ip = p.beat_ip = p.status_ip = ip if sys.platform == "win32" else "0.0.0.0"
         p.own_ip = (iface, ip, mask, mac)
         p.cl.auto_request_beatgrid = False
         p.cl.log_played_tracks = False
