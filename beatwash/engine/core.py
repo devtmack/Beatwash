@@ -21,6 +21,7 @@ from typing import Dict, List, Optional, Tuple
 from ..render import LightState
 from ..show import Source
 from .effects import Ctx, Layer, apply_layers, hex_rgb, order_along, part_names, split_parts, strobe_active
+from .pixels import apply_pixel_look, stage_pixels
 from .intensity import SOFT_BELOW, label as intensity_label, score as intensity_score
 from .keys import key_palette
 from .music import MusicSource, MusicState
@@ -241,6 +242,8 @@ class LiveEngine(Source):
         self._last_move = 0.0
         self.rng = random.Random(seed)
         self.scene: Optional[Scene] = None
+        self._pixel_patch = None
+        self._pixel_points = []
         self.last_out: Dict[str, LightState] = {}   # the last frame's states, for the console's meters
         self.music = MusicState()
         self.active_music = "none"
@@ -438,6 +441,13 @@ class LiveEngine(Source):
                 out[f.id] = st
 
             self._move(order, m, section, now, out)
+            if self._pixel_patch is not show.patch:
+                self._pixel_patch = show.patch
+                self._pixel_points = stage_pixels(show.patch, show.library)
+            if m.playing and not (
+                    section == "drop" and not self.settings.hold and 0 <= m.beat - m.section_start < 1):
+                apply_pixel_look(out, self._pixel_points, ctx, section, self.scene.intensity,
+                                 m.section_progress, bool(self.settings.color))
             if cues is not None:
                 # Manual cues go over the engine here, so the flash and strobe keys, group
                 # levels, fog, lasers, blackout and the strobe budget below all still apply.
@@ -455,10 +465,12 @@ class LiveEngine(Source):
             if self.settings.flash:
                 for st in out.values():
                     st.color, st.intensity, st.uv, st.amber = (1.0, 1.0, 1.0), 1.0, 0.0, 0.0
+                    st.pixels = ()
             if self.settings.strobe and self.strobe_allowed:
                 on = (m.beat * max_per_beat(m.bpm, 4) if m.bpm else now * 8) % 1.0 < 0.35
                 for st in out.values():
                     st.color, st.intensity, st.uv, st.amber = (1.0, 1.0, 1.0), (1.0 if on else 0.0), 0.0, 0.0
+                    st.pixels = ()
             self._groups(order, out)
             fog = self._fog(m, section, now)
             self.laser_on = self._laser(m, section, now)
@@ -497,6 +509,7 @@ class LiveEngine(Source):
                 continue
             if flashing.intersection(f.groups):
                 st.color, st.intensity, st.uv, st.amber = (1.0, 1.0, 1.0), 1.0, 0.0, 0.0
+                st.pixels = ()
                 continue
             k = min((levels.get(g, 1.0) for g in f.groups), default=1.0)
             if k < 1.0:

@@ -244,6 +244,8 @@ def normalize(data: dict, manufacturer: str, source_path: str = "") -> dict:
         mode = {"name": m["name"], "shortName": m.get("shortName") or m["name"], "channels": resolved}
         if len(heads) > 1:
             mode["heads"] = heads
+            if matrix is not None:
+                mode["pixelPositions"] = [matrix.pos.get(available[resolved[h[0]]]["pixelKey"]) for h in heads]
         modes.append(mode)
     available = {k: v for k, v in available.items() if k in used}
 

@@ -31,6 +31,10 @@ Beatwash when I sign in" for a gig laptop that should come up by itself.
 
 The first run sets up a private Python environment in `.venv`, which takes a minute.
 
+For a segmented-bar demo on the Stage tab, run `run_sim.bat --pixel-demo`. It uses an
+eight-segment Mega Bar RGBA profile from the catalog and a separate demo show. The
+ordinary ENDYSHOW 4- and 8-channel modes use whole-bar RGBW.
+
 By default the live engine starts right away and listens to the laptop's default sound
 input. Pick a different input (a line-in or USB interface) on the Live page, or start with
 `--audio-device "Line In"`. `--music-file mix.wav` plays a recorded mix through the beat

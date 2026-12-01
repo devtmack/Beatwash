@@ -1006,7 +1006,7 @@
 
   // ------------------------------------------------------------------ effects library
   function renderEffects() {
-    var groups = {color: "Color", level: "Level and movement", gate: "Strobes and gates"};
+    var groups = {color: "Color", level: "Level and movement", gate: "Strobes and gates", pixel: "Pixel effects"};
     var box = $("fxlib"); box.textContent = "";
     Object.keys(groups).forEach(function (kind) {
       box.appendChild(el("h3", {"class": "group"}, groups[kind]));
@@ -1021,7 +1021,7 @@
     box.appendChild(el("h3", {"class": "group"}, "Coming next"));
     var later = el("div", {"class": "fxgrid"});
     [["Laser patterns", "Pattern and zoom on the beat, inside a zone kept above head height"],
-     ["Pixel effects", "Per-lens control on bars that support it"], ["Fake-out", "Tease a drop, then pull back"]].forEach(function (x) {
+     ["Fake-out", "Tease a drop, then pull back"]].forEach(function (x) {
       var d = el("div", {"class": "fxi"}); d.appendChild(el("b", null, x[0])); d.appendChild(el("small", null, x[1])); d.appendChild(el("span", {"class": "tag"}, "Planned"));
       later.appendChild(d);
     });

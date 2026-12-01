@@ -31,6 +31,7 @@ def data_dir() -> Path:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="beatwash", description="Live DMX light shows from the music.")
     ap.add_argument("--sim", action="store_true", help="no cable: simulated output only")
+    ap.add_argument("--pixel-demo", action="store_true", help="with --sim, add an eight-pixel bar to a separate demo rig")
     ap.add_argument("--port", help="COM port of the USB-DMX cable (default: find it)")
     ap.add_argument("--artnet", metavar="HOST", help="also send Art-Net to this address")
     ap.add_argument("--show", type=Path, help="show file (default: your saved show)")
@@ -48,6 +49,8 @@ def main(argv=None) -> int:
     ap.add_argument("--start", choices=["live", "test", "idle"], default="live",
                     help="what drives the lights at startup (default: live engine)")
     args = ap.parse_args(argv)
+    if args.pixel_demo and (not args.sim or args.show or args.artnet):
+        ap.error("--pixel-demo requires --sim without --show or --artnet")
 
     from .system import keep_awake, port_in_use, setup_logging
     log_path = setup_logging(data_dir())
@@ -59,12 +62,25 @@ def main(argv=None) -> int:
             webbrowser.open(url)
         return 3
 
-    show_path = args.show or (data_dir() / "show.json")
+    show_path = args.show or (data_dir() / ("pixel-demo.json" if args.pixel_demo else "show.json"))
+    new_show = not show_path.exists()
     if not show_path.exists():
         shutil.copy(REPO_SHOWS / "tmack-rig.json", show_path)
     patch = Patch.load(show_path)
     user_profiles = data_dir() / "profiles"
     library = ProfileLibrary([user_profiles])
+    if args.pixel_demo:
+        from .catalog import Catalog, profile_key
+        from .fixtures import parse_profile
+        from .patch import PatchedFixture
+        demo_id = "ofl:american-dj/mega-bar-rgba"
+        bar = parse_profile(profile_key(demo_id), Catalog().profile(demo_id))
+        library.profiles[bar.key] = bar
+        if new_show:
+            patch.fixtures.append(PatchedFixture("pixel-demo-bar", "Mega Bar RGBA", bar.key, "34ch",
+                                                 universe=1, address=57, x=0.5, y=0.3, groups=["Bars"]))
+            patch.name = "Pixel mapping demo"
+            patch.save(show_path)
 
     routing = RoutingOutput(patch.output_routing, sim=args.sim, port=args.port, legacy_artnet=args.artnet)
     outputs = [FakeOutput(), routing]
