@@ -132,9 +132,14 @@
     <div class="ph"><h2>Tablets and phones</h2><span>Run the show from an iPad on the same Wi-Fi</span></div>
     <div class="pb remote">
       <div class="remotetext">
-        <label class="switch"><input type="checkbox" id="remoteallow"> Allow tablets and phones</label>
+        <div class="row remoterow">
+          <button class="btn" id="pairbtn">Pair a device</button>
+          <label class="switch"><input type="checkbox" id="remotelock"> Lock remote control</label>
+        </div>
         <p class="note" id="remotenote"></p>
+        <p class="pin" id="pairpin" hidden></p>
         <ul class="urls" id="remoteurls"></ul>
+        <ul class="devices" id="remotedevices" aria-label="Paired devices"></ul>
       </div>
       <div class="qr" id="remoteqr" hidden></div>
     </div>
