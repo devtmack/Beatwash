@@ -151,6 +151,8 @@ NEAR = 0.3                  # how far from the track's intensity a recipe may be
 # Intensity a track needs (in Auto) before builds strobe, and before drops get the extra strobe.
 BUILD_STROBE_FROM = 0.45
 PEAK_FROM = 0.65
+UNSURE_SECTION = 0.5           # section confidence below this (room audio guessing) ...
+UNSURE_LEVEL = 0.35            # ... caps the look's intensity: no strobes in Auto, softer recipes
 # Laid over the running scene during a rekordbox drum fill. Into a drop it gets harder.
 FILL = [L("chase", {"pattern": "random", "beats": 0.25, "floor": 0.3, "tail": 0.0})]
 FILL_INTO_DROP = [L("chase", {"pattern": "left_to_right", "beats": 0.25, "floor": 0.2}),
@@ -297,6 +299,7 @@ class LiveEngine(Source):
             m.section = a.section
             m.section_start = float(int(m.beat - (a.beat - a.section_start)))
             m.section_beats = 0.0
+            m.section_confidence = a.section_confidence
 
     def _pick_music(self, now: float) -> MusicState:
         want = self.settings.music
@@ -341,6 +344,9 @@ class LiveEngine(Source):
     def _choose(self, section: str, beat: float) -> Scene:
         options = RECIPES.get(section) or RECIPES["groove"]
         level = self.intensity()
+        if self.music.section_confidence < UNSURE_SECTION:
+            # Room audio guessing the section: a softer look, so a wrong guess doesn't hit hard.
+            level = min(level, UNSURE_LEVEL)
         hard = HARDNESS.get(section)
         idxs = list(range(len(options)))
         if hard and len(hard) == len(options):

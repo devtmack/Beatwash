@@ -66,6 +66,11 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   simulated time (with link drops) and checks every frame against the strobe and safety
   limits. Its last pass also runs manual cue playbacks (a strobe cue, a moving fader).
   Run it after any engine or safety change.
+- `python tools/section_eval.py` measures audio-only section detection (intro, groove,
+  build, drop, break, outro) on synthetic tracks with labelled sections, including the
+  section maps of the show recordings, and prints per-section accuracy and the tracker's
+  CPU cost. Run it before and after any change to `BeatTracker`'s section rules and put
+  both numbers in the PR. `tests/test_sections.py` holds the floor.
 - For screenshots, use Playwright against the sim server. It is an optional extra, not
   part of `[dev]`: `pip install -e ".[screenshots]"` then `python -m playwright install
   chromium` (skip the install where a Chromium is already provided). `python tools/screenshots.py
@@ -89,7 +94,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/engine/core.py` | `LiveEngine`: scenes, recipe choice, intensity, strobe gating, fills, fog and laser timing, `Settings` |
 | `beatwash/engine/effects.py`, `pixels.py` | Color, level and gate layers, plus spatial pixel effects. Pixel gain uses the same fixture-level gates and master. A layer's `group` param limits it to one fixture group |
 | `beatwash/engine/user_effects.py`, `beatwash/effects_api.py` | Effects you make: a stack of base types (fill, colour cycle, chase, comet, wave, bounce, pulse, breathe, sparkle, strobe) with speed in beats, direction, colours, group, width, fade, curve, level and floor, plus section and intensity tags. `UserEffectStore` keeps them in `<data dir>/effects.json` (global) and in venue files (venue scope); `LiveEngine._choose` picks tagged ones alongside its recipes; `compile_layers` turns one into ordinary engine layers; `LiveEngine.set_preview` runs one for `PREVIEW_S`. Routes `/api/my-effects*`; editor is "Your effects" on the Effects tab (`web/editor.*`), with the 3D stage borrowed for preview |
-| `beatwash/engine/music.py`, `audio.py` | Music model (`TrackInfo`, sections) and the numpy beat tracker for audio input |
+| `beatwash/engine/music.py`, `audio.py` | Music model (`TrackInfo`, sections) and the numpy beat tracker for audio input. With no phrase data, `BeatTracker` guesses sections once a bar from loudness, bass, highs and kick density (a kick roll or bright risers is a build, the kick and bass coming back is a drop), changes only on the 4-bar grid or after two bars, and sets `section_confidence`. Below `UNSURE_SECTION`, `LiveEngine._choose` caps the look at `UNSURE_LEVEL` (no Auto strobes), so a wrong guess stays soft |
 | `beatwash/engine/recorder.py` | Show recorder and replay. `ShowRecorder` (off by default; "Record this set" on Live > Inputs and mode, `POST /api/recordings {"record": true}`) writes `<data dir>/recordings/set-*.jsonl`: the music state once a beat and on changes, the track text and phrases on track changes, and every scene the engine picks. Never audio or file paths (`safe_text` cuts paths off titles). `RecordingMusic` is music source `"recording"` ("Music from: Recording", `{"play": name}` picks the file) and replays in real time, looping; it is never saved as the music choice, so the next start hears real music. Golden tests: `tests/data/recordings/` (made by `tests/recording_synth.py`), `golden.json` updated with `BEATWASH_UPDATE_GOLDEN=1` |
 | `beatwash/engine/intensity.py` | Per-track intensity score (mood, BPM, genre, PWV3 waveform), from 0 (soft) to 1 (hard) |
 | `beatwash/engine/keys.py` | Musical key to color ("From the key" look) |

@@ -10,9 +10,15 @@ callback. It does three jobs:
    counter smooth instead of jumping.
 2. **Energy and kick.** Loudness against a slow automatic gain, so a quiet room and a
    loud club both use the full 0..1 range.
-3. **Sections.** Bar by bar: kick gone means break or build (rising highs = build),
-   kick back after that means drop. Audio can't know intros and outros; those come
-   from rekordbox's phrases when the XDJ link is up.
+3. **Sections.** Bar by bar, from loudness, spectral flux, low-end level and kick
+   density (kick-band onsets per bar): no steady kick means a breakdown, or a build if
+   the highs and flux are rising or the kick is rolling faster; the kick coming back
+   after that is the drop. The start of playback is the intro until the bass and level
+   come in, and after a drop a thinning, quieter mix with the kick still going is the
+   outro. Changes snap to the phrase grid (4, 8, 16 and 32 bars from the section's
+   start): one off-grid bar, like a fill, isn't enough. Each guess carries a
+   ``section_confidence`` the engine uses to keep the looks softer when it's unsure.
+   rekordbox's phrases replace all of this when the XDJ link is up.
 """
 
 from __future__ import annotations
@@ -69,13 +75,20 @@ class BeatTracker:
         self.kick = 0.0
         self.silent_frames = 0
         # sections
-        self.section = "groove"
+        self.section = "intro"
         self.section_start = 0.0
-        self._bar_low: List[float] = []
-        self._bar_high: List[float] = []
-        self._bar_energy: List[float] = []
+        self.section_beats = 0.0
+        self.section_confidence = 0.0
+        self._bars: List[dict] = []            # per finished bar: rms, low, high, flux, kicks
         self._cur_bar = -1
-        self._acc = {"low": 0.0, "high": 0.0, "energy": 0.0, "n": 0}
+        self._acc = self._new_acc()
+        self._kick_above = False
+        self._kick_gap = 0
+        self._pending: Optional[tuple] = None  # (section, start beat) waiting for a second bar
+        self._seen_drop = False
+        self._drop_ref: Optional[dict] = None  # typical drop bar, for telling an outro
+        self._intro_ref: Optional[dict] = None
+        self._full_ref: Optional[dict] = None
         self.kick_present = False
         self._beat_peak = 0.0
         self._beat_ref = 0.0
@@ -119,6 +132,15 @@ class BeatTracker:
             self.gain_ref = max(self.gain_ref * (1 - 1 / (30 * FPS)), self.rms, 1e-4)
             self.energy = min(1.0, self.rms / self.gain_ref)
             self.silent_frames = self.silent_frames + 1 if rms < 2e-4 else 0
+            if self.silent_frames == int(2 * FPS):
+                self._reset_sections()          # silence: the next sound starts a new track
+            # Kick density: rising edges of kick-band flux over a share of a real kick.
+            above = self._kick_ref > 0 and low_flux > 0.35 * self._kick_ref
+            self._kick_gap += 1
+            if above and not self._kick_above and self.bpm > 0 and self._kick_gap >= 60.0 * FPS / self.bpm / 5:
+                self._acc["kicks"] += 1
+                self._kick_gap = 0
+            self._kick_above = above
 
             if self.bpm > 0:
                 # Each beat's window runs from half a beat before it to half a beat after,
@@ -128,7 +150,7 @@ class BeatTracker:
                 self._beat_peak = max(self._beat_peak, low)
                 if math.floor(self.beat + 0.5) != before:
                     self._end_of_beat(before)
-                self._accumulate_bar(low, high)
+                self._accumulate_bar(low, high, onset, rms)
             if self.frames - self._last_analysis >= int(FPS / 4):
                 self._last_analysis = self.frames
                 self._analyse()
@@ -244,47 +266,125 @@ class BeatTracker:
         self._quiet_beats = 0
 
     # ------------------------------------------------------------------ sections
-    def _accumulate_bar(self, low: float, high: float) -> None:
+    @staticmethod
+    def _new_acc() -> dict:
+        return {"low": 0.0, "high": 0.0, "flux": 0.0, "rms": 0.0, "kicks": 0, "n": 0}
+
+    def _reset_sections(self) -> None:
+        self.section, self.section_beats, self.section_confidence = "intro", 0.0, 0.0
+        self.section_start = math.floor(self.beat)
+        self._bars, self._pending = [], None
+        self._seen_drop, self._drop_ref, self._intro_ref, self._full_ref = False, None, None, None
+
+    def _accumulate_bar(self, low: float, high: float, flux: float, rms: float) -> None:
         bar = int(math.floor(self.beat)) // 4
         if bar != self._cur_bar:
-            if self._acc["n"]:
-                self._bar_low.append(self._acc["low"] / self._acc["n"])
-                self._bar_high.append(self._acc["high"] / self._acc["n"])
-                self._bar_energy.append(self._acc["energy"] / self._acc["n"])
-                self._bar_low = self._bar_low[-64:]
-                self._bar_high = self._bar_high[-64:]
-                self._bar_energy = self._bar_energy[-64:]
-                self._update_section()
+            a = self._acc
+            if a["n"]:
+                n = a["n"]
+                self._bars.append({"low": a["low"] / n, "high": a["high"] / n, "flux": a["flux"] / n,
+                                   "rms": a["rms"] / n, "kicks": a["kicks"]})
+                self._bars = self._bars[-64:]
+                self._update_section(bar * 4.0)
             self._cur_bar = bar
-            self._acc = {"low": 0.0, "high": 0.0, "energy": 0.0, "n": 0}
-        self._acc["low"] += low
-        self._acc["high"] += high
-        self._acc["energy"] += self.energy
-        self._acc["n"] += 1
+            self._acc = self._new_acc()
+        a = self._acc
+        a["low"] += low
+        a["high"] += high
+        a["flux"] += flux
+        a["rms"] += rms
+        a["n"] += 1
 
-    def _update_section(self) -> None:
-        if len(self._bar_low) < 4:
+    def _rising(self) -> bool:
+        """Highs (snare rolls, noise risers) climbing over the last few bars."""
+        if len(self._bars) < 3:
+            return False
+        return self._bars[-1]["high"] > self._bars[-3]["high"] * 1.12
+
+    def _classify(self, cur: str, bars_in: float) -> tuple:
+        """The section the last bar sounds like, and how clear that is (0..1)."""
+        b = self._bars[-1]
+        k = b["kicks"]
+        clear = 1.0 if k in (0, 4) or k >= 8 else 0.7
+        full = self._full_ref
+        # Builds are bright: snare rolls and noise risers lift the highs well over the full mix's.
+        bright = full is not None and b["high"] > 1.3 * full["high"]
+        very_bright = full is not None and b["high"] > 2.0 * full["high"]
+        if k >= 6:                                   # kick rolling faster: the build into a drop
+            return "build", clear
+        if k <= 1:
+            if cur == "outro":                       # the track fading out
+                return "outro", 0.6
+            if bright or (full is None and (cur == "build" or self._rising())):
+                return "build", clear
+            return ("build" if cur == "build" and self._rising() else "break"), clear
+        # A steady kick. A build that keeps it going is still bright and has no bass yet;
+        # the drop brings the bass back.
+        bass_gone = full is not None and b["low"] < 0.6 * full["low"]
+        if very_bright and cur in ("intro", "groove") or (cur == "build" and bright and (bass_gone or k >= 5)):
+            return "build", 0.7
+        if cur in ("build", "break"):
+            return "drop", clear
+        if cur == "intro":
+            ref = self._intro_ref
+            if bars_in >= 16 or (ref and (b["low"] > 1.3 * ref["low"] or b["rms"] > 1.3 * ref["rms"])):
+                return "groove", 0.6
+            return "intro", 0.6
+        d = self._drop_ref
+        thinning = d is not None and b["rms"] < 0.7 * d["rms"] and b["low"] < 0.75 * d["low"]
+        if cur == "drop":
+            if bars_in < 8 or not d or (b["rms"] > 0.85 * d["rms"] and b["low"] > 0.8 * d["low"]):
+                return "drop", clear
+            return ("outro" if thinning else "groove"), 0.6
+        if self._seen_drop and thinning:
+            return "outro", 0.6
+        if cur == "outro" and d is not None and b["rms"] < 0.85 * d["rms"]:
+            return "outro", 0.6
+        return "groove", clear
+
+    def _update_section(self, bar_beat: float) -> None:
+        if not self._bars:
             return
-        low_ref = float(np.percentile(self._bar_low[-32:], 80)) + 1e-9
-        kick_now = self._bar_low[-1] > 0.45 * low_ref
-        prev = self.section
-        bars_in = (self.beat - self.section_start) / 4.0
-        new = prev
-        if not kick_now:
-            highs = self._bar_high[-4:]
-            rising = len(highs) >= 3 and highs[-1] > highs[0] * 1.15
-            new = "build" if rising or prev == "build" else "break"
+        cur = self.section
+        bars_in = (bar_beat - self.section_start) / 4.0
+        b = self._bars[-1]
+        if cur == "intro" and self._intro_ref is None and len(self._bars) >= 2:
+            self._intro_ref = dict(b)
+        keys = ("rms", "low", "high", "flux", "kicks")
+        if cur == "drop":                            # what this track's drop sounds like
+            d = self._drop_ref
+            self._drop_ref = dict(b) if d is None else {key: 0.8 * d[key] + 0.2 * b[key] for key in keys}
+        if cur in ("groove", "drop") and b["kicks"] >= 2:   # the full mix, for telling the bass is gone
+            f = self._full_ref
+            self._full_ref = dict(b) if f is None else {key: 0.9 * f[key] + 0.1 * b[key] for key in keys}
+        if len(self._bars) < 2:
+            return
+        raw, clear = self._classify(cur, bars_in)
+        on_grid = abs(bars_in - 4 * round(bars_in / 4)) < 0.5
+        tempo = min(1.0, self.confidence * 1.5)
+        if raw == cur:
+            self._pending = None
+            self.section_confidence = round(0.4 * tempo + 0.6 * clear, 2)
+            return
+        # Change on the phrase grid, or the kick coming back (the drop is the moment): take it now.
+        # Off the grid it needs a second bar, so a one-bar fill or a dropped kick doesn't count.
+        if on_grid or raw == "drop" or (self._pending and self._pending[0] == raw):
+            start = bar_beat - 4.0 if not self._pending or self._pending[0] != raw else self._pending[1]
+            if raw == "drop":
+                start = bar_beat - 4.0
+            grid = self.section_start + 16.0 * round((start - self.section_start) / 16.0)
+            if abs(start - grid) <= 4.0:             # within a bar of the grid: snap to it
+                start = grid
+            self.section = raw
+            self.section_start = float(start)
+            self.section_beats = 32.0 if raw == "build" else 0.0   # builds usually run 8 bars
+            if raw == "drop":
+                self._seen_drop = True
+            self._pending = None
+            self.section_confidence = round((0.4 * tempo + 0.6 * clear) * (1.0 if on_grid else 0.7), 2)
         else:
-            if prev in ("break", "build"):
-                new = "drop"
-            elif prev == "drop" and bars_in < 16:
-                new = "drop"
-            else:
-                e_ref = float(np.percentile(self._bar_energy[-32:], 80)) + 1e-9
-                new = "drop" if self._bar_energy[-1] > 0.9 * e_ref and prev == "drop" else "groove"
-        if new != prev:
-            self.section = new
-            self.section_start = math.floor(self.beat)
+            self._pending = (raw, bar_beat - 4.0)
+            self.section_confidence = round(0.5 * (0.4 * tempo + 0.6 * clear), 2)
 
     # ------------------------------------------------------------------ output
     def snapshot(self) -> MusicState:
@@ -292,7 +392,8 @@ class BeatTracker:
             playing = self.silent_frames < 2 * FPS and self.bpm > 0
             return MusicState(source="audio", playing=playing, bpm=round(self.bpm, 1), beat=self.beat,
                               energy=self.energy, kick=self.kick, section=self.section,
-                              section_start=self.section_start, confidence=self.confidence)
+                              section_start=self.section_start, section_beats=self.section_beats,
+                              confidence=self.confidence, section_confidence=self.section_confidence)
 
 
 class AudioInput(MusicSource):

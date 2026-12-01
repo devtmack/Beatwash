@@ -51,6 +51,7 @@ class MusicState:
     beats_to_next: Optional[float] = None
     beats_to_drop: Optional[float] = None
     confidence: float = 0.0     # how sure the source is about tempo and phase
+    section_confidence: float = 1.0   # how sure it is about the section (phrases: sure; room audio: a guess)
     in_fill: bool = False       # inside a drum fill leading into the next phrase
     live_audio: bool = False    # energy and kick come from the live sound input
     track: TrackInfo = field(default_factory=TrackInfo)
