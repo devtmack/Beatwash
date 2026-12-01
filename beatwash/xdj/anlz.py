@@ -171,3 +171,59 @@ def build_pssi(mood: str, end_beat: int, phrases: List[tuple], masked: bool = Tr
 def build_anlz(tags: List[bytes]) -> bytes:
     body = b"".join(tags)
     return b"PMAI" + struct.pack(">II", 28, 28 + len(body)) + b"\x00" * 16 + body
+
+
+# ----------------------------------------------------------------------- beat grid and song path
+# PQTZ (beat grid) and PPTH (song path) per Deep Symmetry's crate-digger notes. rekordbox
+# desktop's own ANLZ0000.DAT carries both, so the rekordbox reader can find beats and the
+# audio file without the encrypted library database.
+
+@dataclass
+class GridBeat:
+    beat_in_bar: int     # 1..4
+    bpm: float           # tempo at this beat
+    seconds: float       # time of the beat in the track
+
+
+def parse_pqtz(tag: bytes) -> List[GridBeat]:
+    len_header = struct.unpack(">I", tag[4:8])[0]
+    n = struct.unpack(">I", tag[20:24])[0]
+    beats = []
+    for k in range(n):
+        off = len_header + k * 8
+        if off + 8 > len(tag):
+            break
+        number, tempo, ms = struct.unpack(">HHI", tag[off:off + 8])
+        beats.append(GridBeat(number, tempo / 100.0, ms / 1000.0))
+    return beats
+
+
+def parse_ppth(tag: bytes) -> str:
+    len_header = struct.unpack(">I", tag[4:8])[0]
+    n = struct.unpack(">I", tag[12:16])[0]
+    return tag[len_header:len_header + n].decode("utf-16-be", "replace").rstrip("\x00")
+
+
+def read_grid(path: Path) -> List[GridBeat]:
+    for fourcc, tag in iter_tags(Path(path).read_bytes()):
+        if fourcc == "PQTZ":
+            return parse_pqtz(tag)
+    return []
+
+
+def read_song_path(path: Path) -> str:
+    for fourcc, tag in iter_tags(Path(path).read_bytes()):
+        if fourcc == "PPTH":
+            return parse_ppth(tag)
+    return ""
+
+
+def build_pqtz(beats: List[Tuple[int, float, float]]) -> bytes:
+    """[(beat_in_bar, bpm, seconds), ...] -> PQTZ tag."""
+    body = b"".join(struct.pack(">HHI", b, round(bpm * 100), round(s * 1000)) for b, bpm, s in beats)
+    return b"PQTZ" + struct.pack(">IIIII", 24, 24 + len(body), 0, 0x80000, len(beats)) + body
+
+
+def build_ppth(song_path: str) -> bytes:
+    raw = (song_path + "\x00").encode("utf-16-be")
+    return b"PPTH" + struct.pack(">III", 16, 16 + len(raw), len(raw)) + raw

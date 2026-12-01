@@ -37,7 +37,7 @@ class Phrase:
 
 @dataclass
 class MusicState:
-    source: str = "none"        # "audio", "xdj", "sim"
+    source: str = "none"        # "audio", "xdj", "rekordbox", "sim"
     playing: bool = False
     bpm: float = 0.0
     beat: float = 0.0           # beats since an arbitrary start; integer part = beat number

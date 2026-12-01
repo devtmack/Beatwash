@@ -1,0 +1,523 @@
+"""Find the offset table for a rekordbox build Beatwash has never seen, with no help.
+
+The DJ only has to use rekordbox normally: load a track and play it. Discovery then
+
+1. finds the loaded tracks' ANLZ paths as strings in memory (rekordbox writes those files
+   itself, so we know what they look like and can open them);
+2. takes a few looks at memory while a deck plays and keeps the 8-byte counters that
+   advance like a sample playhead (44.1 kHz times the pitch), steadily;
+3. finds the tempo next to that playhead and checks it against the track's beat grid
+   (grid tempo times the speed the playhead moves at); this is the cross-check that
+   rules out look-alikes;
+4. walks pointers back from each value to a static address in rekordbox.exe (a pointer
+   scan), keeping chains that still resolve live;
+5. works out the per-deck layout from neighbouring array slots, matches the path array
+   to the playhead array through the track that is actually playing, and adds the track
+   info text and master deck when they can be identified.
+
+Tables from earlier builds and from rkbx_wave/rkbx_link's published 7.2.x offsets are used
+as hints: a chain with the same shape as a known one is preferred.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+
+from .chains import Chain, PointerMap, Snapshot, reverse_scan
+from .memory import MemoryReadError, ProcessMemory, read_cstr, read_f32, read_i64
+from .offsets import OffsetTable
+from .probe import BPM_RANGE, bpm_matches, plausible, read_field
+from .tracks import TrackFacts, TrackLibrary, looks_like_anlz
+
+log = logging.getLogger("beatwash.rekordbox")
+
+RATES = (44100.0, 48000.0)
+# where an absolute path starts: a drive letter, a UNC share, or a POSIX root
+_PATH_START = re.compile(rb"(?:[A-Za-z]:[\\/]|\\\\|(?<![\x21-\x7e])/)")
+MAX_DECKS = 4
+
+
+@dataclass
+class Outcome:
+    table: Optional[OffsetTable] = None
+    stage: str = "idle"          # waiting_for_track | waiting_for_play | failed | found
+    detail: str = ""
+    notes: List[str] = field(default_factory=list)
+
+
+@dataclass
+class _Playhead:
+    addr: int
+    rate: float                  # samples per second it moved at
+    value: int
+
+
+class Discovery:
+    def __init__(self, pm: ProcessMemory, library: TrackLibrary, now: Callable[[], float],
+                 sleep: Callable[[float], None], hints: Sequence[OffsetTable] = (),
+                 max_region: int = 256 << 20, look_gap: float = 0.6):
+        self.pm, self.library, self.now, self.sleep = pm, library, now, sleep
+        self.hints = list(hints)
+        self.max_region = max_region
+        self.look_gap = look_gap
+        self.notes: List[str] = []
+
+    def note(self, msg: str) -> None:
+        self.notes.append(msg)
+        log.info("discovery: %s", msg)
+
+    # ------------------------------------------------------------------ run
+    def run(self) -> Outcome:
+        snap = Snapshot(self.pm, max_region=self.max_region, clock=self.now)
+        self.note(f"looked at {len(snap.regions)} memory regions, {snap.total_bytes / 1e6:.0f} MB")
+        paths = self._find_paths(snap)
+        if not paths:
+            return Outcome(stage="waiting_for_track", detail="load a track in rekordbox", notes=self.notes)
+        self.note(f"found {len(paths)} loaded track path(s) in memory")
+
+        heads = self._find_playheads(snap)
+        if not heads:
+            return Outcome(stage="waiting_for_play", detail="play a track in rekordbox", notes=self.notes)
+        self.note(f"{len(heads)} value(s) move like a playhead")
+
+        pmap = PointerMap(snap)
+        self.note(f"pointer map: {len(pmap)} pointers")
+
+        best = self._playhead_and_bpm(pmap, heads, paths)
+        if best is None:
+            return Outcome(stage="failed", detail="no tempo matched a beat grid", notes=self.notes)
+        play_chain, bpm_chain, rate, sample_rate, facts = best
+        self.note(f"playhead {play_chain.text()}, tempo {bpm_chain.text()}, {sample_rate:.0f} Hz")
+
+        path_chains = self._path_chains(pmap, paths)
+        if not path_chains:
+            return Outcome(stage="failed", detail="no pointer path to the track path", notes=self.notes)
+
+        table = self._assemble(play_chain, bpm_chain, path_chains, facts, sample_rate)
+        if table is None:
+            return Outcome(stage="failed", detail="could not line up the decks", notes=self.notes)
+        self._track_info(snap, pmap, table)
+        table.master = self._master(table)
+        table.origin, table.confirmed = "discovered", True
+        return Outcome(table=table, stage="found", detail=f"{len(table.decks)} deck(s)", notes=self.notes)
+
+    # ------------------------------------------------------------------ step 1: paths
+    def _find_paths(self, snap: Snapshot) -> Dict[str, List[int]]:
+        out: Dict[str, List[int]] = {}
+        for needle in (b"ANLZ0000.DAT\x00", b"ANLZ0000.dat\x00"):
+            for hit in snap.find_bytes(needle):
+                end = hit + len(needle) - 1
+                start = snap.string_start(hit)
+                raw = snap.bytes_at(start, end - start)
+                if raw is None:
+                    continue
+                # heap neighbours can run into the string: start at the path's root
+                m = list(_PATH_START.finditer(raw))
+                if not m:
+                    continue
+                for cut in (m[-1].start(), m[0].start()):
+                    text = raw[cut:].decode("utf-8", "replace")
+                    if looks_like_anlz(text) and self.library.exists(text):
+                        out.setdefault(text, []).append(start + cut)
+                        break
+        return out
+
+    # ------------------------------------------------------------------ step 2: playheads
+    def _find_playheads(self, snap: Snapshot) -> List[_Playhead]:
+        addrs, v1 = snap.i64_in_range(4410, 48000 * 3 * 3600)
+        if not len(addrs):
+            return []
+        t1 = self._times(snap, addrs)
+        self.sleep(self.look_gap)
+        v2, t2 = self._reread(addrs)
+        self.sleep(self.look_gap)
+        v3, t3 = self._reread(addrs)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            r12 = (v2 - v1) / np.maximum(t2 - t1, 1e-6)
+            r23 = (v3 - v2) / np.maximum(t3 - t2, 1e-6)
+        lo, hi = RATES[0] * 0.45, RATES[1] * 1.6
+        ok = (r12 > lo) & (r12 < hi) & (np.abs(r23 - r12) <= np.maximum(r12 * 0.03, 200))
+        idx = np.nonzero(ok)[0][:256]
+        return [_Playhead(int(addrs[i]), float(r23[i]), int(v3[i])) for i in idx]
+
+    def _times(self, snap: Snapshot, addrs: np.ndarray) -> np.ndarray:
+        starts = np.array([r.base for r in snap.regions], dtype=np.int64)
+        times = np.array(snap.read_at, dtype=np.float64)
+        k = np.searchsorted(starts, addrs, side="right") - 1
+        return times[np.clip(k, 0, len(times) - 1)]
+
+    def _reread(self, addrs: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        """Current values of many 8-byte slots, reading each region once."""
+        vals = np.zeros(len(addrs), dtype=np.int64)
+        times = np.zeros(len(addrs), dtype=np.float64)
+        regions = sorted(self.pm.regions(), key=lambda r: r.base)
+        starts = np.array([r.base for r in regions], dtype=np.int64)
+        k = np.searchsorted(starts, addrs, side="right") - 1
+        for ri in np.unique(k):
+            if ri < 0:
+                continue
+            r = regions[int(ri)]
+            sel = np.nonzero(k == ri)[0]
+            try:
+                data = self.pm.read(r.base, r.size)
+            except MemoryReadError:
+                continue
+            t = self.now()
+            arr = np.frombuffer(data, dtype="<i8", count=len(data) // 8)
+            off = (addrs[sel] - r.base) // 8
+            good = off < len(arr)
+            vals[sel[good]] = arr[off[good]]
+            times[sel] = t
+        return vals, times
+
+    # ------------------------------------------------------------------ step 3+4: tempo, chains
+    def _playhead_and_bpm(self, pmap: PointerMap, heads: List[_Playhead], paths: Dict[str, List[int]]):
+        facts = [f for f in (self.library.get(p) for p in paths) if f and f.grid]
+        if not facts:
+            self.note("loaded tracks have no beat grid yet; waiting for analysis")
+            return None
+        candidates = []
+        for h in heads:
+            for chain in reverse_scan(pmap, h.addr, max_depth=4)[:24]:
+                if chain.resolve(self.pm) != h.addr:
+                    continue
+                struct_base = h.addr - chain.final
+                found = self._bpm_near(struct_base, h, facts)
+                if found is None:
+                    continue
+                bpm_off, sample_rate, track = found
+                bpm_chain = Chain(chain.derefs, bpm_off)
+                # a real chain runs through a per-deck array; a look-alike usually doesn't
+                _, run, real = self._deck_run(chain, {"playhead": chain.final, "bpm": bpm_off})
+                candidates.append(((-real, -min(len(run), MAX_DECKS), self._hint_rank(chain, "playhead"), chain.cost()),
+                                   chain, bpm_chain, h.rate, sample_rate, track))
+        if not candidates:
+            return None
+        candidates.sort(key=lambda c: c[0])
+        _, chain, bpm_chain, rate, sr, track = candidates[0]
+        return chain, bpm_chain, rate, sr, track
+
+    def _bpm_near(self, struct_base: int, h: _Playhead, facts: List[TrackFacts]):
+        """An f32 within the playhead's struct equal to grid tempo x playback speed."""
+        span = 0x800
+        try:
+            block = self.pm.read(struct_base, span)
+        except MemoryReadError:
+            return None
+        arr = np.frombuffer(block, dtype="<f4")
+        with np.errstate(invalid="ignore"):
+            idx = np.nonzero(np.isfinite(arr) & (arr >= BPM_RANGE[0]) & (arr <= BPM_RANGE[1]))[0]
+        for sr in RATES:
+            speed = h.rate / sr
+            seconds = h.value / sr
+            for f in facts:
+                if seconds > f.seconds + 5:
+                    continue
+                want = f.bpm_at(seconds) * speed
+                for i in idx:
+                    if bpm_matches(float(arr[i]), want):
+                        return int(i) * 4, sr, f
+        return None
+
+    def _path_chains(self, pmap: PointerMap, paths: Dict[str, List[int]]) -> Dict[str, List[Chain]]:
+        out: Dict[str, List[Chain]] = {}
+        for text, addrs in paths.items():
+            for a in addrs:
+                for c in reverse_scan(pmap, a, max_depth=4, max_final=0x40)[:24]:
+                    addr = c.resolve(self.pm)
+                    if addr is not None and read_field(self.pm, c, "anlz_path") == text:
+                        out.setdefault(text, []).append(c)
+        for text in out:
+            ranked = []
+            for c in set(out[text]):
+                _, run, real = self._deck_run(c, {"anlz_path": c.final})
+                ranked.append(((-real, -min(len(run), MAX_DECKS), self._hint_rank(c, "anlz_path"), c.cost()), c))
+            out[text] = [c for _, c in sorted(ranked, key=lambda x: x[0])]
+        return out
+
+    def _hint_rank(self, chain: Chain, name: str) -> int:
+        """0 when a known table has a chain of the same shape (inner offsets and final
+        offset, roots aside), 1 for the same depth, 2 otherwise."""
+        best = 2
+        for t in self.hints:
+            for d in t.decks:
+                c = d.get(name)
+                if c is None:
+                    continue
+                if c.depth == chain.depth and c.final == chain.final and c.derefs[2:] == chain.derefs[2:]:
+                    return 0
+                if c.depth == chain.depth:
+                    best = 1
+        return best
+
+    # ------------------------------------------------------------------ step 5: decks
+    def _deck_run(self, chain: Chain, fields: Dict[str, int]) -> Tuple[int, List[int], int]:
+        """(level, [offsets]) of the per-deck array: the deref level where neighbouring
+        8-byte slots lead to the same kind of values (or to an empty slot). ``fields`` maps
+        field names to final offsets to check on each sibling. The array with the most
+        slots holding real values wins; empty slots only extend it, and it takes two decks
+        with something loaded to see an array at all. Returns (level, offsets, loaded)."""
+        best: Tuple[int, List[int], int] = (-1, [], 1)
+        best_score = (1, 1)
+        for level in range(1, chain.depth):
+            o = chain.derefs[level]
+            real, ok = set(), []
+            for k in range(-MAX_DECKS + 1, MAX_DECKS):
+                off = o + 8 * k
+                if off < 0:
+                    continue
+                sib = chain.with_offset(level, off)
+                vals = [(n, read_field(self.pm, Chain(sib.derefs, fo), n), Chain(sib.derefs, fo)) for n, fo in fields.items()]
+                if all(plausible(n, v) for n, v, _ in vals) and any(_filled(n, v) for n, v, _ in vals):
+                    real.add(off)
+                    ok.append(off)
+                elif all((plausible(n, v) and not _filled(n, v)) or c.empty_slot(self.pm) for n, v, c in vals):
+                    ok.append(off)
+            run = _run_around(ok, o, 8)
+            score = (len(real & set(run)), len(run))
+            if score[0] >= 2 and score > best_score:
+                best, best_score = (level, run, score[0]), score
+        return best
+
+    def _assemble(self, play: Chain, bpm: Chain, paths: Dict[str, List[Chain]], playing: TrackFacts,
+                  sample_rate: float) -> Optional[OffsetTable]:
+        p_level, p_offs, _ = self._deck_run(play, {"playhead": play.final, "bpm": bpm.final})
+        if p_level < 0:
+            p_offs = [play.derefs[1]] if play.depth > 1 else [0]
+        p_offs = p_offs[:MAX_DECKS]
+        playing_index = p_offs.index(play.derefs[p_level]) if p_level >= 0 and play.derefs[p_level] in p_offs else 0
+
+        own = paths.get(playing.anlz_path) or []
+        candidates = own + [c for t, cs in paths.items() if t != playing.anlz_path for c in cs]
+        if not candidates:
+            return None
+        # the playing deck's own path chain, unless another track's has a clearer deck array
+        path_chain = candidates[0]
+        if own:
+            run_own = self._deck_run(own[0], {"anlz_path": own[0].final})[2]
+            for c in candidates[len(own):len(own) + 4]:
+                if self._deck_run(c, {"anlz_path": c.final})[2] > run_own:
+                    path_chain = c
+                    break
+        a_level, a_offs, _ = self._deck_run(path_chain, {"anlz_path": path_chain.final})
+        if a_level < 0:
+            a_offs = [path_chain.derefs[1]] if path_chain.depth > 1 else [0]
+        a_offs = a_offs[:MAX_DECKS]
+        # line the path array up with the playhead array through the playing track
+        a_index = a_offs.index(path_chain.derefs[a_level]) if a_level >= 0 and path_chain.derefs[a_level] in a_offs else 0
+        shift = a_index - playing_index if path_chain in own else 0
+        n = min(len(p_offs), len(a_offs) - max(0, shift)) if a_level >= 0 else len(p_offs)
+        n = max(1, min(MAX_DECKS, n))
+        decks = []
+        for i in range(n):
+            pc = play.with_offset(p_level, p_offs[i]) if p_level >= 0 else play
+            bc = Chain(pc.derefs, bpm.final)
+            j = i + shift
+            if a_level >= 0 and 0 <= j < len(a_offs):
+                ac = path_chain.with_offset(a_level, a_offs[j])
+            else:
+                ac = path_chain if i == playing_index else None
+            deck = {"playhead": pc, "bpm": bc}
+            if ac is not None:
+                deck["anlz_path"] = ac
+            decks.append(deck)
+        assumed = p_level < 0 or len(p_offs) < 2
+        if assumed:
+            self.note("only one deck found; its deck number is assumed")
+        return OffsetTable(decks=decks, sample_rate=sample_rate, deck_numbers_assumed=assumed)
+
+    def extend(self, table: OffsetTable) -> bool:
+        """A table learned while one deck was loaded knows one deck. Once two or more are
+        loaded, the per-deck arrays show up: rebuild every deck from them. No snapshot
+        needed, so this is cheap enough to try every few seconds."""
+        d0 = table.decks[0]
+        play, bpm, path = d0.get("playhead"), d0.get("bpm"), d0.get("anlz_path")
+        if play is None or bpm is None or path is None:
+            return False
+        p_level, p_offs, p_real = self._deck_run(play, {"playhead": play.final, "bpm": bpm.final})
+        a_level, a_offs, a_real = self._deck_run(path, {"anlz_path": path.final})
+        if p_level < 0 or a_level < 0:
+            return False
+        p_offs, a_offs = p_offs[:MAX_DECKS], a_offs[:MAX_DECKS + 1]
+        p_chains = [play.with_offset(p_level, o) for o in p_offs]
+        a_chains = [path.with_offset(a_level, o) for o in a_offs]
+        tempo = [read_field(self.pm, Chain(c.derefs, bpm.final), "bpm") or 0.0 for c in p_chains]
+        facts = [self.library.get(read_field(self.pm, c, "anlz_path") or "") for c in a_chains]
+
+        def score(shift: int) -> int:
+            sc = 0
+            for i, t in enumerate(tempo):
+                j = i + shift
+                f = facts[j] if 0 <= j < len(facts) else None
+                if t and f and f.grid:
+                    sc += 3 if bpm_matches(t, f.bpm, tol=0.1) else -1
+                elif bool(t) != bool(f):
+                    sc -= 1
+            return sc
+        shift = max(range(-MAX_DECKS + 1, MAX_DECKS), key=lambda k: (score(k), -abs(k)))
+        decks = []
+        for i, pc in enumerate(p_chains):
+            j = i + shift
+            if not 0 <= j < len(a_chains):
+                continue
+            deck = {"playhead": pc, "bpm": Chain(pc.derefs, bpm.final), "anlz_path": a_chains[j]}
+            decks.append(deck)
+        if len(decks) < 2:
+            return False
+        ti = d0.get("track_info")
+        table.decks = decks
+        table.deck_numbers_assumed = False
+        if ti is not None:
+            # re-place the track info text on its own per-deck array
+            t_level, t_offs, _ = self._deck_run(ti, {"track_info": ti.final})
+            if t_level >= 0:
+                for k, deck in enumerate(decks):
+                    if k < len(t_offs):
+                        deck["track_info"] = ti.with_offset(t_level, t_offs[k])
+        self.note(f"now {len(decks)} decks")
+        return True
+
+    # ------------------------------------------------------------------ extras
+    def _track_info(self, snap: Snapshot, pmap: PointerMap, table: OffsetTable) -> None:
+        """rekordbox keeps "Title: x / Artist: y / Album: z" text per deck. Find it from the
+        title in a loaded file's name, then place every deck on the same array. Optional:
+        without it, titles come from the file name."""
+        titles = {}
+        for i, d in enumerate(table.decks):
+            path = read_field(self.pm, d.get("anlz_path"), "anlz_path")
+            facts = self.library.get(path) if path else None
+            if facts and len(facts.title) >= 3:
+                titles[i] = facts.title
+        ranked = []
+        for i, title in titles.items():
+            for hit in snap.find_bytes((": " + title).encode("utf-8"))[:16]:
+                # the text starts with a (translated) label; its true start is where a
+                # pointer points, at most a short label before the title
+                start = None
+                for st in sorted({hit - off for _, off in pmap.pointing_into(hit, 48)}, reverse=True):
+                    try:
+                        if _track_info_like(read_cstr(self.pm, st, 200)):
+                            start = st
+                            break
+                    except MemoryReadError:
+                        continue
+                if start is None:
+                    continue
+                for c in reverse_scan(pmap, start, max_depth=6, max_final=0x40):
+                    if c.resolve(self.pm) != start:
+                        continue
+                    level, run, real = self._deck_run(c, {"track_info": c.final})
+                    ranked.append(((-real, self._hint_rank(c, "track_info"), c.cost()), c, level, run, i))
+        if not ranked:
+            return
+        ranked.sort(key=lambda r: r[0])
+        _, chain, level, run, deck_i = ranked[0]
+        if level < 0:
+            table.decks[deck_i]["track_info"] = chain
+            return
+        # which slot holds which deck: match titles, else keep the slot order
+        slot_of = {}
+        for off in run:
+            text = read_field(self.pm, chain.with_offset(level, off), "track_info") or ""
+            for i, title in titles.items():
+                if ": " + title in text:
+                    slot_of[i] = off
+        anchor_i, anchor_off = deck_i, chain.derefs[level]
+        for i in range(len(table.decks)):
+            off = slot_of.get(i, anchor_off + 8 * (i - anchor_i))
+            if off >= 0:
+                table.decks[i]["track_info"] = chain.with_offset(level, off)
+        self.note(f"track info text {table.decks[0].get('track_info').text() if table.decks[0].get('track_info') else '-'}")
+
+    def _master(self, table: OffsetTable) -> Optional[Chain]:
+        """Master deck index chains from the hints, kept only if they read a valid deck
+        index now. Learning continues while the app runs (see MasterLearner)."""
+        for t in self.hints:
+            if t.master is not None:
+                v = read_field(self.pm, t.master, "master")
+                if v is not None and 0 <= v < len(table.decks):
+                    return t.master
+        return None
+
+
+def _filled(name: str, value) -> bool:
+    """A slot with something loaded, as opposed to an empty deck."""
+    return value not in (None, "", 0, 0.0)
+
+
+def _run_around(offsets: List[int], center: int, stride: int) -> List[int]:
+    s = set(offsets)
+    if center not in s:
+        return []
+    lo = center
+    while lo - stride in s:
+        lo -= stride
+    hi = center
+    while hi + stride in s:
+        hi += stride
+    return list(range(lo, hi + stride, stride))
+
+
+def _track_info_like(text: str) -> bool:
+    lines = [l for l in text.splitlines() if l]
+    return 2 <= len(lines) <= 6 and all(": " in l for l in lines[:2])
+
+
+def parse_track_info(text: str) -> Tuple[str, str, str]:
+    vals = [l.split(": ", 1)[1] if ": " in l else "" for l in text.splitlines()]
+    vals += ["", "", ""]
+    return vals[0], vals[1], vals[2]
+
+
+class MasterLearner:
+    """Learns where rekordbox keeps the master deck index while the app runs.
+
+    Truth comes from play state: when exactly one deck is playing, rekordbox makes it the
+    master. Candidates are byte offsets inside the structs the hint chains point at (and
+    the deck-manager struct around them). A candidate is accepted once it has agreed on at
+    least 20 looks covering two different master decks, and never disagreed more than 5 %.
+    """
+
+    def __init__(self, candidates: Sequence[Chain]):
+        self.scores: Dict[Chain, List[int]] = {c: [0, 0] for c in candidates}
+        self.seen: Dict[Chain, set] = {c: set() for c in candidates}
+
+    @staticmethod
+    def candidates_from(hints: Sequence[OffsetTable], table: OffsetTable) -> List[Chain]:
+        out: List[Chain] = []
+        roots = {c.root for d in table.decks for c in d.values()}
+        for t in hints:
+            m = t.master
+            if m is None:
+                continue
+            out.append(m)
+            ti = [d.get("track_info") for d in table.decks if d.get("track_info")]
+            for r in roots | {c.root for c in ti}:
+                moved = Chain((r, *m.derefs[1:]), m.final)
+                out += [moved.with_offset(moved.depth, moved.final + k) for k in range(-0x40, 0x41)]
+        return list(dict.fromkeys(out))
+
+    def observe(self, pm: ProcessMemory, playing: List[int]) -> None:
+        if len(playing) != 1:
+            return
+        truth = playing[0]
+        for c, s in self.scores.items():
+            v = read_field(pm, c, "master")
+            if v is None:
+                s[1] += 1
+            elif v == truth:
+                s[0] += 1
+                self.seen[c].add(truth)
+            else:
+                s[1] += 1
+
+    def best(self) -> Optional[Chain]:
+        ok = [(s[0], c) for c, s in self.scores.items()
+              if s[0] >= 20 and len(self.seen[c]) >= 2 and s[1] <= 0.05 * (s[0] + s[1])]
+        return max(ok, key=lambda x: (x[0], -x[1].cost()[1]))[1] if ok else None

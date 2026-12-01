@@ -15,6 +15,7 @@ files it covers.
 | [Open Fixture Library](https://github.com/OpenLightingProject/open-fixture-library) (Florian & Felix Edelmann and contributors) | `beatwash/catalog/fixtures.json.gz` | MIT (`beatwash/catalog/LICENSE-OFL.txt`) | Fixture data converted to Beatwash's profile format. See `beatwash/catalog/NOTICE.md`. |
 | [QLC+ fixture definitions](https://github.com/mcallegari/qlcplus) (Massimo Callegari, Heikki Junnila and contributors) | `beatwash/catalog/fixtures.json.gz` | Apache-2.0 (`beatwash/catalog/LICENSE-QLCPLUS.txt`) | Converted (modified) from the `.qxf` files. |
 | [three.js](https://github.com/mrdoob/three.js) r170 (three.js authors) | `web/vendor/three` | MIT (`web/vendor/three/LICENSE`) | Stage view. Unmodified subset. |
+| [rkbx_wave](https://github.com/mrmilbe/rkbx_wave) (mrmilbe) and [rkbx_link](https://github.com/grufkork/rkbx_link) (grufkork) | `beatwash/rekordbox/data/rkbx_wave_offsets` | MIT (`beatwash/rekordbox/data/LICENSE-rkbx_wave.txt`); the 7.2.2 block is also in rkbx_link's GPL-3.0 repository | Published offsets for rekordbox 7.2.2 and 7.2.14, used only as starting hints and checked live. Unmodified. |
 | [Ubuntu font](https://design.ubuntu.com/font) (Canonical) | `web/fonts/ubuntu-*.woff2` | Ubuntu Font Licence 1.0 (`web/fonts/UFL.txt`) | Unmodified, converted to WOFF2. |
 
 ## Projects Beatwash's own code builds on
@@ -23,7 +24,7 @@ files it covers.
 | --- | --- | --- |
 | [foursight](https://github.com/devtmack/foursight) (Tyler Mack) | MIT | The Pro DJ Link reader behind `beatwash/xdj/link.py`, beat-window playhead smoothing, ANLZ reading. Same author. |
 | [rkbx_wave](https://github.com/mrmilbe/rkbx_wave) (mrmilbe) | MIT | foursight is a fork of it. Its rekordbox memory reader and ANLZ code are the basis for reading rekordbox desktop. |
-| [rkbx_link](https://github.com/grufkork/rkbx_link) (grufkork) | GPL-3.0 | The offsets-file format and memory approach rkbx_wave follows. Its licensed per-version offsets are **not** included and must never be (their licence forbids redistribution). |
+| [rkbx_link](https://github.com/grufkork/rkbx_link) (grufkork) | GPL-3.0 | The offsets-file format, the set of values read (master deck, tempo, playhead, track info, ANLZ path) and the OSC message layout `beatwash/rekordbox/outputs.py` follows. Its licensed per-version offsets are **not** included and must never be (their licence forbids redistribution); Beatwash learns offsets for new versions itself (`beatwash/rekordbox/discover.py`). |
 | [freedj-3000](https://github.com/audiodestrukt/freedj-3000) (audiodestrukt) | GPL-2.0 | The design system's colours, sizes and key shapes were measured from its touch skin. No code is copied. |
 | [Pabst-DJ-Lighting](https://github.com/houseworthe/Pabst-DJ-Lighting) (houseworthe) | MIT | Ideas only, including answering the XDJ's "rekordbox hello" pings. |
 | [Deep Symmetry's Pro DJ Link and ANLZ research](https://djl-analysis.deepsymmetry.org/) | (documentation) | Packet and analysis-file formats. |

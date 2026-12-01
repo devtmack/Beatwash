@@ -86,7 +86,8 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/engine/music.py`, `audio.py` | Music model (`TrackInfo`, sections) and the numpy beat tracker for audio input |
 | `beatwash/engine/intensity.py` | Per-track intensity score (mood, BPM, genre, PWV3 waveform), from 0 (soft) to 1 (hard) |
 | `beatwash/engine/keys.py` | Musical key to color ("From the key" look) |
-| `beatwash/xdj/` | Pro DJ Link: `link.py` (real), `sim.py` (simulator), `anlz.py` (ANLZ: PSSI phrases, PWV3 waveform), `decks.py` |
+| `beatwash/xdj/` | Pro DJ Link: `link.py` (real), `sim.py` (simulator), `anlz.py` (ANLZ: PSSI phrases, PWV3 waveform, PQTZ beat grid, PPTH song path), `decks.py` |
+| `beatwash/rekordbox/` | rekordbox desktop on the same laptop: read-only memory reader that learns offsets for new rekordbox builds (`discover.py`), `reader.py`, the "rekordbox" music source (`source.py`), OSC and Ableton Link outputs, a synthetic rekordbox for tests (`sim.py`). See "rekordbox desktop" below |
 | `beatwash/safety.py` | `StrobeGuard`, `FogGuard`, `LaserGuard` and their limits |
 | `beatwash/laser.py` | Laser mode channel only (off vs. sound-active); never drives laser patterns directly |
 | `beatwash/controls.py` | `change_engine()`: the single place settings change; shared by the web API and MIDI |
@@ -110,8 +111,33 @@ the real frames). It is never saved, so the lights always come back at the next 
 Live deck's source line adds the music source's own `describe()["status"]` text, so a new
 source (rekordbox) shows its state there with no extra UI.
 
+**rekordbox desktop** (`beatwash/rekordbox/`, music source key `"rekordbox"`): follows
+rekordbox running on this laptop, like rkbx_link does: per deck the tempo, playhead, track
+info text, ANLZ path (so beat grid, phrases and file name), and the master deck. It drives
+the real lights like Pro DJ Link (and Preview only, like any source).
+- **Opt-in** (Tyler, Dec 1, 2026): off by default, turned on in Settings
+  (`POST /api/rekordbox {"enabled": true}`, saved in `rekordbox.json`) or with
+  `--rekordbox`. Show `describe()["notice"]` next to the switch.
+- **Read-only, always.** The process handle has VM_READ and QUERY_INFORMATION only. Never
+  write to rekordbox's memory, files or `master.db`; a test greps the package for write
+  APIs. Titles come from the track info text in memory or the ANLZ song path, not from
+  the encrypted library.
+- **Offsets:** never ship or load rkbx_link's licensed offsets. The reader picks: the table
+  cached for this exact build (`offsets/<version>-<exe hash>.json`), else the published
+  7.2.2/7.2.14 offsets (`data/rkbx_wave_offsets`) if they check out live, else it learns a
+  new table while the DJ plays (value scans, a pointer scan back to rekordbox.exe's
+  statics, per-deck arrays from neighbouring slots, all cross-checked against the beat
+  grid: tempo = grid tempo x playhead speed). Lasting disagreement or broken chains drop
+  the table and it learns again. The master deck index is learned from play (one deck
+  playing = master) when no known chain works.
+- `python -m beatwash.rekordbox` (or `check_rekordbox.bat`) runs it standalone, prints
+  the decks and saves `rekordbox-check.json`; `--osc HOST:PORT` sends rkbx_link-layout OSC,
+  `--link` leads Ableton Link (needs `pip install .[link]`), `--sim` uses the simulator.
+- Built against the simulator only. Not yet verified on a real rekordbox install.
+
 User data is stored in `%APPDATA%\beatwash\` (or `~/.config/beatwash` elsewhere):
-`show.json`, `settings.json`, `remote.json`, `midi.json`, `cues.json`, and `xdj_sim/`.
+`show.json`, `settings.json`, `remote.json`, `midi.json`, `cues.json`, `rekordbox.json`,
+`offsets/` (learned rekordbox offsets) and `xdj_sim/`.
 
 ## Safety invariants (never break these)
 
@@ -242,6 +268,8 @@ When the hardware is in hand:
 - With the cable: run the hardware check and verify DMX timing on the real
   SHRS09B, fixture channel maps, and the XDJ-XZ link (hello packets, PSSI phrase mask,
   PWV3 waveform calibration). Fix whatever that turns up.
+- On Tyler's rekordbox laptop: run `check_rekordbox.bat` with a track playing and
+  check the learned table and the deck readout. Fix whatever that turns up.
 - Not yet verified on hardware: MIDI on a real controller (including preset LED
   feedback and setup sysex), mDNS `beatwash.local` on
   Windows.

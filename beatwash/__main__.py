@@ -43,6 +43,8 @@ def main(argv=None) -> int:
     ap.add_argument("--no-audio", action="store_true", help="don't open a sound input")
     ap.add_argument("--music-file", help="play a WAV file through the beat tracker instead of a live input")
     ap.add_argument("--no-xdj", action="store_true", help="don't look for an XDJ-XZ on the network")
+    ap.add_argument("--rekordbox", action="store_true",
+                    help="turn on following rekordbox desktop on this computer (saved; reads its memory, read-only)")
     ap.add_argument("--start", choices=["live", "test", "idle"], default="live",
                     help="what drives the lights at startup (default: live engine)")
     args = ap.parse_args(argv)
@@ -81,6 +83,10 @@ def main(argv=None) -> int:
     elif not args.no_xdj:
         from .xdj.link import XdjLink
         music["xdj"] = XdjLink()
+    from .rekordbox.source import RekordboxMusic
+    music["rekordbox"] = RekordboxMusic(data_dir())      # idle until the user turns it on
+    if args.rekordbox:
+        music["rekordbox"].set_enabled(True)
     if args.music_file:
         music["file"] = FileInput(args.music_file)
     if not args.no_audio:
