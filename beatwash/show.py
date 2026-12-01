@@ -193,7 +193,12 @@ class Show:
                 try:
                     mode = f.channels(self.library)
                     st = states.get(f.id)
-                    if self.library.get(f.profile).hazard == "laser":
+                    prof = self.library.get(f.profile)
+                    if prof.laser_part and not prof.part_mode_safe(mode):
+                        # A GigBAR-style bar in an auto-show mode would run its own laser.
+                        values[f.id] = bytes(mode.footprint)
+                        continue
+                    if prof.hazard == "laser":
                         # Only ever switched between off and the laser's own sound show,
                         # and only when the engine (armed, in a drop) asks. See laser.py.
                         on = bool(st and st.extra.get("laser", 0) >= 0.5 and self.master >= 0.05)

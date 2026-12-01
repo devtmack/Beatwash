@@ -28,6 +28,15 @@ ROLES = ("intensity", "intensity_fine", *COLOR_ROLES, "strobe", "program", "prog
 
 # Fixture categories that must never be driven like an ordinary light.
 HAZARD_CATEGORIES = {"Laser": "laser", "Smoke": "fog", "Hazer": "fog"}
+# A channel of a laser built into a multi-part fixture (GigBAR-style: PARs, derbies,
+# strobes and a laser on one bar). Those channels are always held off; see render.py.
+LASER_KEY = re.compile(r"\blaser", re.I)
+# A channel that starts a fixture's own built-in show. A mode with one of these could run
+# a built-in laser by itself, so a multi-part fixture in such a mode is held dark.
+AUTO_KEY = re.compile(r"mode|auto|program|show|operat|sound|macro|preset", re.I)
+# A strobe panel on a multi-part fixture ("White Strobe Dimmer", "UV Strobe"): only lit by
+# white (or UV) light, so a coloured look doesn't leave a blinding white panel on.
+STROBE_PANEL_KEY = re.compile(r"strobe", re.I)
 
 # What a fixture looks like, for the Stage view's models and the Patch list's icons.
 KINDS = ("par", "bar", "wash", "moving_head", "scanner", "strobe", "blinder", "laser", "fog",
@@ -48,7 +57,7 @@ def fixture_kind(categories: List[str], name: str = "", hazard: str = "") -> str
         return "moving_head"
     if cats & {"Scanner", "Barrel Scanner"}:
         return "scanner"
-    if "Pixel Bar" in cats or re.search(r"\bbar\b|batten|strip|\blinear", n):
+    if "Pixel Bar" in cats or re.search(r"\bbar\b|gig ?bar|batten|strip|\blinear", n):
         return "bar"
     if "Blinder" in cats:
         return "blinder"
@@ -156,7 +165,8 @@ class Mode:
         cells, keys, points = [], [], []
         for j, head in enumerate(heads):
             slots = {self.channels[i].role: i for i in head
-                     if 0 <= i < len(self.channels) and self.channels[i].role in PIXEL_ROLES}
+                     if 0 <= i < len(self.channels) and self.channels[i].role in PIXEL_ROLES
+                     and not LASER_KEY.search(self.channels[i].key)}
             if not {"red", "green", "blue"} <= slots.keys():
                 continue
             key = self.channels[slots["red"]].pixel
@@ -169,7 +179,10 @@ class Mode:
             if self.positions:
                 points.append(tuple(self.positions[j]))
         if len(cells) <= 1:
-            slots = {c.role: i for i, c in enumerate(self.channels) if c.role in PIXEL_ROLES}
+            slots = {}
+            for i, c in enumerate(self.channels):
+                if c.role in PIXEL_ROLES and not LASER_KEY.search(c.key):
+                    slots.setdefault(c.role, i)
             self.pixels = (Pixel(slots, (0.0, 0.0, 0.0)),)
             return
         if not points:
@@ -197,14 +210,34 @@ class Profile:
     notes: str = ""
     source: dict = field(default_factory=dict)
 
+    def _laser_by_name(self) -> bool:
+        return "Laser" in self.categories or re.search(r"\blaser", self.name, re.I) is not None or \
+            any(LASER_KEY.search(c.key) for m in self.modes for c in m.channels)
+
+    @staticmethod
+    def part_mode_safe(mode: Mode) -> bool:
+        """A mode of a multi-part laser fixture that Beatwash can drive: its lights have
+        their own colour channels and nothing on it can start a built-in show."""
+        return any(c.role in ("red", "green", "blue") and not LASER_KEY.search(c.key) for c in mode.channels) \
+            and not any(AUTO_KEY.search(c.key) and not LASER_KEY.search(c.key) for c in mode.channels)
+
+    @property
+    def laser_part(self) -> bool:
+        """A multi-part fixture with a laser built in beside ordinary lights (a GigBAR 2:
+        PARs, derbies, strobes and a laser). In a mode where that is safe its lights are
+        driven like any fixture and its laser channels are always held off; any other mode
+        (an auto-show mode) is held dark. It is not a "laser" hazard as a whole."""
+        return self._laser_by_name() and any(
+            any(LASER_KEY.search(c.key) for c in m.channels) and self.part_mode_safe(m) for m in self.modes)
+
     @property
     def hazard(self) -> str:
         """"laser" or "fog" for fixtures that need arming and limits, else ""."""
         for cat in self.categories:
-            if cat in HAZARD_CATEGORIES:
-                return HAZARD_CATEGORIES[cat]
-        if re.search(r"\blaser", self.name, re.I):     # some libraries file lasers as "Effect"
-            return "laser"
+            if cat in HAZARD_CATEGORIES and HAZARD_CATEGORIES[cat] == "fog":
+                return "fog"
+        if self._laser_by_name():       # some libraries file lasers as "Effect"
+            return "" if self.laser_part else "laser"
         return ""
 
     def mode(self, name: Optional[str] = None) -> Mode:
@@ -217,7 +250,8 @@ class Profile:
 
     @property
     def kind(self) -> str:
-        return fixture_kind(self.categories, self.name, self.hazard)
+        cats = [c for c in self.categories if c != "Laser"] if self.laser_part else self.categories
+        return fixture_kind(cats, self.name, self.hazard)
 
     def shape(self) -> dict:
         """Physical facts the Stage view draws with: beam angle, size, pan/tilt range."""
@@ -298,6 +332,12 @@ def _role_and_ranges(name: str, spec: dict) -> Tuple[str, int, List[Range]]:
             colors=list(cap.get("colors") or []),
             slot=cap.get("slotType", ""),
         ))
+    for r in ranges:
+        # Some converted profiles file a shutter channel's dimmer part as "Open" with a
+        # "Dimmer 0-100%" comment; treat it as the dimmer it is, or the light sits dark.
+        if r.kind == "ShutterStrobe" and r.detail.lower() == "open" and r.size >= 64 \
+                and re.search(r"\bdimm", r.comment, re.I):
+            r.kind, r.start, r.end = "Intensity", "0%", "100%"
     types = {r.kind for r in ranges}
     probe = Channel(name, "generic", 0, ranges)
     role = "generic"
