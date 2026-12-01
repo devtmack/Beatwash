@@ -156,6 +156,16 @@
 .bw-meter>i{display:block;height:100%;background:var(--bw-blue)}
 .bw-meter.orange>i{background:var(--bw-orange)} .bw-meter.red>i{background:var(--bw-red)} .bw-meter.green>i{background:var(--bw-green)}
 
+/* ------------------------------------------------------------------ "More" / "Advanced" disclosure
+   Settings a DJ rarely touches sit closed behind one of these. */
+.bw-more>summary{display:flex;align-items:center;gap:var(--bw-2);min-height:44px;cursor:pointer;list-style:none;
+  font:300 var(--bw-fs-body)/1.2 var(--bw-font);color:var(--bw-text);text-transform:uppercase;letter-spacing:.02em}
+.bw-more>summary::-webkit-details-marker{display:none}
+.bw-more>summary::before{content:"\25B8";color:var(--bw-blue)}
+.bw-more[open]>summary::before{content:"\25BE"}
+.bw-more>summary:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--bw-blue);border-radius:var(--bw-radius)}
+.bw-more>*+*{margin-top:var(--bw-2)}
+
 /* ------------------------------------------------------------------ banners and modals */
 .bw-banner{display:grid;gap:2px;padding:10px 14px 10px 18px;background:var(--bw-key-lo);border-radius:var(--bw-radius);position:relative;font:300 15px/1.35 var(--bw-font)}
 .bw-banner::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--bw-stripe);background:var(--bw-orange)}

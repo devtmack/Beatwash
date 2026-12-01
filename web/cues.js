@@ -309,8 +309,11 @@ function setOptions(sel, items) {
   if (items.some(([v]) => v === keep)) sel.value = keep;
 }
 
+let tlOpened = false;
 function renderTimeline() {
   const t = S.timeline || {};
+  // The timeline sits closed until a track has one, then opens once by itself.
+  if (!tlOpened && t.saved) { $("#c-tl-more").open = true; tlOpened = true; }
   const playing = !!t.playing, beat = t.beat || 0, track = t.track || {};
   $("#c-tl-title").textContent = track.title || (playing ? "Unknown track" : "Waiting for a track");
   $("#c-tl-artist").textContent = [track.artist, track.deck ? `deck ${track.deck}` : ""].filter(Boolean).join(" · ");

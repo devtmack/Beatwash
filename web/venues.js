@@ -127,12 +127,14 @@ $("#v-overwrite").addEventListener("click", async () => {
   run(() => call("POST", "/api/venues", {name: v.name, id: v.id}), `${v.name} saved.`);
 });
 
-$("#v-rename").addEventListener("click", () => {
-  const v = sel();
-  if (v) run(() => call("PUT", path(v.id), {name: $("#v-name").value}), "Renamed.");
-});
+// Renaming is just editing the name: it saves on Enter or when the field loses focus.
+function rename() {
+  const v = sel(), name = $("#v-name").value.trim();
+  if (v && name && name !== v.name) run(() => call("PUT", path(v.id), {name}), "Renamed.");
+}
+$("#v-name").addEventListener("change", rename);
 $("#v-name").addEventListener("keydown", e => {
-  if (e.key === "Enter") $("#v-rename").click();
+  if (e.key === "Enter") { e.preventDefault(); $("#v-name").blur(); }
 });
 
 $("#v-dup").addEventListener("click", () => {

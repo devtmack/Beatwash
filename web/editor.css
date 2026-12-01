@@ -28,5 +28,4 @@
 .fxe-stage{padding:0 var(--bw-4);min-width:0}
 /* iPad landscape (1180 x 820) keeps the list beside the editor; narrower stacks them */
 @media (max-width:1000px){.fxe-cols{grid-template-columns:minmax(0,1fr)}.fxe-list{max-height:260px}}
-.fxe-more{display:grid;gap:var(--bw-2)}
-.fxe-more>summary{cursor:pointer;min-height:44px;line-height:44px}
+.fxe-stage[hidden]{display:none}

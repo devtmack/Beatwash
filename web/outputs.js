@@ -37,8 +37,8 @@ function updateFields(row) {
   target.max = kind === "art-net" ? 32767 : 63999;
   target.required = kind !== "usb-dmx";
   host.required = kind === "art-net";
-  row.querySelector('[data-label="target"]').textContent = kind === "art-net" ? "Port-Address (0-based)" : "sACN universe";
-  row.querySelector('[data-label="host"]').textContent = kind === "art-net" ? "Node IPv4 address" : "IPv4 address (blank for multicast)";
+  row.querySelector('[data-label="target"]').textContent = kind === "art-net" ? "Art-Net universe (counts from 0)" : "sACN universe";
+  row.querySelector('[data-label="host"]').textContent = kind === "art-net" ? "Node IP address" : "IP address (blank to send to every node)";
 }
 
 function addRoute(route) {

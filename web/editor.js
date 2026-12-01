@@ -162,6 +162,10 @@
     var box = document.getElementById("fxe-edit");
     box.textContent = "";
     var d = E.draft;
+    // The stage preview only shows while an effect is open: with nothing to preview it
+    // would just repeat the Stage tab.
+    var stage = document.getElementById("fxe-stage");
+    if (stage) stage.hidden = !d;
     if (!d) {
       box.appendChild(el("p", {"class": "bw-caption"}, "Pick an effect, or make a new one."));
       return;
@@ -303,10 +307,10 @@
       })));
     }
     // Shape settings most effects never need sit behind "Fine-tune", so a layer reads simply.
-    var more = el("details", {"class": "fxe-more"});
+    var more = el("details", {"class": "bw-more"});
     more.open = !!E.fineTune;
     more.ontoggle = function () { E.fineTune = more.open; };
-    more.appendChild(el("summary", {"class": "bw-caption"}, "Fine-tune"));
+    more.appendChild(el("summary", null, "Fine-tune"));
     if (uses.indexOf("curve") >= 0) {
       more.appendChild(field("Curve", select(E.meta.curves.map(function (x) { return [x, CURVE_NAMES[x] || x]; }), ly.curve, function (v) {
         ly.curve = v; changed();

@@ -8,7 +8,8 @@ h1 { margin: 0; }
 #route-form, #route-list { display: grid; gap: var(--bw-3); }
 .output-route { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); align-items: end; gap: var(--bw-2); min-width: 0; margin-inline: 0; }
 .output-route label { display: grid; gap: var(--bw-1); min-width: 0; }
-.output-route label[hidden] { display: none; }
+.output-route label[hidden], .output-route .bw-more[hidden] { display: none; }
+.output-route .bw-more { grid-column: 1 / -1; }
 .output-route input, .output-route select { min-width: 0; }
 .output-table { overflow: auto; }
 .output-route { padding: var(--bw-3); border: 1px solid var(--bw-faint); border-radius: var(--bw-radius); }
