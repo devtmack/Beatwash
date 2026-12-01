@@ -123,8 +123,10 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/engine/keys.py` | Musical key to color ("From the key" look) |
 | `beatwash/xdj/` | Pro DJ Link: `link.py` (real), `sim.py` (simulator), `anlz.py` (ANLZ: PSSI phrases, PWV3 waveform, PQTZ beat grid, PPTH song path), `decks.py`. `DeckFollower` decides which deck is live: playing and on air (any playing deck when no mixer is on the link), sticky through a mix until the outgoing deck stops (fader start), leaves the air for over `ON_AIR_GRACE`, or the tempo master sits on another live deck for `MASTER_HANDOVER`. A vanished player (reboot) is left at once and its beat state cleared; a whole-link drop coasts for `LINK_GRACE`. The link joins as player 5, or 7+ when a sixth-player rig already uses 5. `XdjSim(players=2..4, mixer, fader_start, preview, master_late, reboot, blips)` plays these out in `tests/test_prodjlink.py`. Only the simulator and fakes are tested here; real multi-player rigs need a hardware check |
 | `beatwash/rekordbox/` | rekordbox desktop on the same laptop: read-only memory reader that learns offsets for new rekordbox builds (`discover.py`), `reader.py`, the "rekordbox" music source (`source.py`), OSC and Ableton Link outputs, a synthetic rekordbox for tests (`sim.py`). See "rekordbox desktop" below |
+| `beatwash/render.py` (curves) | Each fixture has a brightness curve (`PatchedFixture.curve`: linear, soft, medium, deep; `render.CURVES`, gamma 1/1.5/2.2/3). `Show.compute` applies it to intensity and pixel levels after master, so Kill, blackout and master still win and 0 and full are unchanged. Picked per fixture in the Patch table |
 | `beatwash/safety.py` | `StrobeGuard`, `FogGuard`, `LaserGuard` and their limits |
 | `beatwash/laser.py` | Laser mode channel only (off vs. sound-active); never drives laser patterns directly |
+| tap tempo | `Settings.tap_bpm` (60 to 200, never saved, 0 = follow the music): Tap on Live and `/console` averages the last taps client-side, and the engine scales the effects' beat clock by tapped/music tempo (on top of Half/Double). Strobe rates use the scaled tempo, so `MAX_FLASH_HZ` still holds |
 | `beatwash/controls.py` | `change_engine()`: the single place settings change; shared by the web API and MIDI |
 | `beatwash/midi.py` | MIDI controllers: hot-plug, learn mode, mappings in `midi.json` |
 | `beatwash/midi_presets.py` | Built-in controller presets (`beatwash/presets/midi/*.json`), picked per port on `/midi`; each must map exactly the required action set (plus optional `pb:N:*` playback actions) and never arming |
@@ -362,6 +364,24 @@ Notes on what's merged:
   `aim_pan`, `aim_tilt`, and a `stage` block with the room size. Chases follow `x`.
   The view only reads frames; it never changes output except Flash and saving positions.
   For segmented fixtures it reads profile channel slots and colors each lens from DMX.
+  Multi-part fixtures (every GigBAR, or anything with two or more numbered PAR, derby or
+  head parts) are drawn as a T-bar on its own stand (`partsOf()` groups channels by
+  "Par 1", "Derby 2", "Spot 1"..., group channels like "Pars Red" drive every part of a
+  type), each part lit and moved from its own channels; the built-in laser shows only when
+  the frame has it on. Ease of use: the picked fixture gets a blue ring and drop line, a
+  tap or click near a small fixture still picks it, on touch the first tap only picks
+  (drag once picked), arrow keys nudge 10 cm (Shift 50 cm) and R turns 45 degrees, drags
+  snap to 10 cm on a 1 m floor grid, picking from the rig list turns the camera to it, and
+  an empty rig shows "No fixtures yet" with a link to Patch.
+  Models are low-poly archetypes built in code (no meshes or textures to download), sized
+  from the profile's `physical.dimensions` and LED count in the name ("7x18W"): flat LED
+  PAR, PAR can, LED wash, LED bar, strobe panel, blinder, derby (a fan of beams, a pair per
+  LED colour, each lit by its own channel), laser (a fan of lines with dots where they land),
+  fog, hazer, and spot, wash or beam moving heads (`moverStyle()`: name or beam angle).
+  LEDs are instanced meshes. Tight beams read brighter (`beamBoost`), and a running hazer
+  fills the room's haze over seconds. The GigBAR model follows Chauvet's data (1.1 m bar,
+  heads 17°, PARs 22°, derbies 131°, strobe 30°, laser 93°). `BeatwashStage.stats()` gives
+  the last frame's draw calls and triangles.
   `run_sim.bat --pixel-demo` adds a catalog Mega Bar RGBA to a separate simulated show.
 - **MIDI presets**: six presets (APC mini, APC mini mk2, APC40 mkII, Launchpad Mini MK3,
   Launchpad X, a generic 8-fader/16-pad layout). Choice per port is saved in `midi.json`

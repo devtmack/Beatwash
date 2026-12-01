@@ -65,6 +65,16 @@ def test_kill_key_kills_from_every_page(page, sim, name):
     assert page.errors == [], page.errors
 
 
+@pytest.mark.parametrize("size", [(1440, 900), (820, 1180), (390, 844)])
+def test_kill_bar_is_slim_but_easy_to_hit(page, sim, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    open_page(page, sim, "live")
+    bar = page.eval_on_selector("#killbar", "e => e.getBoundingClientRect().height")
+    key = page.eval_on_selector("#kill", "e => e.getBoundingClientRect().height")
+    assert key >= 44, f"Kill key too small to hit ({key}px)"
+    assert bar <= 56, f"Kill bar eats the screen ({bar}px)"
+
+
 @pytest.mark.parametrize("name", [n for n, (_, esc) in KILL.items() if esc])
 def test_escape_kills_from_every_page(page, sim, name):
     open_page(page, sim, name)
@@ -189,3 +199,24 @@ def test_pair_a_device_by_pin(page, sim):
     assert len(devices) == 1 and sim.call("GET", "/api/remote")["pairing"] is None
     sim.call("POST", "/api/remote/revoke", {"id": devices[0]["id"]})
     assert page.errors == [], page.errors
+
+
+def test_stage_draws_a_gigbar_and_nudges_with_keys(page, sim):
+    """A GigBAR gets its own multi-part model (its name shows when picked), and the arrow keys
+    nudge the picked fixture 10 cm and save it."""
+    added = sim.call("POST", "/api/fixtures", {"catalog": "beatwash:chauvet-dj/gigbar-move-plus-ils", "name": "E2E GigBAR"})
+    fid = added["added"][0]
+    try:
+        open_page(page, sim, "stage")
+        page.evaluate("""() => [...document.querySelectorAll('.s3-rig button')]
+            .find(b => b.querySelector('b').textContent === 'E2E GigBAR').click()""")
+        wait_for(page, ".s3-ih h3")
+        assert "GigBAR Move+ ILS" in page.text_content(".s3-ih .bw-caption")
+        x0 = next(f for f in sim.state()["show"]["fixtures"] if f["id"] == fid)["x"]
+        page.keyboard.press("ArrowRight")
+        width = sim.state()["show"]["stage"]["width"]
+        sim.wait(lambda: abs(next(f for f in sim.state()["show"]["fixtures"] if f["id"] == fid)["x"] - (x0 + 0.1 / width)) < 1e-3,
+                 what="nudged fixture saved")
+        assert page.errors == [], page.errors
+    finally:
+        sim.call("DELETE", f"/api/fixtures/{fid}")

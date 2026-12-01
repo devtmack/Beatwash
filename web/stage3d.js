@@ -89,13 +89,19 @@ function buildUI() {
   const fps = h("span", "s3-fps bw-caption");
   foot.append(order, fps);
   const help = h("div", "s3-help bw-caption");
-  wrap.append(canvasBox, labelsLayer, toast, help, foot);
+  // With no fixtures yet, say so in the room and point to where they get added.
+  const empty = h("div", "s3-empty bw-panel"); empty.hidden = true;
+  empty.append(h("h3", "", "No fixtures yet"),
+    h("p", "s3-note", "Add your lights on the Patch page. They show up here, ready to drag to where they really are."));
+  const addLink = h("a", "bw-key", "Add fixtures"); addLink.href = "#patch";
+  empty.appendChild(addLink);
+  wrap.append(canvasBox, labelsLayer, toast, help, empty, foot);
 
   const insp = h("aside", "s3-insp bw-screen");
   insp.setAttribute("aria-label", "Selected fixture");
   sec.append(bar, wrap, insp);
   root.appendChild(sec);
-  ui = {sec, bar, views, edit, labels, haze, wrap, canvasBox, labelsLayer, toast, foot, order, fps, insp, help};
+  ui = {sec, bar, views, edit, labels, haze, wrap, canvasBox, labelsLayer, toast, foot, order, fps, insp, help, empty};
   syncBar();
 }
 
@@ -105,9 +111,12 @@ function syncBar() {
   ui.edit.setAttribute("aria-pressed", String(prefs.edit));
   ui.labels.setAttribute("aria-pressed", String(prefs.labels));
   ui.labelsLayer.hidden = !prefs.labels;
+  const touch = matchMedia("(pointer: coarse)").matches;
   ui.help.textContent = prefs.edit
-    ? "Drag a fixture to move it, Shift-drag to raise it. Drag the room to look around."
-    : "Fixtures are locked. Drag to look around, right-drag to pan, scroll to zoom.";
+    ? (touch ? "Tap a fixture, then drag it to move it. Drag the room to look around, pinch to zoom."
+      : "Drag a fixture to move it, Shift-drag to raise it. Arrow keys nudge it, R turns it. Drag the room to look around.")
+    : (touch ? "Fixtures are locked. Drag to look around, pinch to zoom."
+      : "Fixtures are locked. Drag to look around, right-drag to pan, scroll to zoom.");
   ui.sec.classList.toggle("locked", !prefs.edit);
 }
 
@@ -129,16 +138,18 @@ let byId = {};
 let selected = null;        // fixture id
 let builtKey = "";
 let dragging = null;
-let fogMass = 0;
+let fogMass = 0, hazeAir = 0;
 const clock = new THREE.Clock();
 const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
 
 const MAT = {};
 function materials() {
-  MAT.body = new THREE.MeshStandardMaterial({color: 0x1b1c20, metalness: 0.45, roughness: 0.42});
+  // Real fixtures are black, but pure black vanishes against the black room, so bodies are a
+  // dark grey that still reads as a shape on the screen.
+  MAT.body = new THREE.MeshStandardMaterial({color: 0x2c2f35, metalness: 0.45, roughness: 0.42});
   MAT.bodyDark = new THREE.MeshStandardMaterial({color: 0x0f1012, metalness: 0.3, roughness: 0.55});
-  MAT.yoke = new THREE.MeshStandardMaterial({color: 0x26272c, metalness: 0.6, roughness: 0.35});
-  MAT.fins = new THREE.MeshStandardMaterial({color: 0x2c2e33, metalness: 0.7, roughness: 0.3});
+  MAT.yoke = new THREE.MeshStandardMaterial({color: 0x3a3e46, metalness: 0.6, roughness: 0.35});
+  MAT.fins = new THREE.MeshStandardMaterial({color: 0x3c3f46, metalness: 0.7, roughness: 0.3});
   MAT.truss = new THREE.MeshStandardMaterial({color: 0xc3c7ce, metalness: 0.92, roughness: 0.28});
   MAT.trussDark = new THREE.MeshStandardMaterial({color: 0x30333a, metalness: 0.6, roughness: 0.5});
   MAT.stand = new THREE.MeshStandardMaterial({color: 0x15161a, metalness: 0.5, roughness: 0.4});
@@ -163,7 +174,7 @@ function init() {
   scene.fog = new THREE.FogExp2(0x030406, 0.028);
   pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.12;
+  scene.environmentIntensity = 0.2;
   scene.add(new THREE.HemisphereLight(0x8090b0, 0x050506, 0.18));
   camera = new THREE.PerspectiveCamera(42, 1, 0.05, 200);
   controls = new OrbitControls(camera, renderer.domElement);
@@ -232,6 +243,16 @@ function setView(k, animate) {
   camAnim = {t: 0, fromPos: camera.position.clone(), fromTarget: controls.target.clone(),
     toPos: new THREE.Vector3(...p.pos), toTarget: new THREE.Vector3(...p.target)};
 }
+// Turn the camera to a fixture picked from the list and come in close enough to see it.
+function focusOn(fid) {
+  const fx = byId[fid];
+  if (!fx) return;
+  const target = fx.root.getWorldPosition(new THREE.Vector3());
+  const back = camera.position.clone().sub(controls.target);
+  back.setLength(Math.min(back.length(), 3.5));
+  camAnim = {t: 0, fromPos: camera.position.clone(), fromTarget: controls.target.clone(),
+    toPos: target.clone().add(back), toTarget: target};
+}
 function stepCamera(dt) {
   if (!camAnim) return;
   camAnim.t = Math.min(1, camAnim.t + dt / 0.7);
@@ -273,6 +294,15 @@ function buildVenue() {
     new THREE.LineBasicMaterial({color: 0x3a3d45}));
   edge.position.y = 0.004;
   venue.add(edge);
+  // 1 m grid on the deck, so a drag (10 cm steps) reads against real distances
+  const grid = [];
+  for (let x = Math.ceil(-W / 2 + 0.01); x <= W / 2 - 0.01; x++) grid.push(x, 0, -D / 2, x, 0, D / 2);
+  for (let z = Math.ceil(-D / 2 + 0.01); z <= D / 2 - 0.01; z++) grid.push(-W / 2, 0, z, W / 2, 0, z);
+  const gridGeo = new THREE.BufferGeometry();
+  gridGeo.setAttribute("position", new THREE.Float32BufferAttribute(grid, 3));
+  const lines = new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({color: 0x4a525c, transparent: true, opacity: 0.35}));
+  lines.position.y = 0.003;
+  venue.add(lines);
   const tape = new THREE.MeshBasicMaterial({color: 0x7d8089});
   [[-W / 2, D / 2], [W / 2, D / 2], [0, D / 2], [-W / 2, -D / 2], [W / 2, -D / 2]].forEach(([x, z]) => {
     const t = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.03), tape);
@@ -560,79 +590,156 @@ function yoke(fx, w, reach, hung) {
   }
 }
 
+// Real sizes come from the library (OFL physical.dimensions: width, height, depth in mm).
+// Without them each model uses a typical size for its kind.
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function dims(fx) {
+  const s = fx.prof && fx.prof.shape && fx.prof.shape.size_mm;
+  return s && s.length === 3 && s.every(v => v > 0) ? s.map(v => v / 1000) : null;
+}
+// How many LEDs the front shows, from a name like "7x18W" or "54 x 3W".
+function ledCount(fx, def) {
+  const m = /(\d+)\s*[x×]\s*\d+(?:\.\d+)?\s*w/i.exec((fx.prof && fx.prof.name) || "");
+  return m ? clamp(+m[1], 1, 61) : def;
+}
+// LEDs in hex rings (1, 6, 12...), drawn as one instanced mesh lit with the lens colour.
+function ledRings(parent, n, R, z, mat) {
+  let rings = 0, cap = 1;
+  while (cap < n) { rings++; cap += 6 * rings; }
+  const pitch = rings ? R / (rings + 0.45) : R, r = rings ? pitch * 0.42 : R * 0.7;
+  const pts = [[0, 0]];
+  for (let k = 1; k <= rings; k++) for (let i = 0; i < 6 * k && pts.length < n; i++) {
+    const a = i / (6 * k) * Math.PI * 2 + Math.PI / 6;
+    pts.push([Math.cos(a) * k * pitch, Math.sin(a) * k * pitch]);
+  }
+  const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(r, r, 0.012, 16).rotateX(Math.PI / 2), mat, pts.length);
+  const m4 = new THREE.Matrix4();
+  pts.forEach(([x, y], i) => im.setMatrixAt(i, m4.makeTranslation(x, y, z)));
+  parent.add(im);
+  return r;
+}
+// Moving heads come as three looks: a spot (gobo lens, about 15°), a wash (a face of LEDs,
+// about 25°) and a beam (a big front lens, a tight 3-4° shaft).
+function moverStyle(fx) {
+  const n = ((fx.prof && fx.prof.name) || "").toLowerCase(), beam = fx.prof && fx.prof.shape && fx.prof.shape.beam;
+  if (/\bwash|\bzoom|\bbee ?eye|\bk\d+\b/.test(n) || beam >= 22) return "wash";
+  if ((/\bbeam\b|sharpy|\bhybrid/.test(n) && !/spot/.test(n)) || (beam && beam <= 6)) return "beam";
+  return "spot";
+}
+const MOVER_BEAM = {spot: 15, wash: 25, beam: 3.5};
+// Derbies throw a fan of narrow beams, a pair per LED colour, each lit by its own channel.
+const DERBY_ROLES = ["red", "green", "blue", "white", "red", "green", "blue", "white"];
+function derbyBeams(owner, parent, spread, r0) {
+  owner.colorBeams = [];
+  DERBY_ROLES.forEach((role, i) => {
+    const mat = beamFX.material();
+    const m = new THREE.Mesh(beamFX.cone(r0, 5, 10), mat);
+    const row = i % 2, col = Math.floor(i / 2);
+    m.rotation.y = ((col + 0.5) / 4 - 0.5) * spread * 0.9 * DEG;
+    m.rotation.x = (row - 0.5) * spread * 0.35 * DEG;
+    m.renderOrder = 3; m.frustumCulled = false;
+    parent.add(m);
+    owner.colorBeams.push({mat, role});
+  });
+}
+const DERBY_RGB = {red: [1, 0.05, 0.05], green: [0.05, 1, 0.1], blue: [0.1, 0.2, 1], white: [1, 1, 1]};
+function lightDerby(owner, mix, level, haze, boost) {
+  const any = ["red", "green", "blue", "white"].some(k => k in mix);
+  owner.colorBeams.forEach(({mat, role}) => {
+    const lv = any ? (mix[role] || 0) : 1;
+    mat.uniforms.uColor.value.setRGB(...DERBY_RGB[role]);
+    mat.uniforms.uLevel.value = lv * level * boost;
+    mat.uniforms.uHaze.value = haze;
+    mat.uniforms.uBack.value = backZ();
+  });
+}
+
 const BUILD = {
   par(fx, hung) {
-    const r = 0.15;
-    fx.aim.add(cylZ(r, 0.11, MAT.body).translateZ(-0.01));
-    for (let i = 0; i < 9; i++) {                 // cooling fins on the back
-      const f = mesh(new THREE.BoxGeometry(0.006, r * 1.6, 0.05), MAT.fins, -0.1 + i * 0.025, 0, -0.085);
-      fx.aim.add(f);
-    }
-    const bezel = new THREE.Mesh(new THREE.TorusGeometry(r - 0.012, 0.012, 8, 40), MAT.body);
+    // A flat LED PAR: a short round body, LEDs in hex rings on a black plate. The SHEHDS
+    // 7x18W is 179 mm across and 113 mm deep, plastic, with no fan or fins.
+    const d = dims(fx);
+    const r = (d ? clamp(d[0], 0.12, 0.42) : 0.2) / 2, depth = d ? clamp(d[2] * 0.8, 0.06, 0.35) : 0.12;
+    fx.aim.add(cylZ(r, depth, MAT.body).translateZ(0.045 - depth / 2));
+    fx.aim.add(cylZ(r * 0.8, 0.02, MAT.fins).translateZ(0.045 - depth - 0.005));      // rear cap with the display
+    fx.aim.add(mesh(new THREE.BoxGeometry(r * 0.6, r * 0.22, 0.004), new THREE.MeshBasicMaterial({color: 0x8a1c1c, toneMapped: false}),
+      0, -r * 0.25, 0.04 - depth - 0.016));
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(r - 0.008, 0.01, 8, 40), MAT.fins);
     bezel.position.z = 0.045; fx.aim.add(bezel);
-    const lens = cylZ(r - 0.022, 0.01, fx.lensMat); lens.position.z = 0.048; fx.aim.add(lens);
-    const dotG = new THREE.SphereGeometry(0.019, 12, 8);
-    const dots = [[0, 0]].concat([...Array(6)].map((_, i) => [Math.cos(i * Math.PI / 3) * 0.07, Math.sin(i * Math.PI / 3) * 0.07]));
-    dots.forEach(([x, y]) => { const d = mesh(dotG, MAT.glass, x, y, 0.053); d.scale.z = 0.5; fx.aim.add(d); });
-    yoke(fx, r, 0.22, hung);
-    fx.beamOrigins = [[0, 0, 0.06, r - 0.03]];
+    fx.aim.add(cylZ(r - 0.016, 0.01, MAT.lensOff).translateZ(0.046));
+    ledRings(fx.aim, ledCount(fx, 7), r - 0.025, 0.053, fx.lensMat);
+    yoke(fx, r, r + 0.06, hung);
+    fx.beamOrigins = [[0, 0, 0.06, r * 0.7]];
     fx.lensSize = r;
   },
   dimmer(fx, hung) {
-    const r = 0.13;
-    fx.aim.add(cylZ(r, 0.32, MAT.body).translateZ(-0.06));
+    // A classic PAR can or spotlight: a long metal tube with barn doors.
+    const d = dims(fx), r = (d ? clamp(d[0], 0.14, 0.4) : 0.26) / 2, len = d ? clamp(d[2], 0.15, 0.6) : 0.32;
+    fx.aim.add(cylZ(r, len, MAT.body).translateZ(0.11 - len / 2));
     const lens = cylZ(r - 0.02, 0.01, fx.lensMat); lens.position.z = 0.105; fx.aim.add(lens);
-    [-1, 1].forEach(s => {                         // barn doors
-      const d = mesh(new THREE.BoxGeometry(0.24, 0.005, 0.12), MAT.body, 0, s * (r + 0.03), 0.16);
-      d.rotation.x = s * 0.5; fx.aim.add(d);
+    [-1, 1].forEach(s => {
+      const dr = mesh(new THREE.BoxGeometry(r * 1.8, 0.005, 0.12), MAT.body, 0, s * (r + 0.03), 0.16);
+      dr.rotation.x = s * 0.5; fx.aim.add(dr);
     });
-    yoke(fx, r, 0.24, hung);
+    yoke(fx, r, r + 0.1, hung);
     fx.beamOrigins = [[0, 0, 0.11, r - 0.03]];
     fx.lensSize = r;
   },
   wash(fx, hung) {
-    fx.aim.add(mesh(new THREE.BoxGeometry(0.32, 0.32, 0.18), MAT.body, 0, 0, -0.02));
-    const face = mesh(new THREE.BoxGeometry(0.27, 0.27, 0.01), fx.lensMat, 0, 0, 0.075); fx.aim.add(face);
-    const cell = new THREE.SphereGeometry(0.032, 14, 10);
-    for (let r = -1; r <= 1; r++) for (let c = -1; c <= 1; c++) {
-      const d = mesh(cell, MAT.glass, c * 0.085, r * 0.085, 0.08); d.scale.z = 0.4; fx.aim.add(d);
-    }
-    yoke(fx, 0.16, 0.25, hung);
-    fx.beamOrigins = [[0, 0, 0.09, 0.12]];
-    fx.lensSize = 0.15;
+    // A static LED wash or flood: a square body with a face of LEDs.
+    const d = dims(fx), w = d ? clamp(d[0], 0.18, 0.6) : 0.32;
+    fx.aim.add(mesh(new THREE.BoxGeometry(w, w, w * 0.5), MAT.body, 0, 0, 0.06 - w * 0.25));
+    fx.aim.add(mesh(new THREE.BoxGeometry(w * 0.86, w * 0.86, 0.006), MAT.lensOff, 0, 0, 0.062));
+    ledRings(fx.aim, ledCount(fx, 19), w * 0.4, 0.067, fx.lensMat);
+    yoke(fx, w / 2, w * 0.75, hung);
+    fx.beamOrigins = [[0, 0, 0.07, w * 0.35]];
+    fx.lensSize = w * 0.45;
   },
   bar(fx, hung) {
-    const L = fx.prof?.shape?.size_mm?.[0] / 1000 || 1.0;
-    fx.aim.add(mesh(new THREE.BoxGeometry(L, 0.085, 0.11), MAT.body, 0, 0, -0.01));
+    // An LED bar (wash bar, batten or pixel bar): a long slim body, a row of round lenses.
+    const d = dims(fx), L = d ? clamp(d[0], 0.25, 2.5) : 1.0, hgt = d ? clamp(d[1], 0.05, 0.2) : 0.085;
+    fx.aim.add(mesh(new THREE.BoxGeometry(L, hgt, 0.11), MAT.body, 0, 0, -0.01));
+    [-1, 1].forEach(s => fx.aim.add(mesh(new THREE.BoxGeometry(0.03, hgt + 0.01, 0.12), MAT.fins, s * (L / 2 + 0.012), 0, -0.01)));
+    fx.aim.add(mesh(new THREE.BoxGeometry(L - 0.04, hgt * 0.78, 0.006), MAT.lensOff, 0, 0, 0.046));
     if (fx.pixelMaterials.length) {
-      addPixelLenses(fx, L, 0.06, 0.055);
-    } else for (let i = 0; i < 9; i++) {
-      const x = -L / 2 + 0.07 + i * (L - 0.14) / 8;
-      fx.aim.add(mesh(new THREE.BoxGeometry(0.075, 0.06, 0.012), fx.lensMat, x, 0, 0.05));
-      const d = mesh(new THREE.SphereGeometry(0.024, 12, 8), MAT.glass, x, 0, 0.056); d.scale.z = 0.4; fx.aim.add(d);
+      addPixelLenses(fx, L, hgt * 0.7, 0.055);
+    } else {
+      const n = ledCount(fx, 9), pitch = (L - 0.08) / n, r = Math.min(pitch * 0.4, hgt * 0.32);
+      const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(r, r, 0.012, 18).rotateX(Math.PI / 2), fx.lensMat, n);
+      const m4 = new THREE.Matrix4();
+      for (let i = 0; i < n; i++) im.setMatrixAt(i, m4.makeTranslation(-L / 2 + 0.04 + pitch * (i + 0.5), 0, 0.05));
+      fx.aim.add(im);
     }
-    [-1, 1].forEach(s => {                       // feet / hanging brackets
-      fx.root.add(mesh(new THREE.BoxGeometry(0.02, 0.09, 0.08), MAT.yoke, s * 0.42, hung ? 0.07 : -0.07, 0));
-      if (!hung) fx.root.add(mesh(new THREE.BoxGeometry(0.06, 0.012, 0.16), MAT.yoke, s * 0.42, -0.11, 0));
+    const foot = L / 2 - Math.min(0.08, L * 0.12);
+    [-1, 1].forEach(s => {                       // feet / hanging brackets at the bar's ends
+      fx.root.add(mesh(new THREE.BoxGeometry(0.02, 0.09, 0.08), MAT.yoke, s * foot, hung ? 0.07 : -0.07, 0));
+      if (!hung) fx.root.add(mesh(new THREE.BoxGeometry(0.06, 0.012, 0.16), MAT.yoke, s * foot, -0.11, 0));
     });
-    fx.beamOrigins = [[-0.33, 0, 0.06, 0.12], [0, 0, 0.06, 0.12], [0.33, 0, 0.06, 0.12]];
-    fx.lensSize = 0.5;
+    fx.beamOrigins = [[-L / 3, 0, 0.06, L / 8], [0, 0, 0.06, L / 8], [L / 3, 0, 0.06, L / 8]];
+    fx.lensSize = Math.min(0.5, L / 2);
   },
   strobe(fx, hung) {
-    fx.aim.add(mesh(new THREE.BoxGeometry(0.52, 0.2, 0.13), MAT.body, 0, 0, -0.02));
-    fx.aim.add(mesh(new THREE.BoxGeometry(0.44, 0.11, 0.012), fx.lensMat, 0, 0, 0.05));
-    yoke(fx, 0.27, 0.16, hung);
-    fx.beamOrigins = [[0, 0, 0.06, 0.2]];
-    fx.lensSize = 0.35; fx.beamScale = 0.35;
+    // An LED strobe panel: a wide face that floods white.
+    const d = dims(fx), w = d ? clamp(d[0], 0.2, 1.2) : 0.52, hgt = d ? clamp(d[1], 0.08, 0.5) : 0.2;
+    fx.aim.add(mesh(new THREE.BoxGeometry(w, hgt, 0.13), MAT.body, 0, 0, -0.02));
+    fx.aim.add(mesh(new THREE.BoxGeometry(w * 0.85, hgt * 0.55, 0.012), fx.lensMat, 0, 0, 0.05));
+    yoke(fx, w / 2, hgt * 0.8, hung);
+    fx.beamOrigins = [[0, 0, 0.06, w * 0.4]];
+    fx.lensSize = w * 0.6; fx.beamScale = 0.35;
   },
   blinder(fx, hung) {
-    fx.aim.add(mesh(new THREE.BoxGeometry(0.46, 0.46, 0.16), MAT.body, 0, 0, -0.02));
-    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([x, y]) => {
-      const l = cylZ(0.085, 0.012, fx.lensMat); l.position.set(x * 0.11, y * 0.11, 0.062); fx.aim.add(l);
-    });
-    yoke(fx, 0.24, 0.3, hung);
-    fx.beamOrigins = [[0, 0, 0.07, 0.2]];
-    fx.lensSize = 0.3; fx.beamScale = 0.5;
+    // A blinder or flood: big warm cells in a grid (2-lite, 4-lite, 8-lite).
+    const n = clamp(ledCount(fx, 4), 1, 8), cols = n <= 2 ? n : n <= 4 ? 2 : 4, rows = Math.ceil(n / cols);
+    const cell = 0.2, w = cols * cell + 0.06, hgt = rows * cell + 0.06;
+    fx.aim.add(mesh(new THREE.BoxGeometry(w, hgt, 0.16), MAT.body, 0, 0, -0.02));
+    for (let i = 0; i < n; i++) {
+      const x = ((i % cols) - (cols - 1) / 2) * cell, y = ((rows - 1) / 2 - Math.floor(i / cols)) * cell;
+      fx.aim.add(cylZ(cell * 0.42, 0.012, fx.lensMat).translateX(x).translateY(y).translateZ(0.062));
+      fx.aim.add(new THREE.Mesh(new THREE.TorusGeometry(cell * 0.44, 0.008, 6, 24), MAT.fins).translateX(x).translateY(y).translateZ(0.064));
+    }
+    yoke(fx, w / 2, hgt * 0.65, hung);
+    fx.beamOrigins = [[0, 0, 0.07, Math.max(w, hgt) * 0.4]];
+    fx.lensSize = Math.max(w, hgt) * 0.6; fx.beamScale = 0.5;
   },
   matrix(fx, hung) {
     fx.aim.add(mesh(new THREE.BoxGeometry(0.5, 0.5, 0.1), MAT.body, 0, 0, -0.02));
@@ -644,16 +751,16 @@ const BUILD = {
     fx.lensSize = 0.3; fx.beamScale = 0.4;
   },
   effect(fx, hung) {
-    const dome = new THREE.SphereGeometry(0.16, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
-    dome.rotateX(Math.PI / 2);
-    fx.aim.add(new THREE.Mesh(dome, MAT.glass));
-    fx.aim.add(mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.1, 24).rotateX(Math.PI / 2), MAT.body, 0, 0, -0.05));
-    const lens = cylZ(0.12, 0.01, fx.lensMat); lens.position.z = 0.01; fx.aim.add(lens);
-    yoke(fx, 0.18, 0.2, hung);
+    // A derby or moonflower: a box with a big domed lens throwing a fan of coloured beams.
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.3, 0.24, 0.2), MAT.body, 0, 0, -0.06));
+    const dome = new THREE.SphereGeometry(0.11, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);
+    fx.aim.add(mesh(dome, MAT.glass, 0, 0, 0.04));
+    fx.aim.add(cylZ(0.1, 0.01, fx.lensMat).translateZ(0.042));
+    yoke(fx, 0.15, 0.2, hung);
     fx.beamOrigins = [];
-    fx.spinner = new THREE.Group(); fx.spinner.position.z = 0.05; fx.aim.add(fx.spinner);
-    for (let i = 0; i < 6; i++) fx.beamOrigins.push([0, 0, 0, 0.012, (i % 3 - 1) * 28, (Math.floor(i / 3) - 0.5) * 36, true]);
-    fx.lensSize = 0.12;
+    fx.spinner = new THREE.Group(); fx.spinner.position.z = 0.06; fx.aim.add(fx.spinner);
+    derbyBeams(fx, fx.spinner, 110, 0.012);
+    fx.lensSize = 0.1;
   },
   laser(fx, hung) {
     fx.aim.add(mesh(new THREE.BoxGeometry(0.28, 0.13, 0.26), MAT.body, 0, 0, -0.02));
@@ -680,30 +787,61 @@ const BUILD = {
     for (let i = 0; i < 3; i++) {
       const b = mesh(new THREE.BoxGeometry(0.22, 0.012, 0.005), MAT.fins, 0, 0.18, 0.16); b.rotation.z = i * Math.PI / 3; fx.aim.add(b);
     }
-    fx.aim.add(mesh(new THREE.BoxGeometry(0.44, 0.03, 0.03), MAT.yoke, 0, 0.375, 0));
+    [-1, 1].forEach(s => fx.aim.add(mesh(new THREE.BoxGeometry(0.025, 0.06, 0.03), MAT.yoke, s * 0.2, 0.39, 0)));   // carry handle
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.44, 0.025, 0.03), MAT.yoke, 0, 0.42, 0));
+    [-1, 1].forEach(s => fx.aim.add(mesh(new THREE.BoxGeometry(0.05, 0.02, 0.28), MAT.bodyDark, s * 0.17, 0.01, 0)));    // feet
     fx.fogFrom = new THREE.Vector3(0, 0.18, 0.2);
     fx.beamOrigins = [];
     fx.lensSize = 0.03; fx.hazer = true;
   },
   moving_head(fx, hung) {
-    // base -> pan (yoke) -> tilt (head). Hung heads are the same model upside down.
+    // base -> pan (yoke) -> tilt (head). Hung heads are the same model upside down. Scaled to
+    // the fixture's real height (the model is about 0.5 m tall).
+    const style = moverStyle(fx), d = dims(fx);
+    fx.defaultBeam = MOVER_BEAM[style];
     const flip = new THREE.Group(); if (hung) flip.rotation.z = Math.PI; fx.root.add(flip);
-    flip.add(mesh(new THREE.BoxGeometry(0.36, 0.13, 0.28), MAT.body, 0, 0.065, 0));
-    flip.add(mesh(new THREE.BoxGeometry(0.1, 0.02, 0.06), fx.lensMat2 = new THREE.MeshBasicMaterial({color: 0x1d6a3a, toneMapped: false}), 0.1, 0.07, 0.141));
+    flip.scale.setScalar(d ? clamp(d[1] / 0.5, 0.6, 1.6) : 1);
+    flip.add(mesh(new THREE.BoxGeometry(0.38, 0.14, 0.3), MAT.body, 0, 0.07, 0));
+    flip.add(mesh(new THREE.BoxGeometry(0.34, 0.012, 0.26), MAT.fins, 0, 0.145, 0));
+    flip.add(mesh(new THREE.BoxGeometry(0.1, 0.035, 0.004), fx.lensMat2 = new THREE.MeshBasicMaterial({color: 0x2f7fe0, toneMapped: false}), 0.08, 0.075, 0.152));
     if (hung) fx.root.add(mesh(new THREE.BoxGeometry(0.05, 0.08, 0.05), MAT.fins, 0, 0.1, 0));
-    const pan = new THREE.Group(); pan.position.y = 0.13; flip.add(pan);
-    pan.add(mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.03, 20), MAT.yoke, 0, 0.015, 0));
-    [-1, 1].forEach(s => pan.add(mesh(new THREE.BoxGeometry(0.035, 0.3, 0.1), MAT.yoke, s * 0.17, 0.17, 0)));
-    pan.add(mesh(new THREE.BoxGeometry(0.37, 0.04, 0.11), MAT.yoke, 0, 0.03, 0));
-    const tilt = new THREE.Group(); tilt.position.y = 0.26; pan.add(tilt);
-    const head = new THREE.CylinderGeometry(0.11, 0.13, 0.3, 28);
-    tilt.add(new THREE.Mesh(head, MAT.body));
-    const front = new THREE.Group(); front.rotation.x = -Math.PI / 2; front.position.y = 0.15; tilt.add(front);
-    const lens = cylZ(0.085, 0.012, fx.lensMat); front.add(lens);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.012, 8, 32), MAT.fins); front.add(ring);
+    const pan = new THREE.Group(); pan.position.y = 0.15; flip.add(pan);
+    pan.add(mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.03, 24), MAT.yoke, 0, 0.015, 0));
+    const armX = style === "wash" ? 0.21 : 0.18;
+    pan.add(mesh(new THREE.BoxGeometry(armX * 2 + 0.04, 0.05, 0.13), MAT.yoke, 0, 0.04, 0));
+    [-1, 1].forEach(s => {                       // yoke arms with rounded tops and tilt hubs
+      pan.add(mesh(new THREE.BoxGeometry(0.045, 0.26, 0.13), MAT.yoke, s * armX, 0.18, 0));
+      pan.add(mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.045, 24).rotateZ(Math.PI / 2), MAT.yoke, s * armX, 0.31, 0));
+      pan.add(mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.02, 20).rotateZ(Math.PI / 2), MAT.fins, s * (armX + 0.028), 0.31, 0));
+    });
+    const tilt = new THREE.Group(); tilt.position.y = 0.31; pan.add(tilt);
+    const front = new THREE.Group(); front.rotation.x = -Math.PI / 2; tilt.add(front);
+    if (style === "wash") {           // a short, wide head with a face of LEDs
+      tilt.add(new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.15, 0.2, 32), MAT.body));
+      front.position.y = 0.1;
+      front.add(cylZ(0.165, 0.01, MAT.lensOff).translateZ(0.004));
+      ledRings(front, ledCount(fx, 19), 0.14, 0.01, fx.lensMat);
+      fx.beamOrigins = [[0, 0, 0.015, 0.13]];
+      fx.lensSize = 0.16;
+    } else if (style === "beam") {    // a slim head with a big front lens and a tight shaft
+      tilt.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.13, 0.3, 28), MAT.body));
+      front.position.y = 0.15;
+      front.add(cylZ(0.095, 0.02, MAT.glass).translateZ(0.01));
+      front.add(cylZ(0.035, 0.012, fx.lensMat).translateZ(0.02));
+      fx.beamOrigins = [[0, 0, 0.025, 0.03]];
+      fx.lensSize = 0.06;
+    } else {                          // a spot: gobo optics behind a round lens
+      tilt.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.26, 28), MAT.body));
+      tilt.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.06, 28), MAT.fins, 0, -0.15, 0));
+      front.position.y = 0.13;
+      front.add(cylZ(0.12, 0.03, MAT.body).translateZ(0.01));
+      front.add(cylZ(0.1, 0.01, MAT.lensOff).translateZ(0.022));
+      front.add(cylZ(0.075, 0.012, fx.lensMat).translateZ(0.026));
+      front.add(new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.014, 8, 32), MAT.fins).translateZ(0.026));
+      fx.beamOrigins = [[0, 0, 0.035, 0.07]];
+      fx.lensSize = 0.09;
+    }
     fx.pan = pan; fx.tilt = tilt; fx.emit = front;
-    fx.beamOrigins = [[0, 0, 0.01, 0.07]];
-    fx.lensSize = 0.09;
   },
   scanner(fx, hung) {
     fx.aim.add(mesh(new THREE.BoxGeometry(0.2, 0.2, 0.5), MAT.body, 0, 0, -0.15));
@@ -725,12 +863,252 @@ const BUILD = {
   },
 };
 
+
+// ---------------------------------------------------------------------------- multi-part bars
+// A GigBAR-style fixture (PARs, derbies, spot heads, strobe LEDs and a laser on one T-bar
+// stand) is drawn as that bar, with every part lit from its own channels ("Par 1 Red",
+// "Derby 2 Blue", "Spot 1 Pan"...). Group channels ("Pars Red") drive every part of a type.
+const PART_TYPES = [["derby", /^(derby|derbies|moon ?flowers?|kinta)\b/i], ["laser", /^lasers?\b/i],
+  ["spot", /^(spots?|moving heads?|movers?|beams?)\b/i], ["strip", /^strips?\b/i],
+  ["strobe", /^(strobes?|strobe leds?|uv|white)\b/i], ["par", /^(pars?|washes|wash)\b/i]];
+const PART_COUNT = {par: 2, derby: 2, spot: 2, strobe: 1, laser: 1, strip: 0};
+const COLOR_ROLES = ["red", "green", "blue", "white", "amber", "uv", "lime"];
+function partType(text) { const hit = PART_TYPES.find(([, re]) => re.test(text.trim())); return hit ? hit[0] : null; }
+
+const partsCache = {};
+function partsOf(prof, mode) {
+  if (!prof || !mode) return null;
+  const key = prof.key + "|" + mode.name;
+  if (key in partsCache) return partsCache[key];
+  const named = new Map(), shared = {};
+  mode.channels.forEach((c, i) => {
+    const k = String(c.key || ""), m = k.match(/^([^\d]*?)\s*(\d+)\b/);
+    const type = partType(m && m[1] ? m[1] : k);
+    if (!type) return;
+    if (m && m[1]) {
+      const name = m[1].trim() + " " + m[2];
+      if (!named.has(name)) named.set(name, {name, type, num: +m[2], ch: []});
+      named.get(name).ch.push(i);
+    } else (shared[type] = shared[type] || []).push(i);
+  });
+  const parts = [...named.values()];
+  Object.entries(shared).forEach(([type, ch]) => {
+    const mine = parts.filter(p => p.type === type);
+    if (mine.length) mine.forEach(p => p.ch.push(...ch));
+    else for (let n = 1; n <= Math.max(1, PART_COUNT[type]); n++) parts.push({name: type + " " + n, type, num: n, ch: ch.slice()});
+  });
+  // Only a real multi-part fixture: a GigBAR, or at least two PARs, derbies or heads.
+  const lights = parts.filter(p => ["par", "derby", "spot"].includes(p.type)).length;
+  return (partsCache[key] = /gig ?bar/i.test(prof.name || "") || lights >= 2 ? parts : null);
+}
+
+// Left to right: heads at the ends, then PARs, then derbies, with the laser and strobe
+// LEDs in a centre unit, mirrored like the real bar. Strips run along the whole bar.
+function partSlots(parts) {
+  const left = [], right = [];
+  ["spot", "par", "derby"].forEach(t => {
+    const of = parts.filter(p => p.type === t).sort((a, b) => a.num - b.num), half = Math.ceil(of.length / 2);
+    left.push(...of.slice(0, half));
+    right.unshift(...of.slice(half));
+  });
+  const centre = parts.filter(p => p.type === "laser" || p.type === "strobe");
+  return [...left, ...(centre.length ? [centre] : []), ...right];
+}
+
+function partLight(p, parent, origins, angle, lensSize) {
+  p.lensSize = lensSize; p.beamAngle = angle; p.lit = 0; p.strobePh = Math.random();
+  p.boost = clamp(Math.sqrt(20 / Math.max(1, angle || 20)), 0.6, 2.2);
+  if (origins.length) {
+    p.beamMat = beamFX.material();
+    origins.forEach(([x, y, z, r]) => {
+      const m = new THREE.Mesh(beamFX.cone(r, angle, 16), p.beamMat);
+      m.position.set(x, y, z);
+      m.renderOrder = 3; m.frustumCulled = false;
+      parent.add(m);
+    });
+    // a soft pool where the beam lands, like the single fixtures
+    p.pool = new THREE.Mesh(new THREE.CircleGeometry(1, 24), new THREE.MeshBasicMaterial({map: poolTex, color: 0x000000,
+      blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false}));
+    p.pool.renderOrder = 1; p.pool.visible = false;
+    scene.add(p.pool);
+  }
+  p.glow = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false}));
+  p.glow.renderOrder = 4; p.glow.visible = false;
+  p.glow.position.set(0, 0, origins.length ? origins[0][2] : 0.02);
+  parent.add(p.glow);
+}
+
+// The GigBAR Move+ ILS, from Chauvet's data: a 1.1 m bar housing, 144 mm deep and 449 mm
+// tall with its two spot heads (17°) standing on the ends. Its face carries the PARs (3 hex
+// LEDs, 22°), the derbies (8 LEDs, 131° of coverage), and the centre unit with four white
+// strobe LEDs (30°) around the RGB laser window (93° of coverage).
+const GIGBAR = {L: 1.1, H: 0.15, D: 0.144};
+const PART_BUILD = {
+  par(fx, p, x, face) {
+    p.aim = new THREE.Group(); p.aim.position.set(x, 0, GIGBAR.D / 2); face.add(p.aim);
+    p.aim.add(new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 6, 24), MAT.fins));
+    p.aim.add(cylZ(0.05, 0.006, MAT.lensOff).translateZ(0.002));
+    ledRings(p.aim, 3, 0.04, 0.006, p.lensMat);
+    partLight(p, p.aim, [[0, 0, 0.01, 0.035]], 22, 0.06);
+  },
+  derby(fx, p, x, face) {
+    p.aim = new THREE.Group(); p.aim.position.set(x, 0, GIGBAR.D / 2); face.add(p.aim);
+    const dome = new THREE.SphereGeometry(0.058, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);
+    p.aim.add(mesh(dome, MAT.glass, 0, 0, 0.002));
+    p.aim.add(cylZ(0.05, 0.006, p.lensMat).translateZ(0.004));
+    p.spinner = new THREE.Group(); p.spinner.position.z = 0.02; p.aim.add(p.spinner);
+    derbyBeams(p, p.spinner, 131, 0.008);
+    partLight(p, p.aim, [], 0, 0.06);
+  },
+  spot(fx, p, x, face, top) {     // a spot head standing on the bar
+    const base = new THREE.Group(); base.position.set(x, GIGBAR.H / 2, 0); top.add(base);
+    base.add(mesh(new THREE.BoxGeometry(0.2, 0.05, 0.13), MAT.body, 0, 0.025, 0));
+    p.pan = new THREE.Group(); p.pan.position.y = 0.05; base.add(p.pan);
+    p.pan.add(mesh(new THREE.BoxGeometry(0.2, 0.025, 0.08), MAT.yoke, 0, 0.012, 0));
+    [-1, 1].forEach(s => p.pan.add(mesh(new THREE.BoxGeometry(0.025, 0.17, 0.08), MAT.yoke, s * 0.09, 0.1, 0)));
+    p.tilt = new THREE.Group(); p.tilt.position.y = 0.16; p.pan.add(p.tilt);
+    p.tilt.add(new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.07, 0.17, 20), MAT.body));
+    p.emit = new THREE.Group(); p.emit.rotation.x = -Math.PI / 2; p.emit.position.y = 0.085; p.tilt.add(p.emit);
+    p.emit.add(cylZ(0.04, 0.008, p.lensMat));
+    p.emit.add(new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 6, 20), MAT.fins));
+    partLight(p, p.emit, [[0, 0, 0.006, 0.03]], 17, 0.05);
+  },
+  centre(fx, list, x, face) {
+    const unit = new THREE.Group(); unit.position.set(x, 0, GIGBAR.D / 2); face.add(unit);
+    unit.add(mesh(new THREE.BoxGeometry(0.2, GIGBAR.H * 0.8, 0.004), MAT.lensOff, 0, 0, 0.001));
+    const strobes = list.filter(p => p.type === "strobe"), laser = list.find(p => p.type === "laser");
+    strobes.forEach((p, i) => {
+      const n = strobes.length, cols = n > 2 ? 2 : n, row = Math.floor(i / cols), col = i % cols;
+      const g = new THREE.Group();
+      g.position.set(laser ? (col ? 0.065 : -0.065) : (cols > 1 ? (col - (cols - 1) / 2) * 0.09 : 0), n > 2 ? (row ? -0.032 : 0.032) : 0, 0.004);
+      unit.add(g);
+      g.add(cylZ(n > 2 ? 0.022 : 0.035, 0.006, p.lensMat));
+      p.aim = g;
+      partLight(p, g, [], 30, 0.05);
+    });
+    if (laser) {
+      unit.add(mesh(new THREE.BoxGeometry(0.05, 0.05, 0.004), MAT.glass, 0, 0, 0.004));
+      unit.add(cylZ(0.01, 0.006, laser.lensMat).translateZ(0.006));
+      laser.aim = unit; laser.root = fx.root;
+      laser.laserFrom = new THREE.Vector3(0, 0, 0.01);
+      laser.spread = 93;
+      makeLaserLines(laser, 18);
+    }
+  },
+};
+
+function buildMultibar(fx, hung) {
+  const {L, H, D} = GIGBAR, parts = fx.parts.map(p => Object.assign({}, p, {lensMat: lensMat()}));
+  fx.parts = parts;
+  // A truss-hung bar is the same bar upside down. The bar housing tilts on its bracket
+  // (Tilt), and the heads ride on top of it.
+  const flip = new THREE.Group(); if (hung) flip.rotation.z = Math.PI; fx.root.add(flip);
+  flip.add(mesh(new THREE.BoxGeometry(0.06, 0.06, 0.06), MAT.fins, 0, -H / 2 - 0.02, 0));   // the stand bracket
+  const body = new THREE.Group(); flip.add(body);
+  fx.tiltGroup = body;
+  body.add(mesh(new THREE.BoxGeometry(L, H, D), MAT.body));
+  [-1, 1].forEach(s => body.add(mesh(new THREE.BoxGeometry(0.02, H + 0.01, D + 0.01), MAT.fins, s * L / 2, 0, 0)));
+  body.add(mesh(new THREE.BoxGeometry(0.12, 0.03, 0.004), new THREE.MeshBasicMaterial({color: 0x2f7fe0, toneMapped: false}), 0, -H / 2 + 0.022, -D / 2 - 0.002));  // the rear LCD
+  const heads = parts.filter(p => p.type === "spot").sort((a, b) => a.num - b.num);
+  heads.forEach((p, i) => PART_BUILD.spot(fx, p, heads.length === 1 ? 0 : (i ? 1 : -1) * (L / 2 - 0.12), body, body));
+  const front = parts.filter(p => p.type !== "spot" && p.type !== "strip");
+  const slots = partSlots(front);
+  const span = L - 0.12;
+  slots.forEach((slot, i) => {
+    const x = -span / 2 + span * (i + 0.5) / slots.length;
+    if (Array.isArray(slot)) PART_BUILD.centre(fx, slot, x, body);
+    else PART_BUILD[slot.type](fx, slot, x, body);
+  });
+  const strips = parts.filter(p => p.type === "strip").sort((a, b) => a.num - b.num);
+  strips.forEach((p, i) => {      // pixel strip along the bottom of the face
+    const w = (L - 0.06) / strips.length;
+    p.aim = new THREE.Group(); p.aim.position.set(-L / 2 + 0.03 + w * (i + 0.5), -H / 2 + 0.012, D / 2 + 0.002); body.add(p.aim);
+    p.aim.add(mesh(new THREE.BoxGeometry(w * 0.8, 0.016, 0.004), p.lensMat));
+    partLight(p, p.aim, [], 0, 0.03);
+  });
+  fx.tiltSign = hung ? -1 : 1;
+  setPartsTilt(fx, tiltOf(fx.f, fx.place.mount, true));
+  fx.beamOrigins = [];
+  fx.lensSize = 0.05;
+}
+function setPartsTilt(fx, deg) { fx.tiltGroup.rotation.x = deg * DEG * fx.tiltSign; }
+
+function decodePart(p, m, frame, base) {
+  const v = {};
+  let level = 1, dim = false, additive = false, strobe = 0, wheel = null, pan = null, panF = 0, tilt = null, tiltF = 0;
+  p.ch.forEach(i => {
+    const c = m.channels[i], raw = frame[base + i] || 0, x = raw / 255;
+    if (c.role === "intensity") { level *= x; dim = true; }
+    else if (c.role === "strobe") { if (raw !== c.default) strobe = raw; }
+    else if (c.role === "pan") pan = raw;
+    else if (c.role === "pan_fine") panF = raw;
+    else if (c.role === "tilt") tilt = raw;
+    else if (c.role === "tilt_fine") tiltF = raw;
+    else if (c.role === "color_wheel") (c.slots || []).forEach(sl => { if (raw >= sl[0] && raw <= sl[1]) wheel = sl[2]; });
+    else if (COLOR_ROLES.includes(c.role)) { v[c.role] = Math.max(v[c.role] || 0, x); additive = true; }
+  });
+  let r = 0, g = 0, b = 0;
+  if (additive) {
+    r = (v.red || 0) + (v.white || 0) + (v.amber || 0) + (v.uv || 0) * 0.45 + (v.lime || 0) * 0.6;
+    g = (v.green || 0) + (v.white || 0) + (v.amber || 0) * 0.62 + (v.lime || 0);
+    b = (v.blue || 0) + (v.white || 0) + (v.uv || 0);
+  } else if (dim) {               // a dimmer with no colour mix: white, or the colour wheel's slot
+    r = g = b = 1;
+    if (wheel) { const hx = parseInt(wheel.slice(1), 16); r = ((hx >> 16) & 255) / 255; g = ((hx >> 8) & 255) / 255; b = (hx & 255) / 255; }
+  }
+  const mx = Math.max(r, g, b, 1);
+  return {r: r / mx, g: g / mx, b: b / mx, a: Math.min(1, Math.max(r, g, b)) * level, strobe, mix: v, level,
+    pan: pan == null ? null : (pan * 256 + panF) / 65535, tilt: tilt == null ? null : (tilt * 256 + tiltF) / 65535};
+}
+
+function updateParts(fx, frame, killed, dt, t, haze) {
+  const m = fx.mode, base = fx.f.address - 1;
+  fx.parts.forEach(p => {
+    if (p.type === "laser") {
+      const info = (BW.state().lasers || []).find(l => l.id === fx.f.id);
+      const on = !killed && !!frame && !!info && info.index != null && frame[base + info.index] !== info.off;
+      if (p.laser) drawLaser(p, on, t);
+      p.lensMat.color.setRGB(on ? 0.2 : 0.01, on ? 2 : 0.01, on ? 0.4 : 0.01);
+      return;
+    }
+    const c = frame ? decodePart(p, m, frame, base) : {r: 0, g: 0, b: 0, a: 0, strobe: 0, pan: null, tilt: null, mix: {}, level: 0};
+    let a = killed ? 0 : c.a;
+    if (c.strobe && a > 0) {
+      p.strobePh = (p.strobePh + dt * (2 + 16 * (c.strobe / 255))) % 1;
+      if (p.strobePh > 0.28) a = 0;
+    }
+    p.lit = a > p.lit ? a : p.lit + (a - p.lit) * Math.min(1, dt * 30);
+    const L = p.lit;
+    p.lensMat.color.setRGB(c.r * (0.04 + L * 2.2), c.g * (0.04 + L * 2.2), c.b * (0.04 + L * 2.2));
+    if (p.beamMat) {
+      p.beamMat.uniforms.uColor.value.setRGB(c.r, c.g, c.b);
+      p.beamMat.uniforms.uLevel.value = L * 0.8 * p.boost;
+      p.beamMat.uniforms.uHaze.value = haze;
+      p.beamMat.uniforms.uBack.value = backZ();
+    }
+    if (p.colorBeams) lightDerby(p, c.mix, killed || !a ? 0 : (a > 0 ? c.level : 0), haze, 0.9);
+    p.glow.material.color.setRGB(c.r * L, c.g * L, c.b * L);
+    const gs = p.lensSize * (1.6 + L * 3.5);
+    p.glow.scale.set(gs, gs, 1);
+    p.glow.visible = L > 0.01;
+    if (p.pan && c.pan != null) {
+      const shape = (fx.prof && fx.prof.shape) || {};
+      p.pan.rotation.y = (c.pan - 0.5) * (shape.pan_max || 540) * DEG;
+      p.tilt.rotation.x = (c.tilt == null ? 0 : (c.tilt - 0.5) * (shape.tilt_max || 180)) * DEG;
+    }
+    if (p.spinner) p.spinner.rotation.z += dt * (0.8 + L * 1.5);
+    if (p.pool) updateLight(p, {r: c.r, g: c.g, b: c.b, a: L}, haze);
+  });
+}
+
 // ---------------------------------------------------------------------------- placement
 function kindOf(f) {
   const p = BW.profiles()[f.profile];
   return ICONS.kindOf(p);
 }
-function mountOf(f, kind) { return f.mount || KIND[kind].mount; }
+function multiOf(f) { return partsOf(BW.profiles()[f.profile], BW.modeOf(f)); }
+// A GigBAR-style bar comes on its own T-bar stand, so that's where it goes until placed.
+function mountOf(f, kind) { return f.mount || (kind === "bar" && multiOf(f) ? "stand" : KIND[kind].mount); }
 function placeOf(f, kind) {
   const mount = mountOf(f, kind);
   const X = (f.x - 0.5) * stage.width;
@@ -740,7 +1118,8 @@ function placeOf(f, kind) {
   else Y = kind === "moving_head" || kind === "fog" || kind === "hazer" ? 0 : 0.13;
   return {X, Y, Z, mount, hung: mount === "truss"};
 }
-function tiltOf(f, mount) { return f.aim_tilt == null ? DEFAULT_TILT[mount] : f.aim_tilt; }
+// A GigBAR-style bar on its stand leans its face a little down at the floor.
+function tiltOf(f, mount, multi) { return f.aim_tilt != null ? f.aim_tilt : multi && mount !== "truss" ? 10 : DEFAULT_TILT[mount]; }
 
 function addPixelLenses(fx, width, height, front) {
   const pixels = fx.mode.pixels;
@@ -767,15 +1146,20 @@ function makeFixture(f) {
   fx.root.position.set(place.X, place.Y, place.Z);
   fx.root.rotation.y = -(f.aim_pan || 0) * DEG;
   fx.root.add(fx.aim);
-  const fixed = !KIND[kind].mover && kind !== "fog" && kind !== "hazer";
+  const parts = kind === "bar" ? multiOf(f) : null;
+  const fixed = !KIND[kind].mover && kind !== "fog" && kind !== "hazer" && !parts;
   if (fixed) fx.aim.rotation.x = tiltOf(f, place.mount) * DEG;
-  (BUILD[kind] || BUILD.generic)(fx, place.hung);
-  if (fx.pixelMaterials.length && !["bar", "matrix"].includes(kind))
+  if (parts) { fx.parts = parts; buildMultibar(fx, place.hung); }
+  else (BUILD[kind] || BUILD.generic)(fx, place.hung);
+  // Pixels shown as a grid on the face, except where the model already has its own LEDs
+  // (bars, matrices) or the lens sits on a moving head or a spinning derby.
+  if (fx.pixelMaterials.length && !["bar", "matrix", "moving_head", "scanner", "effect"].includes(kind) && !parts)
     addPixelLenses(fx, 0.26, 0.18, 0.111);
   if (place.mount === "stand") {      // a stand pole down to the floor
-    const top = place.Y - 0.25;
+    const gap = fx.parts ? 0.03 : 0.25;      // a multi-part bar sits right on top of its pole
+    const top = place.Y - gap;
     if (top > 0.1) {
-      const pole = mesh(new THREE.CylinderGeometry(0.018, 0.022, top, 10), MAT.stand, 0, -0.25 - top / 2, 0);
+      const pole = mesh(new THREE.CylinderGeometry(fx.parts ? 0.025 : 0.018, fx.parts ? 0.03 : 0.022, top, 10), MAT.stand, 0, -gap - top / 2, 0);
       fx.root.add(pole);
       tripod(fx.root, 0, 0, 0.5);
       fx.root.children[fx.root.children.length - 3].position.y -= place.Y; // tripod legs sit on the floor
@@ -794,11 +1178,13 @@ function makeFixture(f) {
   fx.root.add(fx.proxy);
 
   // beams
-  const angle = (prof && prof.shape && prof.shape.beam) || KIND[kind].beam;
+  const angle = (prof && prof.shape && prof.shape.beam) || fx.defaultBeam || KIND[kind].beam;
+  // A tight beam concentrates its light, so it reads brighter in the haze than a wide wash.
+  fx.beamBoost = clamp(Math.sqrt(20 / Math.max(1, angle)), 0.6, 2.2);
   if (fx.beamOrigins.length) {
     fx.beamMat = beamFX.material();
     fx.beamOrigins.forEach(([x, y, z, r, yaw, pitch, spin]) => {
-      const m = new THREE.Mesh(beamFX.cone(r, angle * (fx.beamScale ? 1 : 1)), fx.beamMat);
+      const m = new THREE.Mesh(beamFX.cone(r, angle, angle < 8 ? 12 : 24), fx.beamMat);
       m.position.set(x, y, z);
       if (yaw != null) { m.rotation.y = yaw * DEG; m.rotation.x = pitch * DEG; }
       m.renderOrder = 3;
@@ -817,18 +1203,7 @@ function makeFixture(f) {
   if (fx.laserFrom) fx.glow.position.copy(fx.laserFrom);
 
   // laser beams: straight lines out of the aperture, redrawn each frame
-  if (kind === "laser") {
-    const N = 24;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 6), 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(N * 6), 3).setUsage(THREE.DynamicDrawUsage));
-    fx.laser = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({vertexColors: true, blending: THREE.AdditiveBlending,
-      transparent: true, depthWrite: false, toneMapped: false}));
-    fx.laser.frustumCulled = false; fx.laser.visible = false; fx.laser.renderOrder = 5;
-    fx.laserN = N;
-    scene.add(fx.laser);
-  }
-
+  if (kind === "laser") { fx.spread = 80; makeLaserLines(fx, 24); }
 
   // label
   fx.label = h("div", "s3-label");
@@ -848,11 +1223,36 @@ function addLighting(fx) {
   scene.add(fx.pool);
 }
 
+// Laser lines, their dots and the parts' floor pools live in the scene, not under the
+// fixture, so they go separately.
+function dropLasers(fx) {
+  [fx, ...(fx.parts || [])].forEach(o => {
+    [o.laser, o.laserDots, o === fx ? null : o.pool].forEach(m => {
+      if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+    });
+  });
+}
+// Laser output: N lines from the aperture, and a dot where each one lands on the floor or
+// the back wall, the way a real laser looks in a hazy room.
+function makeLaserLines(o, N) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 6), 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(N * 6), 3).setUsage(THREE.DynamicDrawUsage));
+  o.laser = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({vertexColors: true, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, toneMapped: false}));
+  const dots = new THREE.BufferGeometry();
+  dots.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  dots.setAttribute("color", new THREE.BufferAttribute(new Float32Array(N * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  o.laserDots = new THREE.Points(dots, new THREE.PointsMaterial({size: 0.07, vertexColors: true, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, toneMapped: false}));
+  [o.laser, o.laserDots].forEach(m => { m.frustumCulled = false; m.visible = false; m.renderOrder = 5; scene.add(m); });
+  o.laserN = N;
+}
 function clearFixtures() {
   fixtures.forEach(fx => {
     scene.remove(fx.root); disposeTree(fx.root);
     if (fx.pool) { scene.remove(fx.pool); fx.pool.geometry.dispose(); fx.pool.material.dispose(); }
-    if (fx.laser) { scene.remove(fx.laser); fx.laser.geometry.dispose(); fx.laser.material.dispose(); }
+    dropLasers(fx);
     fx.label.remove();
   });
   fixtures = []; byId = {};
@@ -880,6 +1280,8 @@ function rebuild(force) {
     fixtures.push(fx); byId[f.id] = fx;
   });
   if (selected && !byId[selected]) selected = null;
+  ui.empty.hidden = fixtures.length > 0 || !!host;
+  ui.help.hidden = fixtures.length === 0;
   renderOrder();
   renderInspector();
 }
@@ -906,7 +1308,7 @@ function decodeFx(fx, frame) {
     if (c.role === "color_wheel" && c.slots) c.slots.forEach(sl => { if (raw >= sl[0] && raw <= sl[1]) wheel = sl[2]; });
     v[c.role] = Math.max(v[c.role] || 0, x);
   });
-  const out = {r: 0, g: 0, b: 0, a: 0, strobe, prog, fog: 0, laser: false, uv: v.uv || 0,
+  const out = {r: 0, g: 0, b: 0, a: 0, strobe, prog, fog: 0, laser: false, uv: v.uv || 0, mix: v,
     pan: panC == null ? null : (panC * 256 + panF) / 65535, tilt: tiltC == null ? null : (tiltC * 256 + tiltF) / 65535};
   if (fx.kind === "laser") {
     const info = (BW.state().lasers || []).find(l => l.id === fx.f.id);
@@ -951,10 +1353,12 @@ function decodeFx(fx, frame) {
 }
 
 const LASER_COLORS = [[1, 0.06, 0.1], [0.1, 1, 0.2], [0.15, 0.3, 1], [1, 0.9, 0.1], [0.1, 1, 1]];
-function drawLaser(fx, on, t, dt) {
-  fx.laser.visible = on;
+function drawLaser(fx, on, t) {
+  fx.laser.visible = fx.laserDots.visible = on;
   if (!on) return;
   const N = fx.laserN, P = fx.laser.geometry.attributes.position.array, C = fx.laser.geometry.attributes.color.array;
+  const DP = fx.laserDots.geometry.attributes.position.array, DC = fx.laserDots.geometry.attributes.color.array;
+  const fan = (fx.spread || 80) / 70, back = backZ();
   fx.root.updateMatrixWorld();
   const origin = fx.aim.localToWorld(fx.laserFrom.clone());
   const q = new THREE.Quaternion(); fx.aim.getWorldQuaternion(q);
@@ -963,19 +1367,24 @@ function drawLaser(fx, on, t, dt) {
   for (let i = 0; i < N; i++) {
     const k = i / (N - 1) - 0.5;
     let yaw, pitch;
-    if (pattern === 0) { yaw = k * 70 + Math.sin(t * 2.1) * 12; pitch = -8 + Math.sin(t * 3 + i) * 2; }
-    else if (pattern === 1) { yaw = Math.sin(t * 1.4 + i * 0.7) * 35; pitch = -6 + Math.cos(t * 1.1 + i * 1.3) * 14; }
-    else { yaw = k * 50; pitch = -14 + Math.sin(t * 4 + k * 6) * 10; }
+    if (pattern === 0) { yaw = (k * 70 + Math.sin(t * 2.1) * 12) * fan; pitch = -8 + Math.sin(t * 3 + i) * 2; }
+    else if (pattern === 1) { yaw = Math.sin(t * 1.4 + i * 0.7) * 35 * fan; pitch = -6 + Math.cos(t * 1.1 + i * 1.3) * 14; }
+    else { yaw = k * 50 * fan; pitch = -14 + Math.sin(t * 4 + k * 6) * 10; }
     const d = new THREE.Vector3(Math.sin(yaw * DEG) * Math.cos(pitch * DEG), Math.sin(pitch * DEG), Math.cos(yaw * DEG) * Math.cos(pitch * DEG))
       .applyQuaternion(q);
     let len = 30;
     if (d.y < -0.001) len = Math.min(len, origin.y / -d.y);
+    if (d.z < -0.001) len = Math.min(len, (origin.z - back) / -d.z);
     const end = origin.clone().addScaledVector(d, len);
     P.set([origin.x, origin.y, origin.z, end.x, end.y, end.z], i * 6);
     const c = i % 2 ? col : col2;
     C.set([c[0] * 3, c[1] * 3, c[2] * 3, c[0] * 0.3, c[1] * 0.3, c[2] * 0.3], i * 6);
+    const hitSomething = len < 30;
+    DP.set([end.x, end.y, end.z], i * 3);
+    DC.set(hitSomething ? [c[0] * 2, c[1] * 2, c[2] * 2] : [0, 0, 0], i * 3);
   }
   fx.laser.geometry.attributes.position.needsUpdate = fx.laser.geometry.attributes.color.needsUpdate = true;
+  fx.laserDots.geometry.attributes.position.needsUpdate = fx.laserDots.geometry.attributes.color.needsUpdate = true;
 }
 
 const hit = {floor: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), back: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)};
@@ -1021,11 +1430,12 @@ function animate() {
   const frames = BW.frames();
   const st = BW.state();
   const killed = st && st.killed;
-  let fogOut = 0;
+  let fogOut = 0, hazeWant = 0;
   const baseHaze = prefs.haze;
-  const haze = Math.min(1.4, 0.05 + baseHaze * 0.95 + fogMass * 0.9);
+  const haze = Math.min(1.4, 0.05 + baseHaze * 0.95 + fogMass * 0.9 + hazeAir * 0.8);
   scene.fog.density = 0.02 + haze * 0.02;
   fixtures.forEach(fx => {
+    if (fx.parts) { fx.glow.visible = false; updateParts(fx, frames[fx.f.universe], killed, dt, t, haze); return; }
     let c = decodeFx(fx, frames[fx.f.universe]) || {r: 0, g: 0, b: 0, a: 0, strobe: 0, laser: false, fog: 0, pan: null, tilt: null};
     if (killed) c = Object.assign({}, c, {a: 0, laser: false, fog: 0});
     // A fixture's own strobe channel flashes it faster than the frames arrive, so draw that here.
@@ -1046,7 +1456,7 @@ function animate() {
     });
     if (fx.beamMat) {
       fx.beamMat.uniforms.uColor.value.setRGB(c.r, c.g, c.b);
-      fx.beamMat.uniforms.uLevel.value = L * (fx.beamScale || 1) * (fx.kind === "bar" ? 0.3 : 1) * (fx.kind === "effect" ? 1.6 : 1);
+      fx.beamMat.uniforms.uLevel.value = L * (fx.beamScale || 1) * (fx.kind === "bar" ? 0.3 : 1) * fx.beamBoost;
       fx.beamMat.uniforms.uHaze.value = haze;
       fx.beamMat.uniforms.uBack.value = backZ();
     }
@@ -1067,12 +1477,14 @@ function animate() {
       fx.scanEmit.rotation.x = ((c.tilt == null ? 0.5 : c.tilt) - 0.5) * spec.tilt * DEG + 0.4;
     }
     if (fx.spinner) fx.spinner.rotation.z += dt * (0.8 + L * 1.5);
-    if (fx.laser) drawLaser(fx, c.laser, t, dt);
+    if (fx.colorBeams) lightDerby(fx, c.mix || {}, a > 0 && !killed ? ("intensity" in (c.mix || {}) ? c.mix.intensity : 1) : 0, haze, 0.9);
+    if (fx.laser) drawLaser(fx, c.laser, t);
     if (fx.laser) fx.lensMat.color.setRGB(c.laser ? 0.2 : 0.01, c.laser ? 2 : 0.01, c.laser ? 0.4 : 0.01);
     if (fx.fogFrom) {
       fx.lensMat.color.setRGB(c.fog > 0.02 ? 2 : 0.02, c.fog > 0.02 ? 0.6 : 0.02, 0.02);
       if (c.fog > 0.02) {
         fogOut += c.fog * (fx.hazer ? 0.3 : 1);
+        if (fx.hazer) hazeWant = Math.max(hazeWant, c.fog);
         fx.root.updateMatrixWorld();
         const p = fx.aim.localToWorld(fx.fogFrom.clone());
         const d = new THREE.Vector3(0, fx.hazer ? 0.5 : 0.08, 1).normalize().applyQuaternion(fx.aim.getWorldQuaternion(tmpQ));
@@ -1082,9 +1494,12 @@ function animate() {
     updateLight(fx, {r: c.r, g: c.g, b: c.b, a: L}, haze);
   });
   fogMass = Math.min(1, fogMass * Math.exp(-dt / 90) + fogOut * dt * 0.03);
+  // A running hazer fills the room over several seconds and the haze hangs on after it stops,
+  // so every beam shows as a shaft, the way it does at a real gig.
+  hazeAir += (hazeWant - hazeAir) * Math.min(1, dt / (hazeWant > hazeAir ? 8 : 30));
   fogFX.step(dt);
   if (prefs.labels) placeLabels();
-  if (dragging) updateDragGuide();
+  updateMarker();
   renderer.render(scene, camera);
   measure(dt);
 }
@@ -1106,7 +1521,7 @@ function placeLabels() {
   const w = ui.canvasBox.clientWidth, hgt = ui.canvasBox.clientHeight;
   fixtures.forEach(fx => {
     fx.root.getWorldPosition(tmpV);
-    tmpV.y += fx.place.hung ? 0.42 : (fx.kind === "moving_head" ? 0.7 : 0.38);
+    tmpV.y += fx.place.hung ? 0.42 : (fx.kind === "moving_head" ? 0.7 : fx.kind === "hazer" || fx.kind === "fog" ? 0.6 : fx.parts ? 0.58 : 0.38);
     tmpV.project(camera);
     const vis = tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1;
     fx.label.style.display = vis ? "" : "none";
@@ -1119,13 +1534,27 @@ function placeLabels() {
 // ---------------------------------------------------------------------------- picking and dragging
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
-let guide = null;
-function pick(ev) {
+let marker = null;
+function aimRay(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
+  return r;
+}
+// The fixture under the pointer. A small fixture far up on the truss is a hard target for a
+// finger, so with nothing directly under it, take the nearest fixture within a fingertip.
+function pick(ev) {
+  const r = aimRay(ev);
   const hits = raycaster.intersectObjects(fixtures.map(fx => fx.proxy), false);
-  return hits.length ? hits[0].object.userData.fid : null;
+  if (hits.length) return hits[0].object.userData.fid;
+  let best = null, reach = ev.pointerType === "touch" ? 40 : 16;
+  fixtures.forEach(fx => {
+    fx.proxy.getWorldPosition(tmpV).project(camera);
+    if (tmpV.z > 1) return;
+    const d = Math.hypot(r.left + (tmpV.x + 1) / 2 * r.width - ev.clientX, r.top + (1 - tmpV.y) / 2 * r.height - ev.clientY);
+    if (d < reach) { reach = d; best = fx.f.id; }
+  });
+  return best;
 }
 function planeHit(plane) {
   const p = new THREE.Vector3();
@@ -1140,8 +1569,11 @@ function bindPointer() {
     const fid = pick(ev);
     downAt = {x: ev.clientX, y: ev.clientY, fid, t: performance.now()};
     if (!fid) return;
+    // On a touch screen the first tap only picks a fixture, so a swipe to look around
+    // never knocks a light out of place. Drag it once it's picked.
+    const grab = ev.pointerType !== "touch" || fid === selected;
     select(fid);
-    if (!prefs.edit) return;
+    if (!prefs.edit || !grab) return;
     controls.enabled = false;           // this drag moves the fixture, not the camera
     const fx = byId[fid];
     fx.root.getWorldPosition(tmpV);
@@ -1161,7 +1593,7 @@ function bindPointer() {
       if (ev.buttons === 0) el.style.cursor = pick(ev) ? (prefs.edit ? "grab" : "pointer") : "";
       return;
     }
-    pick(ev);
+    aimRay(ev);
     const p = planeHit(dragging.plane);
     if (!p || !dragging.start) return;
     const d = p.sub(dragging.start);
@@ -1176,7 +1608,6 @@ function bindPointer() {
       controls.enabled = true;
       ui.sec.classList.remove("dragging");
       dragging = null;
-      if (guide) guide.visible = false;
       if (wasDrag.moved) commit(wasDrag.fid);
       else if (pendingRebuild) { pendingRebuild = false; rebuild(false); }
     }
@@ -1189,10 +1620,33 @@ function bindPointer() {
 }
 
 function snap(v, step) { return Math.round(v / step) * step; }
+
+// Arrow keys nudge the picked fixture 10 cm (Shift: 50 cm), R turns it 45 degrees.
+addEventListener("keydown", ev => {
+  if (!running || host || !selected || !prefs.edit || dragging || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (ev.target && ev.target.closest && ev.target.closest("input, select, textarea, [contenteditable]")) return;
+  const fx = byId[selected];
+  if (!fx) return;
+  const f = fx.f, step = ev.shiftKey ? 0.5 : 0.1;
+  if (ev.key === "r" || ev.key === "R") {
+    f.aim_pan = ((f.aim_pan || 0) + (ev.shiftKey ? -45 : 45) + 360) % 360;
+    fx.root.rotation.y = -f.aim_pan * DEG;
+  } else {
+    const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[ev.key];
+    if (!d) return;
+    const W = stage.width, D = stage.depth;
+    if (d[0]) f.x = +((Math.max(-W * 0.75, Math.min(W * 0.75, snap((f.x - 0.5) * W + d[0] * step, 0.01)))) / W + 0.5).toFixed(4);
+    if (d[1] && fx.place.mount !== "truss") f.y = +(0.5 - Math.max(-D * 0.5, Math.min(D * 1.5, snap((0.5 - f.y) * D + d[1] * step, 0.01))) / D).toFixed(4);
+    moveOne(fx);
+  }
+  ev.preventDefault();
+  renderInspector();
+  commit();
+});
 function moveDragged(d, free) {
   const fx = byId[dragging.fid], f = fx.f, base = dragging.f;
   const W = stage.width, D = stage.depth;
-  const step = free ? 0.01 : 0.05;
+  const step = free ? 0.01 : 0.1;          // 10 cm, the floor grid's tenth; Alt moves freely
   if (dragging.vertical) {
     // raise or lower: floor fixtures pulled up go onto a stand
     const y0 = dragging.origin.y;
@@ -1225,30 +1679,34 @@ function replaceFixture(fx) {
   const i = fixtures.indexOf(fx);
   scene.remove(fx.root); disposeTree(fx.root); fx.label.remove();
   if (fx.pool) { scene.remove(fx.pool); }
-  if (fx.laser) { scene.remove(fx.laser); }
+  dropLasers(fx);
   const nf = makeFixture(fx.f);
   addLighting(nf);
   fixtures[i] = nf; byId[nf.f.id] = nf;
   return nf;
 }
 
-function updateDragGuide() {
-  const fx = byId[dragging.fid];
-  if (!fx) return;
-  if (!guide) {
-    guide = new THREE.Group();
+// The picked fixture is marked in the room: a ring on the floor under it and a dashed
+// drop line up to it, in the interface's "selected" blue (--bw-blue).
+function updateMarker() {
+  const fx = byId[dragging ? dragging.fid : selected];
+  if (!fx) { if (marker) marker.visible = false; return; }
+  if (!marker) {
+    marker = new THREE.Group();
     const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0)]);
-    guide.add(new THREE.Line(lineGeo, new THREE.LineDashedMaterial({color: 0xffffff, dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.6})));
-    guide.children[0].computeLineDistances();
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.33, 48), new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.7, toneMapped: false}));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01;
-    guide.add(ring);
-    scene.add(guide);
+    const line = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({color: 0x2f7fe0, dashSize: 0.08, gapSize: 0.06, toneMapped: false}));
+    line.computeLineDistances();
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48), new THREE.MeshBasicMaterial({color: 0x2f7fe0, toneMapped: false}));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012;
+    marker.add(line, ring);
+    scene.add(marker);
   }
-  guide.visible = true;
+  marker.visible = true;
   fx.root.getWorldPosition(tmpV);
-  guide.position.set(tmpV.x, 0, tmpV.z);
-  guide.children[0].scale.y = Math.max(0.01, tmpV.y);
+  marker.position.set(tmpV.x, 0, tmpV.z);
+  marker.children[0].scale.y = Math.max(0.01, tmpV.y);
+  const r = Math.max(0.3, fx.proxy.geometry.parameters.width / 2 + 0.08);
+  marker.children[1].scale.set(r, r, 1);
 }
 
 function select(fid, quiet) {
@@ -1288,7 +1746,7 @@ function renderOrder() {
   if (!ui) return;
   const ord = BW.ordered().filter(f => !["laser", "fog", "hazer"].includes(kindOf(f)));
   ui.order.textContent = "";
-  ui.order.appendChild(h("span", "bw-caption", "Chase order, left to right"));
+  if (ord.length) ui.order.appendChild(h("span", "bw-caption", "Chase order, left to right"));
   ord.forEach((f, i) => {
     const b = h("button", "bw-pill" + (f.id === selected ? " blue" : ""), f.name);
     b.onclick = () => select(f.id);
@@ -1337,7 +1795,8 @@ function renderInspector(live) {
   const head = h("div", "s3-ih");
   head.appendChild(ICONS.node(kind, "lg"));
   const t = h("div", "");
-  t.append(h("span", "bw-caption", ICONS.label(kind) + " · " + (fx.prof ? fx.prof.manufacturer || "Custom" : "Unknown type")), h("h3", "", f.name));
+  const what = fx.parts && fx.prof ? fx.prof.name : ICONS.label(kind);
+  t.append(h("span", "bw-caption", what + " · " + (fx.prof ? fx.prof.manufacturer || "Custom" : "Unknown type")), h("h3", "", f.name));
   const fp = fx.mode ? fx.mode.channels.length : 0;
   t.appendChild(h("span", "s3-addr", "Universe " + f.universe + " · " + f.address + (fp > 1 ? "–" + (f.address + fp - 1) : "") + " · " + (fx.mode ? fx.mode.name : "unknown mode")));
   head.appendChild(t);
@@ -1372,12 +1831,15 @@ function renderInspector(live) {
     f.aim_pan = (v + 360) % 360; fx.root.rotation.y = -f.aim_pan * DEG; if (done) commit();
   }, lock));
   if (!KIND[kind].mover && kind !== "fog" && kind !== "hazer") {
-    aim.appendChild(slider("Tilt", -90, 90, 5, tiltOf(f, mount), v => v === 0 ? "level" : (v > 0 ? v + "° down" : -v + "° up"), (v, done) => {
-      f.aim_tilt = v; fx.aim.rotation.x = v * DEG; if (done) commit();
+    aim.appendChild(slider("Tilt", -90, 90, 5, tiltOf(f, mount, !!fx.parts), v => v === 0 ? "level" : (v > 0 ? v + "° down" : -v + "° up"), (v, done) => {
+      f.aim_tilt = v;
+      if (fx.parts) setPartsTilt(fx, v); else fx.aim.rotation.x = v * DEG;
+      if (done) commit();
     }, lock));
   } else if (KIND[kind].mover) {
     aim.appendChild(h("p", "s3-note", "The engine moves this head with the music. Facing turns the whole fixture, the way you'd hang it."));
   }
+  if (fx.parts && fx.parts.some(p => p.pan)) aim.appendChild(h("p", "s3-note", "Tilt aims the PARs and derbies. The engine moves the heads with the music."));
 
   if (kind === "laser") {
     const H = fx.place.Y;
@@ -1422,7 +1884,7 @@ function renderRig(box) {
   t.append(h("span", "bw-caption", st.show.name), h("h3", "", st.show.fixtures.length + " fixtures"));
   head.appendChild(t);
   box.appendChild(head);
-  box.appendChild(h("p", "s3-note", prefs.edit ? "Pick a fixture here or on the stage, then drag it to where it really is. Chases follow left to right." : "Turn on Move fixtures to place them."));
+  if (st.show.fixtures.length) box.appendChild(h("p", "s3-note", prefs.edit ? "Pick a fixture here or on the stage, then drag it to where it really is. Chases follow left to right." : "Turn on Move fixtures to place them."));
   const list = h("div", "s3-rig bw-list");
   list.setAttribute("role", "listbox"); list.setAttribute("aria-label", "Fixtures");
   BW.ordered().forEach(f => {
@@ -1432,7 +1894,7 @@ function renderRig(box) {
     const txt = h("span", "s3-rt");
     txt.append(h("b", "", f.name), h("span", "bw-caption", MOUNT_LABEL[fx.place.mount] + " · " + f.universe + "." + String(f.address).padStart(3, "0")));
     b.append(ICONS.node(fx.kind), txt);
-    b.onclick = () => select(f.id);
+    b.onclick = () => { select(f.id); focusOn(f.id); };
     list.appendChild(b);
   });
   box.appendChild(list);
@@ -1485,6 +1947,8 @@ window.BeatwashStage = {
     onView();
   },
   flash,
+  // What the last frame cost the GPU, for checking the stage stays light on an iPad.
+  stats() { return renderer ? {calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, fps: Math.round(fpsShown)} : null; },
 };
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) running = false; else onView();
