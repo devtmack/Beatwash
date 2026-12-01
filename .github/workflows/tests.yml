@@ -86,8 +86,6 @@ jobs:
         run: python -m pytest -q tests/e2e
       - name: Screenshots
         run: python tools/screenshots.py --docs
-      - name: Gobo and prism in the editor (for the PR)
-        run: python tools/screenshots.py --pages effects,patch --spot --preview pulse --sizes desktop --scale 1 --out docs/screenshots/gobo
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
