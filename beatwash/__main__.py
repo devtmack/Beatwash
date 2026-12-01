@@ -37,6 +37,7 @@ def main(argv=None) -> int:
     ap.add_argument("--audio-device", help="sound input to listen to (name or number; default: system default)")
     ap.add_argument("--no-audio", action="store_true", help="don't open a sound input")
     ap.add_argument("--music-file", help="play a WAV file through the beat tracker instead of a live input")
+    ap.add_argument("--no-xdj", action="store_true", help="don't look for an XDJ-XZ on the network")
     ap.add_argument("--start", choices=["live", "test", "idle"], default="live",
                     help="what drives the lights at startup (default: live engine)")
     args = ap.parse_args(argv)
@@ -62,7 +63,12 @@ def main(argv=None) -> int:
 
     music = {}
     if args.sim:
+        from .xdj.sim import XdjSim
+        music["xdj"] = XdjSim(data_dir() / "xdj_sim")
         music["sim"] = SimMusic()
+    elif not args.no_xdj:
+        from .xdj.link import XdjLink
+        music["xdj"] = XdjLink()
     if args.music_file:
         music["file"] = FileInput(args.music_file)
     if not args.no_audio:

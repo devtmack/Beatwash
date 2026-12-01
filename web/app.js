@@ -160,6 +160,15 @@
       st.appendChild(s);
     });
     $("sourcenote").textContent = msg.source.step ? "Now: " + msg.source.step : "";
+    var xs = msg.source.music_sources && msg.source.music_sources.xdj;
+    if (xs) {
+      var x = el("span");
+      x.appendChild(el("i", {"class": "led " + (xs.connected ? "ok" : "warn")}));
+      x.appendChild(document.createTextNode("XDJ-XZ "));
+      x.appendChild(el("b", null, xs.connected ? (xs.simulated ? "simulated" : "linked") : "not found"));
+      x.title = xs.status || "";
+      st.insertBefore(x, st.firstChild);
+    }
   }
 
   // ------------------------------------------------------------------ websocket

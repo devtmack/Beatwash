@@ -213,6 +213,7 @@ class LiveEngine(Source):
             "name": self.name,
             "music": m.to_dict(),
             "music_source": self.active_music,
+            "music_sources": {k: v.describe() for k, v in self.music_sources.items()},
             "scene": {"section": s.section, "layers": [ly.describe() for ly in s.layers], "accent": s.accent,
                       "since_beat": s.beat0} if s else None,
             "settings": vars(self.settings),
