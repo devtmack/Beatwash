@@ -41,6 +41,9 @@ RATES = (44100.0, 48000.0)
 # where an absolute path starts: a drive letter, a UNC share, or a POSIX root
 _PATH_START = re.compile(rb"(?:[A-Za-z]:[\\/]|\\\\|(?<![\x21-\x7e])/)")
 MAX_DECKS = 4
+MAX_HEADS = 24           # counters with a matching tempo that get a pointer scan
+MAX_PATHS = 32           # track paths that get a pointer scan
+SCAN_NODES = 4000        # pointer-scan breadth per level (real rekordbox: ~7 M pointers)
 
 
 @dataclass
@@ -92,14 +95,18 @@ class Discovery:
         best = self._playhead_and_bpm(pmap, heads, paths)
         if best is None:
             return Outcome(stage="failed", detail="no tempo matched a beat grid", notes=self.notes)
-        play_chain, bpm_chain, rate, sample_rate, facts = best
+        play_chain, bpm_chain, rate, sample_rate, matches = best
         self.note(f"playhead {play_chain.text()}, tempo {bpm_chain.text()}, {sample_rate:.0f} Hz")
 
-        path_chains = self._path_chains(pmap, paths)
+        # only the tracks whose grid fits what's playing: rekordbox keeps paths for the
+        # whole browser in memory, and pointer-scanning all of them takes far too long
+        wanted = {f.anlz_path: paths[f.anlz_path] for f in matches if f.anlz_path in paths}
+        path_chains = self._path_chains(pmap, dict(list(wanted.items())[:MAX_PATHS]))
         if not path_chains:
             return Outcome(stage="failed", detail="no pointer path to the track path", notes=self.notes)
+        playing = next((f for f in matches if f.anlz_path in path_chains), matches[0])
 
-        table = self._assemble(play_chain, bpm_chain, path_chains, facts, sample_rate)
+        table = self._assemble(play_chain, bpm_chain, path_chains, playing, sample_rate)
         if table is None:
             return Outcome(stage="failed", detail="could not line up the decks", notes=self.notes)
         self._track_info(snap, pmap, table)
@@ -178,58 +185,89 @@ class Discovery:
 
     # ------------------------------------------------------------------ step 3+4: tempo, chains
     def _playhead_and_bpm(self, pmap: PointerMap, heads: List[_Playhead], paths: Dict[str, List[int]]):
+        """Keep the counters with a tempo beside them that equals a loaded track's grid tempo
+        times the counter's speed, then pointer-scan only those."""
         facts = [f for f in (self.library.get(p) for p in paths) if f and f.grid]
         if not facts:
             self.note("loaded tracks have no beat grid yet; waiting for analysis")
             return None
-        candidates = []
+        deltas = self._hint_deltas()
+        tempo_heads = []
         for h in heads:
-            for chain in reverse_scan(pmap, h.addr, max_depth=4)[:24]:
+            found = self._tempo_near(h, facts, deltas)
+            if found is not None:
+                tempo_heads.append((h, *found))
+        self.note(f"{len(tempo_heads)} of them have a matching tempo beside them")
+        # a tempo at a known distance from the playhead first, then the slowest-moving
+        # (closest to a normal pitch) counters
+        tempo_heads.sort(key=lambda x: (x[1] - x[0].addr not in deltas, abs(x[0].rate / x[2] - 1)))
+        candidates = []
+        for h, bpm_addr, sr, matches in tempo_heads[:MAX_HEADS]:
+            for chain in reverse_scan(pmap, h.addr, max_depth=4, max_nodes=SCAN_NODES)[:24]:
                 if chain.resolve(self.pm) != h.addr:
                     continue
                 struct_base = h.addr - chain.final
-                found = self._bpm_near(struct_base, h, facts)
-                if found is None:
+                bpm_off = bpm_addr - struct_base
+                if not 0 <= bpm_off < 0x1000:
                     continue
-                bpm_off, sample_rate, track = found
                 bpm_chain = Chain(chain.derefs, bpm_off)
                 # a real chain runs through a per-deck array; a look-alike usually doesn't
                 _, run, real = self._deck_run(chain, {"playhead": chain.final, "bpm": bpm_off})
                 candidates.append(((-real, -min(len(run), MAX_DECKS), self._hint_rank(chain, "playhead"), chain.cost()),
-                                   chain, bpm_chain, h.rate, sample_rate, track))
+                                   chain, bpm_chain, h.rate, sr, matches))
         if not candidates:
             return None
         candidates.sort(key=lambda c: c[0])
-        _, chain, bpm_chain, rate, sr, track = candidates[0]
-        return chain, bpm_chain, rate, sr, track
+        _, chain, bpm_chain, rate, sr, matches = candidates[0]
+        return chain, bpm_chain, rate, sr, matches
 
-    def _bpm_near(self, struct_base: int, h: _Playhead, facts: List[TrackFacts]):
-        """An f32 within the playhead's struct equal to grid tempo x playback speed."""
+    def _hint_deltas(self) -> List[int]:
+        """Distance from playhead to tempo in known tables (0x70 in rekordbox 7.2)."""
+        out = []
+        for t in self.hints:
+            for d in t.decks[:1]:
+                if "bpm" in d and "playhead" in d and d["bpm"].derefs == d["playhead"].derefs:
+                    out.append(d["bpm"].final - d["playhead"].final)
+        return list(dict.fromkeys(out))
+
+    def _tempo_near(self, h: _Playhead, facts: List[TrackFacts], deltas: List[int]):
+        """(tempo address, sample rate, matching tracks) for an f32 within 2 KB of the
+        counter equal to grid tempo x the counter's speed, or None."""
         span = 0x800
+        lo = h.addr - span
         try:
-            block = self.pm.read(struct_base, span)
+            block = self.pm.read(lo, 2 * span)
         except MemoryReadError:
-            return None
+            try:
+                lo, block = h.addr, self.pm.read(h.addr, span)
+            except MemoryReadError:
+                return None
         arr = np.frombuffer(block, dtype="<f4")
         with np.errstate(invalid="ignore"):
             idx = np.nonzero(np.isfinite(arr) & (arr >= BPM_RANGE[0]) & (arr <= BPM_RANGE[1]))[0]
+        if not len(idx):
+            return None
+        addrs = [lo + int(i) * 4 for i in idx]
+        vals = [float(arr[i]) for i in idx]
+        # known distances first, then nearest to the counter
+        order = sorted(range(len(addrs)), key=lambda k: (addrs[k] - h.addr not in deltas, abs(addrs[k] - h.addr)))
         for sr in RATES:
             speed = h.rate / sr
+            if not 0.45 < speed < 1.6:
+                continue
             seconds = h.value / sr
-            for f in facts:
-                if seconds > f.seconds + 5:
-                    continue
-                want = f.bpm_at(seconds) * speed
-                for i in idx:
-                    if bpm_matches(float(arr[i]), want):
-                        return int(i) * 4, sr, f
+            fits = [f for f in facts if seconds <= f.seconds + 5]
+            for k in order:
+                matches = [f for f in fits if bpm_matches(vals[k], f.bpm_at(seconds) * speed)]
+                if matches:
+                    return addrs[k], sr, matches
         return None
 
     def _path_chains(self, pmap: PointerMap, paths: Dict[str, List[int]]) -> Dict[str, List[Chain]]:
         out: Dict[str, List[Chain]] = {}
         for text, addrs in paths.items():
-            for a in addrs:
-                for c in reverse_scan(pmap, a, max_depth=4, max_final=0x40)[:24]:
+            for a in addrs[:8]:
+                for c in reverse_scan(pmap, a, max_depth=4, max_final=0x40, max_nodes=SCAN_NODES)[:24]:
                     addr = c.resolve(self.pm)
                     if addr is not None and read_field(self.pm, c, "anlz_path") == text:
                         out.setdefault(text, []).append(c)
@@ -396,7 +434,7 @@ class Discovery:
                 titles[i] = facts.title
         ranked = []
         for i, title in titles.items():
-            for hit in snap.find_bytes((": " + title).encode("utf-8"))[:16]:
+            for hit in snap.find_bytes((": " + title).encode("utf-8"))[:6]:
                 # the text starts with a (translated) label; its true start is where a
                 # pointer points, at most a short label before the title
                 start = None
@@ -409,7 +447,7 @@ class Discovery:
                         continue
                 if start is None:
                     continue
-                for c in reverse_scan(pmap, start, max_depth=6, max_final=0x40):
+                for c in reverse_scan(pmap, start, max_depth=6, max_final=0x40, max_nodes=SCAN_NODES):
                     if c.resolve(self.pm) != start:
                         continue
                     level, run, real = self._deck_run(c, {"track_info": c.final})

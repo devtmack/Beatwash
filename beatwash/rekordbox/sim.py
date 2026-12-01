@@ -97,6 +97,7 @@ class SimRekordbox:
         self._bases = sorted(self._mem)
         self._next = {b: 0x100 for b in self._bases if b != MODULE_BASE}
         self.decks = [SimDeck() for _ in range(decks)]
+        self._counters: list = []
         self.master = 0
         self._noise(noise)
         self._layout()
@@ -233,6 +234,20 @@ class SimRekordbox:
             self._history_at += len(raw) + 8
         self._sync()
 
+    def browse(self, tracks: List[SimTrack]) -> None:
+        """rekordbox's browser keeps a path string for every track in view: lots of real,
+        existing ANLZ paths that no deck has loaded."""
+        for t in tracks:
+            raw = str(t.anlz_dat).encode("utf-8") + b"\x00"
+            self._w(self._alloc(len(raw) + 16), raw)
+
+    def add_counters(self, n: int = 20) -> None:
+        """Audio-engine style counters: they advance at a sample rate but have no tempo
+        beside them."""
+        for _ in range(n):
+            self._counters.append((self._alloc(32), self.rng.choice((44100, 48000)), self.rng.randrange(1, 10**7)))
+        self._sync()
+
     def play(self, deck: int, playing: bool = True) -> None:
         d = self.decks[deck]
         d.position = self._pos(d)
@@ -261,6 +276,8 @@ class SimRekordbox:
             bpm = d.track.bpm * (1 + d.pitch) if d.track else 0.0
             self._w(p + self.f_bpm, struct.pack("<f", bpm))
             self._w(p + self.f_playhead, struct.pack("<q", int(self._pos(d) * 44100)))
+        for addr, rate, start in getattr(self, "_counters", []):
+            self._w(addr, struct.pack("<q", start + int(t * rate)))
         d0 = self.decks[0]
         self._w(self.decoy_ms, struct.pack("<q", int(t * 1000)))
         self._w(self.decoy_copy, struct.pack("<q", int(int(self._pos(d0)) * 44100)))  # whole seconds only

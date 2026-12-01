@@ -365,3 +365,21 @@ def test_rekordbox_drives_the_lights_like_pro_dj_link(tmp_path, tracks, preview)
     assert eng.music.track.title == "Bravo" and eng.music.bpm == 128.0
     assert any(screen.last[1])
     assert any(cable.last[1]) is (not preview)
+
+
+def test_discovery_copes_with_a_full_browser_and_audio_counters(tmp_path, tracks):
+    """Real rekordbox 7.2.20 had 1,637 track paths and 214 playhead-like counters in
+    memory. Discovery must only pointer-scan the few that fit the playing track."""
+    clock = SimClock()
+    sim = SimRekordbox(build=3, clock=clock)
+    browser = [write_track(tmp_path / "lib", f"Track {i}", "Someone", 120.0 + (i % 12)) for i in range(60)]
+    sim.browse(browser)
+    sim.add_counters(30)
+    sim.load(0, tracks[0]); sim.load(1, tracks[1])
+    sim.play(0)
+    clock.sleep(15)
+    d = Discovery(sim, TrackLibrary(), clock.now, clock.sleep, hints=load_seeds())
+    out = d.run()
+    assert out.stage == "found", out.notes
+    assert table_text(out.table) == expected_text(sim)
+    assert any("have a matching tempo" in n for n in out.notes)
