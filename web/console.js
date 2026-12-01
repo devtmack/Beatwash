@@ -179,6 +179,18 @@
     });
   }
 
+  // Tap tempo: the average of the last few taps (a gap over 2 s starts again).
+  var taps = [];
+  press($("tap"), function () {
+    var t = performance.now();
+    if (taps.length && t - taps[taps.length - 1] > 2000) taps = [];
+    taps.push(t); taps = taps.slice(-5);
+    if (taps.length < 2) return;
+    var bpm = 60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1));
+    if (bpm >= 60 && bpm <= 200) set({tap_bpm: Math.round(bpm * 10) / 10});
+  });
+  press($("tapclear"), function () { taps = []; set({tap_bpm: 0}); });
+
   // fader strips are rebuilt when the patch's groups change
   var stripKey = "", faders = {};
   function buildFaders(groups) {
@@ -387,6 +399,10 @@
     Array.prototype.forEach.call($("colours").children, function (b) { on(b, (st.color || "") === b.getAttribute("data-hex")); });
     Array.prototype.forEach.call($("energy").children, function (b) { on(b, st.energy === b.getAttribute("data-energy")); });
     Array.prototype.forEach.call($("speed").children, function (b) { on(b, String(st.speed) === b.getAttribute("data-speed") || st.speed === 1 && b.getAttribute("data-speed") === "1"); });
+
+    $("tap").textContent = st.tap_bpm ? "Tap · " + Math.round(st.tap_bpm) : "Tap";
+    on($("tap"), !!st.tap_bpm);
+    $("tapclear").disabled = !st.tap_bpm;
 
     // faders
     (S.groups || []).forEach(function (g) {

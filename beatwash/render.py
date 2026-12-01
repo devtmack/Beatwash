@@ -46,6 +46,23 @@ class LightState:
 
 BLACK = LightState(intensity=0.0, color=(0.0, 0.0, 0.0))
 
+# Per-fixture brightness curves: level -> level ** gamma. Cheap LED fixtures bunch up near
+# full at low levels, so a higher gamma makes the bottom half of a fade usable. 0 and 1 map to
+# themselves, so a curve never lights a dark fixture or dims a full one.
+CURVES = {"linear": 1.0, "soft": 1.5, "medium": 2.2, "deep": 3.0}
+
+
+def apply_curve(state: LightState, curve: str) -> LightState:
+    """``state`` with its intensity (and per-pixel levels) run through ``curve``."""
+    g = CURVES.get(curve, 1.0)
+    if g == 1.0:
+        return state
+    s = state.copy()
+    s.intensity = _clamp(s.intensity) ** g
+    if s.pixels:
+        s.pixels = tuple((c, _clamp(lv) ** g) for c, lv in s.pixels)
+    return s
+
 
 def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True) -> bytes:
     """Channel values for one fixture in ``mode`` showing ``state``.

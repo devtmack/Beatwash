@@ -473,6 +473,14 @@
         edit(f.id, {groups: groups.value.split(",").map(function (s) { return s.trim(); }).filter(Boolean)});
       };
       tr.appendChild(wrap(groups));
+      var curve = el("select", {"aria-label": f.name + " brightness curve", "title": "Soft, Medium and Deep keep low levels dimmer, for fixtures that look too bright when turned down"});
+      [["linear", "Linear"], ["soft", "Soft"], ["medium", "Medium"], ["deep", "Deep"]].forEach(function (c) {
+        var o = el("option", {value: c[0]}, c[1]);
+        if ((f.curve || "linear") === c[0]) o.selected = true;
+        curve.appendChild(o);
+      });
+      curve.onchange = function () { edit(f.id, {curve: curve.value}); };
+      tr.appendChild(wrap(curve));
       var tdA = el("td");
       var flash = el("button", {"class": "btn small"}, "Flash");
       flash.onclick = function () { api("POST", "/api/identify", {id: S.identify === f.id ? null : f.id}).then(function (r) { S.identify = r.identify; markIdent(); }); };
@@ -486,7 +494,7 @@
       tb.appendChild(tr);
     });
     if (!ord.length) {
-      var tr = el("tr"); var td = el("td", {colspan: "8", "class": "note"}, "No fixtures yet. Add some below.");
+      var tr = el("tr"); var td = el("td", {colspan: "9", "class": "note"}, "No fixtures yet. Add some below.");
       tr.appendChild(td); tb.appendChild(tr);
     }
   }
@@ -880,11 +888,26 @@
   $("recon").onchange = function () { api("POST", "/api/recordings", {record: this.checked}).then(renderRecordings); };
   $("recsel").onchange = function () { api("POST", "/api/recordings", {play: this.value}).then(renderRecordings); };
 
+  // Tap tempo: the average of the last few taps (a gap over 2 s starts again). Held by the engine, never saved.
+  var taps = [];
+  $("tap").onclick = function () {
+    var t = performance.now();
+    if (taps.length && t - taps[taps.length - 1] > 2000) taps = [];
+    taps.push(t); taps = taps.slice(-5);
+    if (taps.length < 2) return;
+    var bpm = 60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1));
+    if (bpm >= 60 && bpm <= 200) postEngine({tap_bpm: Math.round(bpm * 10) / 10});
+  };
+  $("tapclear").onclick = function () { taps = []; postEngine({tap_bpm: 0}); };
+
   function renderEngineSettings() {
     var st = S.engine.settings;
     document.querySelectorAll(".look").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.look === st.look)); });
     document.querySelectorAll("#energy button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.energy === st.energy)); });
     document.querySelectorAll("#speed button").forEach(function (b) { b.setAttribute("aria-pressed", String(parseFloat(b.dataset.speed) === st.speed)); });
+    $("tap").textContent = st.tap_bpm ? "Tap · " + Math.round(st.tap_bpm) : "Tap";
+    $("tap").setAttribute("aria-pressed", String(!!st.tap_bpm));
+    $("tapclear").disabled = !st.tap_bpm;
     $("hold").setAttribute("aria-pressed", String(st.hold));
     $("black").setAttribute("aria-pressed", String(st.blackout));
     $("musicsel").value = st.music;
@@ -1079,7 +1102,7 @@
     // Pick up changes made from another screen (phone and laptop both open).
     if (S && S.engine) {
       var mine = S.engine.settings, theirs = src.settings, changed = false;
-      ["look", "energy", "hold", "blackout", "music", "speed", "fog", "haze", "haze_level", "laser"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
+      ["look", "energy", "hold", "blackout", "music", "speed", "tap_bpm", "fog", "haze", "haze_level", "laser"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
       if (changed) renderEngineSettings();
     }
     $("scenesub").textContent = src.settings.hold ? "Held" : (sc ? (SECTION_NAMES[sc.section] || sc.section) + " scene, picked by the engine" : "");

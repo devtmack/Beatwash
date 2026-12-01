@@ -48,6 +48,7 @@ LOOKS: Dict[str, List[str]] = {
 }
 KEY_LOOK = "From the key"       # palette follows the playing track's key (Camelot wheel)
 SPEEDS = (0.5, 1.0, 2.0)
+TAP_MIN, TAP_MAX = 60.0, 200.0     # tap tempo range, BPM
 HARD_CUT = ("drop", "build", "break")
 # Moving heads: (shape, bars per cycle, pan size, tilt size) per section. Pan/tilt are
 # 0..1 with 0.5 straight ahead; tilt stays above 0.35 so beams don't drop into faces.
@@ -191,6 +192,7 @@ class Settings:
     blackout: bool = False
     flash: bool = False       # momentary: everything full white while held
     speed: float = 1.0        # 0.5 half time, 1 normal, 2 double time
+    tap_bpm: float = 0.0      # tapped tempo (TAP_MIN..TAP_MAX) the effects follow instead of the music's; 0 = follow the music. Never saved
     music: str = "auto"       # auto | audio | xdj | sim | file
     fills: bool = True        # react to rekordbox drum fills
     fog: bool = False         # fog armed; never saved, so every launch starts disarmed
@@ -466,6 +468,9 @@ class LiveEngine(Source):
             beat0 = pv["beat0"] if pv else self.scene.beat0
             fx_music = m
             speed = self.settings.speed if self.settings.speed in SPEEDS else 1.0
+            tap = self.settings.tap_bpm
+            if tap and m.playing and m.bpm > 0:
+                speed *= max(0.25, min(4.0, tap / m.bpm))     # follow the tapped tempo, not the music's
             if speed != 1.0:
                 # Effects see a faster or slower beat clock; scene boundaries stay on the real one.
                 fx_music = MusicState(**{**vars(m), "beat": beat0 + (m.beat - beat0) * speed,
