@@ -82,7 +82,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/patch.py`, `fixtures.py`, `profiles/` | Patch model; fixture profiles in Open Fixture Library format |
 | `beatwash/catalog/` | 2,267 fixtures (OFL + QLC+), searchable from the Patch page; `build.py` refreshes it |
 | `beatwash/engine/core.py` | `LiveEngine`: scenes, recipe choice, intensity, strobe gating, fills, fog and laser timing, `Settings` |
-| `beatwash/engine/effects.py` | The effect library: color layers, level layers, gates |
+| `beatwash/engine/effects.py`, `pixels.py` | Color, level and gate layers, plus spatial pixel effects. Pixel gain uses the same fixture-level gates and master. |
 | `beatwash/engine/music.py`, `audio.py` | Music model (`TrackInfo`, sections) and the numpy beat tracker for audio input |
 | `beatwash/engine/intensity.py` | Per-track intensity score (mood, BPM, genre, PWV3 waveform), from 0 (soft) to 1 (hard) |
 | `beatwash/engine/keys.py` | Musical key to color ("From the key" look) |
@@ -258,6 +258,8 @@ Notes on what's merged:
   `mount` (floor, stand, truss, or empty for automatic), `z` (stand height in metres),
   `aim_pan`, `aim_tilt`, and a `stage` block with the room size. Chases follow `x`.
   The view only reads frames; it never changes output except Flash and saving positions.
+  For segmented fixtures it reads profile channel slots and colors each lens from DMX.
+  `run_sim.bat --pixel-demo` adds a catalog Mega Bar RGBA to a separate simulated show.
 - **MIDI presets**: six presets (APC mini, APC mini mk2, APC40 mkII, Launchpad Mini MK3,
   Launchpad X, a generic 8-fader/16-pad layout). Choice per port is saved in `midi.json`
   under `presets`. Learned mappings take priority except preset Kill and Shift. Live's
@@ -278,4 +280,4 @@ Done: manual cue mode at `/cues` (#35), including the per-track cue timeline on 
 grid against rekordbox phrases.
 
 Later: phrase-color overview, more fixture types (movers are supported),
-pixel effects on bars, laser pattern control.
+and laser pattern control.

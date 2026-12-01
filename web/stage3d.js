@@ -598,9 +598,11 @@ const BUILD = {
     fx.lensSize = 0.15;
   },
   bar(fx, hung) {
-    const L = 1.0;
+    const L = fx.prof?.shape?.size_mm?.[0] / 1000 || 1.0;
     fx.aim.add(mesh(new THREE.BoxGeometry(L, 0.085, 0.11), MAT.body, 0, 0, -0.01));
-    for (let i = 0; i < 9; i++) {
+    if (fx.pixelMaterials.length) {
+      addPixelLenses(fx, L, 0.06, 0.055);
+    } else for (let i = 0; i < 9; i++) {
       const x = -L / 2 + 0.07 + i * (L - 0.14) / 8;
       fx.aim.add(mesh(new THREE.BoxGeometry(0.075, 0.06, 0.012), fx.lensMat, x, 0, 0.05));
       const d = mesh(new THREE.SphereGeometry(0.024, 12, 8), MAT.glass, x, 0, 0.056); d.scale.z = 0.4; fx.aim.add(d);
@@ -630,7 +632,8 @@ const BUILD = {
   },
   matrix(fx, hung) {
     fx.aim.add(mesh(new THREE.BoxGeometry(0.5, 0.5, 0.1), MAT.body, 0, 0, -0.02));
-    for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++)
+    if (fx.pixelMaterials.length) addPixelLenses(fx, 0.5, 0.5, 0.037);
+    else for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++)
       fx.aim.add(mesh(new THREE.BoxGeometry(0.07, 0.07, 0.01), fx.lensMat, -0.18 + c * 0.09, -0.18 + r * 0.09, 0.035));
     yoke(fx, 0.26, 0.3, hung);
     fx.beamOrigins = [[0, 0, 0.04, 0.22]];
@@ -735,12 +738,27 @@ function placeOf(f, kind) {
 }
 function tiltOf(f, mount) { return f.aim_tilt == null ? DEFAULT_TILT[mount] : f.aim_tilt; }
 
+function addPixelLenses(fx, width, height, front) {
+  const pixels = fx.mode.pixels;
+  const columns = Math.max(1, new Set(pixels.map(p => p.offset[0])).size);
+  const rows = Math.max(1, new Set(pixels.map(p => p.offset[1])).size);
+  const w = width / columns * 0.72, h = height / rows * 0.84;
+  const geometry = new THREE.BoxGeometry(w, h, 0.012);
+  for (let i = 0; i < pixels.length; i++) {
+    const [x, y, z] = pixels[i].offset;
+    fx.aim.add(mesh(geometry, fx.pixelMaterials[i], x * (width - w), y * (height - h), front + 0.06 * z));
+  }
+}
+
 function makeFixture(f) {
   const kind = kindOf(f);
   const prof = BW.profiles()[f.profile] || null;
   const mode = BW.modeOf(f);
   const place = placeOf(f, kind);
+  const pixels = mode?.pixels?.length > 1 ? mode.pixels : [];
   const fx = {f, kind, prof, mode, place, root: new THREE.Group(), aim: new THREE.Group(), lensMat: lensMat(), beams: [],
+    pixelMaterials: pixels.map(() => lensMat()),
+    pixelDimmers: new Set(pixels.map(p => p.slots.intensity)),
     lit: {r: 0, g: 0, b: 0, a: 0}, pan: null, tilt: null, emit: null, panAngle: 0, tiltAngle: 0, strobePh: Math.random()};
   fx.root.position.set(place.X, place.Y, place.Z);
   fx.root.rotation.y = -(f.aim_pan || 0) * DEG;
@@ -748,6 +766,8 @@ function makeFixture(f) {
   const fixed = !KIND[kind].mover && kind !== "fog" && kind !== "hazer";
   if (fixed) fx.aim.rotation.x = tiltOf(f, place.mount) * DEG;
   (BUILD[kind] || BUILD.generic)(fx, place.hung);
+  if (fx.pixelMaterials.length && !["bar", "matrix"].includes(kind))
+    addPixelLenses(fx, 0.26, 0.18, 0.111);
   if (place.mount === "stand") {      // a stand pole down to the floor
     const top = place.Y - 0.25;
     if (top > 0.1) {
@@ -867,6 +887,7 @@ function decodeFx(fx, frame) {
   if (!m || !frame) return null;
   const base = fx.f.address - 1;
   const v = {};
+  let globalLevel = 1;
   let strobe = 0, wheel = null, prog = 0, panC = null, panF = 0, tiltC = null, tiltF = 0, additive = false;
   m.channels.forEach((c, i) => {
     const raw = frame[base + i] || 0, x = raw / 255;
@@ -876,6 +897,7 @@ function decodeFx(fx, frame) {
     else if (c.role === "pan_fine") panF = raw;
     else if (c.role === "tilt") tiltC = raw;
     else if (c.role === "tilt_fine") tiltF = raw;
+    if (c.role === "intensity" && !fx.pixelDimmers.has(i)) globalLevel = x;
     if (["red", "green", "blue", "white", "amber", "uv", "lime"].indexOf(c.role) >= 0) additive = true;
     if (c.role === "color_wheel" && c.slots) c.slots.forEach(sl => { if (raw >= sl[0] && raw <= sl[1]) wheel = sl[2]; });
     v[c.role] = Math.max(v[c.role] || 0, x);
@@ -907,6 +929,20 @@ function decodeFx(fx, frame) {
   const mx = Math.max(r, g, b, 1);
   out.r = r / mx; out.g = g / mx; out.b = b / mx;
   out.a = Math.min(1, Math.max(r, g, b)) * level;
+  if (fx.pixelMaterials.length) {
+    const addr = n => (frame[base + n] || 0) / 255;
+    out.pixels = m.pixels.map(({slots}) => {
+      const dim = globalLevel * (slots.intensity === undefined ? 1 : addr(slots.intensity));
+      const white = addr(slots.white), amber = addr(slots.amber), uv = addr(slots.uv), lime = addr(slots.lime);
+      return [addr(slots.red) + white + amber + uv * 0.45 + lime * 0.6,
+        addr(slots.green) + white + amber * 0.62 + lime, addr(slots.blue) + white + uv]
+        .map(v => Math.min(1, v) * dim);
+    });
+    const sum = out.pixels.reduce((total, p) => total.map((v, i) => v + p[i]), [0, 0, 0]);
+    const peak = Math.max(...sum);
+    [out.r, out.g, out.b] = peak ? sum.map(v => v / peak) : [0, 0, 0];
+    out.a = peak / out.pixels.length;
+  }
   return out;
 }
 
@@ -1000,6 +1036,10 @@ function animate() {
     fx.lit.r = c.r; fx.lit.g = c.g; fx.lit.b = c.b;
     const L = fx.lit.a;
     fx.lensMat.color.setRGB(c.r * (0.04 + L * 2.2), c.g * (0.04 + L * 2.2), c.b * (0.04 + L * 2.2));
+    fx.pixelMaterials.forEach((mat, index) => {
+      const pixel = a > 0 && c.pixels ? c.pixels[index] : [0, 0, 0];
+      mat.color.setRGB(pixel[0] * 2.2, pixel[1] * 2.2, pixel[2] * 2.2);
+    });
     if (fx.beamMat) {
       fx.beamMat.uniforms.uColor.value.setRGB(c.r, c.g, c.b);
       fx.beamMat.uniforms.uLevel.value = L * (fx.beamScale || 1) * (fx.kind === "bar" ? 0.3 : 1) * (fx.kind === "effect" ? 1.6 : 1);

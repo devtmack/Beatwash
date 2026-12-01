@@ -35,10 +35,11 @@ class LightState:
     tilt: float = 0.5
     fog: float = 0.0
     extra: Dict[str, float] = field(default_factory=dict)
+    pixels: tuple = ()       # ((RGB, level multiplier), ...) in the profile's physical pixel order
 
     def copy(self) -> "LightState":
         return LightState(self.intensity, tuple(self.color), self.white, self.amber, self.uv,
-                          self.strobe_hz, self.pan, self.tilt, self.fog, dict(self.extra))
+                          self.strobe_hz, self.pan, self.tilt, self.fog, dict(self.extra), self.pixels)
 
 
 BLACK = LightState(intensity=0.0, color=(0.0, 0.0, 0.0))
@@ -103,7 +104,44 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
     for i, ch in enumerate(mode.channels):
         if ch.role.endswith("_fine") and ch.fine_of in fine:
             out[i] = fine[ch.fine_of] & 0xFF
+    if len(mode.pixels) > 1:
+        _render_pixels(mode, s, out, pull_white)
     return bytes(out)
+
+
+def _render_pixels(mode, state, out, pull_white):
+    local_dimmers = {p.slots["intensity"] for p in mode.pixels if "intensity" in p.slots}
+    global_dimmer = any(ch.role == "intensity" and i not in local_dimmers
+                        for i, ch in enumerate(mode.channels))
+    fine_slots = {ch.fine_of: i for i, ch in enumerate(mode.channels) if ch.role == "intensity_fine"}
+    level = _clamp(state.intensity)
+    for i, pixel in enumerate(mode.pixels):
+        color, gain = state.pixels[i] if i < len(state.pixels) else (state.color, 1.0)
+        gain = _clamp(gain)
+        r, g, b = (_clamp(v) for v in color)
+        w = _clamp(state.white)
+        if pull_white and "white" in pixel.slots:
+            common = min(r, g, b)
+            r, g, b, w = r - common, g - common, b - common, _clamp(w + common)
+        dimmer = pixel.slots.get("intensity")
+        scale = gain if global_dimmer else level * gain
+        if dimmer is not None:
+            ch = mode.channels[dimmer]
+            fine_index = fine_slots.get(ch.key)
+            fine = {}
+            out[dimmer] = _level_value(ch, scale, fine, fine_index is not None)
+            if fine_index is not None and ch.key in fine:
+                out[fine_index] = fine[ch.key] & 255
+            scale = 1.0
+        if level <= 0 or gain <= 0:
+            scale = 0.0
+        elif global_dimmer and dimmer is None:
+            scale = gain
+        values = {"red": r, "green": g, "blue": b, "white": w,
+                  "amber": state.amber, "uv": state.uv, "lime": 0.0}
+        for role, index in pixel.slots.items():
+            if role != "intensity":
+                out[index] = _byte(values[role] * scale)
 
 
 def _level_value(ch: Channel, level: float, fine: dict, sixteen_bit: bool) -> int:

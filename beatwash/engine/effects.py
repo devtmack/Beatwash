@@ -64,7 +64,7 @@ class Ctx:
 class Effect:
     key: str
     name: str
-    kind: str                  # color | level | gate
+    kind: str                  # color | level | gate | pixel
     description: str
     fn: Callable[[Ctx, dict], list]
     defaults: dict = field(default_factory=dict)
@@ -443,6 +443,8 @@ def apply_layers(ctx: Ctx, layers: Sequence[Layer]):
     gates = [True] * ctx.n
     for layer in layers:
         kind = LIBRARY[layer.effect].kind
+        if kind == "pixel":
+            continue   # pixel layers run against a different layout in engine.pixels
         part = layer.params.get("part")
         if part:
             parts = ctx.parts or split_parts(ctx.groups)

@@ -122,10 +122,61 @@ class Channel:
 
 
 @dataclass
+class Pixel:
+    slots: Dict[str, int]    # zero-based channel indexes within the fixture
+    offset: tuple[float, float, float]
+
+
+PIXEL_ROLES = ("red", "green", "blue", "white", "amber", "uv", "lime", "intensity")
+
+
+def pixel_offsets(points):
+    low = [min(p[axis] for p in points) for axis in range(3)]
+    high = [max(p[axis] for p in points) for axis in range(3)]
+    return [tuple((v - a) / (b - a) - 0.5 if a != b else 0.0
+                  for v, a, b in zip(p, low, high)) for p in points]
+
+
+@dataclass
 class Mode:
     name: str
     channels: List[Channel]
     heads: List[List[int]] = field(default_factory=list)   # channel indexes per pixel/head
+    positions: List[Optional[tuple]] = field(default_factory=list)
+    pixels: tuple[Pixel, ...] = field(init=False)
+
+    def __post_init__(self) -> None:
+        heads = self.heads
+        if not heads:
+            groups = {}
+            for i, ch in enumerate(self.channels):
+                if ch.pixel:
+                    groups.setdefault(ch.pixel, []).append(i)
+            heads = list(groups.values())
+        cells, keys, points = [], [], []
+        for j, head in enumerate(heads):
+            slots = {self.channels[i].role: i for i in head
+                     if 0 <= i < len(self.channels) and self.channels[i].role in PIXEL_ROLES}
+            if not {"red", "green", "blue"} <= slots.keys():
+                continue
+            key = self.channels[slots["red"]].pixel
+            if self.positions and (j >= len(self.positions) or self.positions[j] is None):
+                continue                    # an OFL group alias, rather than a physical pixel
+            if not self.positions and key.lower() in {"all", "all pixels", "master"}:
+                continue
+            cells.append(slots)
+            keys.append(key)
+            if self.positions:
+                points.append(tuple(self.positions[j]))
+        if len(cells) <= 1:
+            slots = {c.role: i for i, c in enumerate(self.channels) if c.role in PIXEL_ROLES}
+            self.pixels = (Pixel(slots, (0.0, 0.0, 0.0)),)
+            return
+        if not points:
+            matches = [re.fullmatch(r"\((\d+),\s*(\d+)(?:,\s*(\d+))?\)", key) for key in keys]
+            points = ([tuple(int(x or 1) for x in match.groups()) for match in matches]
+                      if all(matches) else [(i, 0, 0) for i in range(len(cells))])
+        self.pixels = tuple(Pixel(slots, offset) for slots, offset in zip(cells, pixel_offsets(points)))
 
     @property
     def footprint(self) -> int:
@@ -189,7 +240,8 @@ class Profile:
             "key": self.key, "name": self.name, "manufacturer": self.manufacturer,
             "categories": self.categories, "notes": self.notes, "hazard": self.hazard,
             "source": self.source, "kind": self.kind, "shape": self.shape(),
-            "modes": [{"name": m.name, "channels": [_channel_summary(c) for c in m.channels]}
+            "modes": [{"name": m.name, "channels": [_channel_summary(c) for c in m.channels],
+                       "pixels": [{"slots": p.slots, "offset": p.offset} for p in m.pixels]}
                       for m in self.modes],
         }
 
@@ -287,6 +339,9 @@ def _role_and_ranges(name: str, spec: dict) -> Tuple[str, int, List[Range]]:
 
 
 def parse_profile(key: str, data: dict) -> Profile:
+    if data.get("matrix") and any(isinstance(ch, dict) for m in data.get("modes", []) for ch in m["channels"]):
+        from .catalog.ofl import normalize
+        data = normalize(data, data.get("manufacturer", ""), key)
     available = data.get("availableChannels", {})
     channels: Dict[str, Channel] = {}
     for name, spec in available.items():
@@ -310,7 +365,8 @@ def parse_profile(key: str, data: dict) -> Profile:
                 chs.append(Channel(f"unused{len(chs) + 1}", "generic"))
             else:
                 chs.append(channels[ch_name])
-        modes.append(Mode(m.get("shortName") or m["name"], chs, [list(h) for h in m.get("heads", [])]))
+        modes.append(Mode(m.get("shortName") or m["name"], chs, [list(h) for h in m.get("heads", [])],
+                          m.get("pixelPositions", [])))
     if not modes:
         raise ValueError(f"profile {key} has no modes")
     return Profile(
