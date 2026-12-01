@@ -2,10 +2,11 @@
 """Venue profiles: the whole rig for one gig, saved under a name and loaded in one go.
 
 A venue holds the patch (fixtures, addresses, groups, 3D stage positions and room), the
-engine defaults that suit the room (look, energy, speed, fills, group levels) and which
-MIDI preset each controller port uses. It never holds anything momentary or safety
+engine defaults that suit the room (look, energy, speed, fills, group levels), which
+MIDI preset each controller port uses, and the manual cues, playbacks and group modes. It never holds anything momentary or safety
 related: fog and laser arming, strobe, blackout, flash, kill, master and the colour
-override always start from their safe defaults, whatever a venue file says.
+override always start from their safe defaults, whatever a venue file says. Cues never carry fog
+or laser values, and loading a venue stops every running playback.
 
 Venues live as one JSON file each in ``<data dir>/venues``. Export adds the JSON of any
 fixture profile that isn't built in, so a venue moves to another laptop whole.
@@ -143,7 +144,13 @@ class VenueStore:
                                            "groups": dict(st.groups)})
         if self.midi is not None:
             data["midi"] = {"presets": dict(self.midi.selected)}
+        cues = self._cues()
+        if cues is not None:
+            data["cues"] = cues.to_dict()
         return data
+
+    def _cues(self):
+        return getattr(self.engine, "manual", None) if self.engine is not None else None
 
     def check(self, data: dict) -> Patch:
         """Raise ValueError if ``data`` isn't a venue this library can load."""
@@ -160,6 +167,12 @@ class VenueStore:
         if issues:
             raise ValueError("The venue's patch has problems: " +
                              "; ".join(i.message for i in issues[:3]))
+        if "cues" in data:
+            from .cues import clean as clean_cues
+            try:
+                clean_cues(data["cues"])
+            except (TypeError, ValueError, AttributeError) as e:
+                raise ValueError(f"Bad cues in the venue: {e}") from e
         return patch
 
     def apply(self, data: dict) -> None:
@@ -173,6 +186,12 @@ class VenueStore:
             change_engine(self.engine, {**eng, "groups": levels})
         if self.midi is not None and hasattr(self.midi, "apply_presets"):
             self.midi.apply_presets(clean_midi(data.get("midi")))
+        cues = self._cues()
+        if cues is not None:
+            if "cues" in data:
+                cues.load_dict(data["cues"])     # stops every playback, then replaces the cues
+            else:
+                cues.release_all()               # a venue saved before cues keeps today's cues
 
     # ------------------------------------------------------------------ API
     def summary(self, vid: str, data: dict) -> dict:
@@ -181,6 +200,7 @@ class VenueStore:
         return {"id": vid, "name": data.get("name", vid), "saved": data.get("saved", ""),
                 "fixtures": len(fixtures),
                 "groups": sorted({g for f in fixtures for g in (f.get("groups") or [])}),
+                "cues": len((data.get("cues") or {}).get("cues") or []) if isinstance(data.get("cues"), dict) else 0,
                 "current": vid == self.current}
 
     def list(self) -> List[dict]:
@@ -280,6 +300,9 @@ class VenueStore:
                      "patch": Patch.from_dict(data["patch"]).to_dict(),
                      "engine": clean_engine(data.get("engine")),
                      "midi": {"presets": clean_midi(data.get("midi"))}}
+            if "cues" in data:
+                from .cues import clean_doc
+                clean["cues"] = clean_doc(data["cues"])
             vid = self._free_id(name)
             self._write(vid, clean)
             return vid

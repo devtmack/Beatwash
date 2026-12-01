@@ -1,6 +1,6 @@
 {
   "label": "Generic 8 faders and 16 pads",
-  "help": "Use channel 1, pad notes 36–51 and fader CCs 48–55. Faders 1, 2 and 8 control PARs, Bars and Master. Hold pad 16 for alternate controls. Shift + pad 1 is Kill.",
+  "help": "Use channel 1, pad notes 36–51 and fader CCs 48–55. Faders 1, 2 and 8 control PARs, Bars and Master; faders 3–6 are cue playbacks 1–4. Hold pad 16 for alternate controls: Shift + pad 1 is Kill, Shift + pads 7–10 GO playbacks 1–4 and Shift + pads 11–14 release them.",
   "controls": {
     "note:1:36": "look:Deep ocean",
     "note:1:37": "look:Sunset",
@@ -19,7 +19,11 @@
     "note:1:50": "hold",
     "cc:1:48": "group:PARs",
     "cc:1:49": "group:Bars",
-    "cc:1:55": "master"
+    "cc:1:55": "master",
+    "cc:1:50": "pb:1:fader",
+    "cc:1:51": "pb:2:fader",
+    "cc:1:52": "pb:3:fader",
+    "cc:1:53": "pb:4:fader"
   },
   "shift": "note:1:51",
   "shifted": {
@@ -28,6 +32,14 @@
     "note:1:38": "next_scene",
     "note:1:39": "speed:0.5",
     "note:1:40": "speed:1",
-    "note:1:41": "speed:2"
+    "note:1:41": "speed:2",
+    "note:1:42": "pb:1:go",
+    "note:1:46": "pb:1:release",
+    "note:1:43": "pb:2:go",
+    "note:1:47": "pb:2:release",
+    "note:1:44": "pb:3:go",
+    "note:1:48": "pb:3:release",
+    "note:1:45": "pb:4:go",
+    "note:1:49": "pb:4:release"
   }
 }

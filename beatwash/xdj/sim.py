@@ -89,7 +89,7 @@ class XdjSim(MusicSource):
             s = read_structure(ext)
             phrases = to_phrases(s)
             length = phrases[-1].start_beat + phrases[-1].beats
-            info = TrackInfo(title, artist, key, mood=s.mood, genre=genre, bpm=bpm)
+            info = TrackInfo(title, artist, key, mood=s.mood, genre=genre, bpm=bpm, track_id=str(i + 1))
             rate_intensity(info, phrases, read_waveform(ext))
             self.tracks.append((info, bpm, phrases, length))
         self.follower = DeckFollower()

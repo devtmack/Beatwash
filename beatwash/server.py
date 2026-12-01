@@ -131,6 +131,10 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def venues_page():
         return FileResponse(WEB_DIR / "venues.html")
 
+    @app.get("/cues")
+    def cues_page():
+        return FileResponse(WEB_DIR / "cues.html")
+
     app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
 
     @app.get("/manifest.webmanifest")
@@ -239,6 +243,97 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         data = venue_call(need_venues().export, vid)
         return JSONResponse(data, headers={
             "Content-Disposition": f'attachment; filename="{vid}.beatwash-venue.json"'})
+
+    # ------------------------------------------------------------------ manual cues
+    def need_cues():
+        cues = getattr(engine, "manual", None) if engine is not None else None
+        if cues is None:
+            raise HTTPException(400, "Manual cues need the live engine")
+        return cues
+
+    def cues_state() -> dict:
+        cues = need_cues()
+        lib = show.library
+        fixtures = []
+        for f in show.patch.ordered():
+            try:
+                hz = lib.get(f.profile).hazard
+            except KeyError:
+                hz = "unknown"
+            fixtures.append({"id": f.id, "name": f.name, "groups": list(f.groups), "hazard": hz})
+        return {**cues.describe(), "groups": show.patch.groups(), "fixtures": fixtures,
+                "killed": show.killed, "source": show.source.name}
+
+    def cue_call(fn, *args):
+        try:
+            fn(*args)
+        except KeyError:
+            raise HTTPException(404, "No such cue or playback") from None
+        except (TypeError, ValueError) as e:
+            raise HTTPException(400, str(e)) from e
+        return cues_state()
+
+    @app.get("/api/cues")
+    def get_cues():
+        return cues_state()
+
+    @app.post("/api/cues")
+    def record_cue(data: dict = Body(...)):
+        cues = need_cues()
+        groups = data.get("groups") or None
+        if groups is not None and not isinstance(groups, list):
+            raise HTTPException(400, "groups must be a list of group names")
+        return cue_call(cues.record, show, engine, data.get("name", ""), groups, data.get("tag", "blue"),
+                        data.get("fade", 1.0), data.get("delay", 0.0))
+
+    @app.put("/api/cues/modes")
+    def cue_mode(data: dict = Body(...)):
+        return cue_call(need_cues().set_mode, str(data.get("group", "")), data.get("mode"))
+
+    @app.post("/api/cues/release-all")
+    def release_all_cues():
+        return cue_call(need_cues().release_all)
+
+    @app.post("/api/cues/{cid}/update")
+    def update_cue(cid: str, data: dict = Body(default={})):
+        groups = (data or {}).get("groups") or None
+        return cue_call(need_cues().record, show, engine, "", groups, "blue", 0, 0, cid)
+
+    @app.put("/api/cues/{cid}")
+    def edit_cue(cid: str, data: dict = Body(...)):
+        return cue_call(need_cues().edit, cid, data)
+
+    @app.delete("/api/cues/{cid}")
+    def delete_cue(cid: str):
+        return cue_call(need_cues().delete, cid)
+
+    @app.put("/api/playbacks/{n}")
+    def configure_playback(n: int, data: dict = Body(...)):
+        return cue_call(need_cues().configure, n, data)
+
+    @app.post("/api/playbacks/{n}/{action}")
+    def playback_action(n: int, action: str, data: dict = Body(default={})):
+        cues = need_cues()
+        data = data or {}
+        if action == "fader":
+            return cue_call(cues.set_fader, n, data.get("value", 0.0))
+        if action == "goto":
+            return cue_call(cues.goto, n, str(data.get("cue", "")))
+        if action not in ("go", "back", "pause", "release"):
+            raise HTTPException(400, f"Unknown playback action {action!r}")
+        return cue_call(getattr(cues, action), n)
+
+    @app.put("/api/timeline")
+    def timeline_switch(data: dict = Body(...)):
+        return cue_call(need_cues().set_timeline_on, bool(data.get("on")))
+
+    @app.post("/api/timeline")
+    def timeline_add(data: dict = Body(...)):
+        return cue_call(need_cues().add_entry, data)
+
+    @app.delete("/api/timeline/{index}")
+    def timeline_delete(index: int):
+        return cue_call(need_cues().delete_entry, index)
 
     @app.get("/api/state")
     def get_state():
@@ -473,7 +568,14 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
                              "rgb": "#%02x%02x%02x" % tuple(int(round(max(0.0, min(1.0, c)) * 255)) for c in rgb)})
             for g in f.groups:
                 groups.setdefault(g, []).append(lv)
+        cues = getattr(engine, "manual", None) if engine is not None else None
+        pbs = []
+        if cues is not None:
+            pbs = [{"n": p["number"], "name": p["name"] or f"Playback {p['number']}", "active": p["active"],
+                    "cue": p["cue_name"], "fader": p["fader"], "paused": p["paused"]}
+                   for p in cues.describe()["playbacks"] if p["cues"]]
         d = {"t": "state", "killed": show.killed, "master": show.master, "fixtures": fixtures,
+             "playbacks": pbs,
              "groups": [{"name": g, "level": round(sum(v) / len(v), 3)} for g, v in groups.items()],
              "hazards": hazards, "source": show.source.name, "clients": hub.describe(cid), "engine": None}
         if engine is not None:
@@ -494,6 +596,21 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             return {}
         if t == "master":
             show.master = max(0.0, min(1.0, float(msg.get("value", 1.0))))
+            return {}
+        if t == "pb":
+            cues = getattr(engine, "manual", None) if engine is not None else None
+            if cues is None:
+                raise ValueError("Manual cues need the live engine")
+            do = msg.get("do")
+            try:
+                if do == "fader":
+                    cues.set_fader(msg.get("n"), float(msg.get("value", 0.0)))
+                elif do in ("go", "back", "pause", "release"):
+                    getattr(cues, do)(msg.get("n"))
+                else:
+                    raise ValueError(f"Unknown playback action {do!r}")
+            except KeyError:
+                raise ValueError("No such playback") from None
             return {}
         if t == "set":
             if engine is None:

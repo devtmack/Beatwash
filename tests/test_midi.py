@@ -181,6 +181,11 @@ def message_for(key, press=True):
 def test_each_preset_controls_the_simulated_show(tmp_path, preset_id):
     show, eng, midi, port, _ = setup(tmp_path)
     show.set_source(eng)
+    from beatwash.cues import CueEngine, clean_cue
+    eng.manual = CueEngine()
+    eng.manual.cues["c"] = clean_cue({"id": "c", "name": "C", "fade": 0, "states": {}})
+    for n in range(1, 9):
+        eng.manual.configure(n, {"cues": ["c"]})
     assert set(midi.presets) == set(PRESET_IDS)
     midi.set_preset("APC mini", preset_id)
     preset = midi.presets[preset_id]
@@ -199,6 +204,12 @@ def test_each_preset_controls_the_simulated_show(tmp_path, preset_id):
                 assert getattr(eng.settings, action)
             elif action == "next_scene":
                 assert eng.scene is None
+            elif action == "pb":
+                n, what = value.split(":")
+                if what == "fader":
+                    assert eng.manual.pb(n).fader == pytest.approx(64 / 127)
+                else:
+                    assert eng.manual.is_active(n) == (what == "go")
             elif action == "kill":
                 assert show.killed and all(not any(frame) for frame in show.compute().values())
                 send(midi, port, message_for(key))  # accidental double press cannot restore

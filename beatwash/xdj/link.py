@@ -283,7 +283,7 @@ class XdjLink(MusicSource):
             with self._fetch_lock:
                 db = p.data.pdb.get_db(src, slot)
                 t = db.get_track(track_id)
-                info = TrackInfo(title=t.title or "", artist=_safe(lambda: db.get_artist(t.artist_id).name),
+                info = TrackInfo(track_id=str(track_id), title=t.title or "", artist=_safe(lambda: db.get_artist(t.artist_id).name),
                                  key=_safe(lambda: db.get_key(t.key_id).name),
                                  genre=_safe(lambda: db.get_genre(t.genre_id).name),
                                  bpm=(t.bpm_100 or 0) / 100.0)

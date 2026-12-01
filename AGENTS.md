@@ -64,7 +64,8 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   the `/ws` frame stream.
 - `python tools/soak.py --hours 3` runs the real engine and show loop for hours of
   simulated time (with link drops) and checks every frame against the strobe and safety
-  limits. Run it after any engine or safety change.
+  limits. Its last pass also runs manual cue playbacks (a strobe cue, a moving fader).
+  Run it after any engine or safety change.
 - For screenshots, use Playwright against the sim server. Check desktop at 1440x900,
   iPad landscape at 1180x820, iPad portrait at 820x1180, and phone at 390x844.
 
@@ -90,8 +91,9 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/laser.py` | Laser mode channel only (off vs. sound-active); never drives laser patterns directly |
 | `beatwash/controls.py` | `change_engine()`: the single place settings change; shared by the web API and MIDI |
 | `beatwash/midi.py` | MIDI controllers: hot-plug, learn mode, mappings in `midi.json` |
-| `beatwash/midi_presets.py` | Built-in controller presets (`beatwash/presets/midi/*.json`), picked per port on `/midi`; each must map exactly the required action set and never arming |
-| `beatwash/venues.py` | Venue profiles: a whole rig per gig (patch, stage, group levels, look/energy/speed/fills, MIDI presets) in `<data dir>/venues/*.json`; page `/venues` (`web/venues.*`), linked from the Patch view |
+| `beatwash/midi_presets.py` | Built-in controller presets (`beatwash/presets/midi/*.json`), picked per port on `/midi`; each must map exactly the required action set (plus optional `pb:N:*` playback actions) and never arming |
+| `beatwash/cues.py` | Manual cues: `CueEngine` records cues (a snapshot of fixtures, never fog or lasers), runs 8 playbacks (GO/BACK/pause, fade and delay, HTP/LTP, a fader each), Auto/Manual/Blend per group, and per-track timelines that fire playback actions on rekordbox beats as the followed deck plays (filed by `TrackInfo.track_id`, found again by title and artist); saved in `<data dir>/cues.json` and in venue files. Merged into `LiveEngine.states()` after movement and before flash, strobe, group levels, fog and lasers; page `/cues` (`web/cues.*`), linked from Live |
+| `beatwash/venues.py` | Venue profiles: a whole rig per gig (patch, stage, group levels, look/energy/speed/fills, MIDI presets, cues and playbacks) in `<data dir>/venues/*.json`; page `/venues` (`web/venues.*`), linked from the Patch view |
 | `beatwash/remote.py` | Tablet and phone access: allow-list, QR code, `beatwash.local` mDNS |
 | `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
 | `beatwash/outputs/` | Dedicated USB, Art-Net and sACN workers, ArtPoll discovery, and the simulator. `routing.py` applies the show's `output_routing` dict. |
@@ -102,15 +104,15 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `tests/` | pytest; `audio_synth.py` makes synthetic audio for beat-tracker tests |
 
 User data is stored in `%APPDATA%\beatwash\` (or `~/.config/beatwash` elsewhere):
-`show.json`, `settings.json`, `remote.json`, `midi.json`, and `xdj_sim/`.
+`show.json`, `settings.json`, `remote.json`, `midi.json`, `cues.json`, and `xdj_sim/`.
 
 ## Safety invariants (never break these)
 
 These protect people at a real event. A change that weakens any of them needs Tyler's
 explicit approval in writing.
 
-1. **Kill always works.** Kill (the button, Esc on the control, `/midi`, `/venues` and
-   `/outputs` pages, MIDI "Kill all", and a preset's Kill pad)
+1. **Kill always works.** Kill (the button, Esc on the control, `/midi`, `/venues`,
+   `/outputs` and `/cues` pages, MIDI "Kill all", and a preset's Kill pad)
    zeroes every channel at once, whatever the engine is doing, and stays killed until
    restored. Nothing may bypass `Show.killed`. USB and network routes use the same final
    frames. Blackout also zeros every route. USB and network workers fail dark on stale frames.
@@ -129,13 +131,19 @@ explicit approval in writing.
    `LASER_ARM_MAX_S` = 6 h. Lasers only switch into their own sound-active mode during
    drops, and only while the master is at or above 0.05.
 5. **Venue files never carry arming or momentary state.** `venues.clean_engine` keeps only
-   look, energy, speed, fills and group levels; loading a venue never clears Kill.
+   look, energy, speed, fills and group levels; cues keep cue and playback setup but never
+   what's running; loading a venue never clears Kill.
 6. **Arming fog or lasers is never mappable to MIDI**; it takes the screen. Presets may
    not include arming either (`midi_presets.load_presets` rejects any action outside the
-   required set). A preset's Kill only engages; restoring output takes the screen.
+   required set and the optional `pb:N:*` playback actions). A preset's Kill only
+   engages; restoring output takes the screen.
 7. **Remote access:** tablets and phones are refused (HTTP 403, WebSocket close 1008)
    until the laptop allows them.
-8. **Nothing that runs during a show** should raise out of the frame loop. Catch errors,
+8. **Cue output goes through the same limits.** Cues never store fog or laser state;
+   cue strobe is capped at `MAX_FLASH_HZ`, counts toward the strobe budget and lets go
+   after `MANUAL_MAX_S`; Kill, blackout and master sit above cues. Playback state
+   (what's running, faders) is never saved.
+9. **Nothing that runs during a show** should raise out of the frame loop. Catch errors,
    log them, and keep sending frames.
 
 ## Design system (mandatory for UI work)
@@ -230,6 +238,9 @@ When the hardware is in hand:
 - Not yet verified on hardware: MIDI on a real controller (including preset LED
   feedback and setup sysex), mDNS `beatwash.local` on
   Windows.
+
+In review: manual cue mode at `/cues` (`claude/manual-cues`, #35), including the per-track
+cue timeline on the beat grid against rekordbox phrases.
 
 Later: phrase-color overview, more fixture types (movers are supported),
 pixel effects on bars, laser pattern control.
