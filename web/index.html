@@ -113,6 +113,19 @@
       <div class="qr" id="remoteqr" hidden></div>
     </div>
   </section>
+
+  <section class="panel" aria-label="Controllers" id="midipanel">
+    <div class="ph"><h2>Controllers</h2><span id="midiports">MIDI pads and faders plugged into this laptop</span></div>
+    <div class="pb midi">
+      <div class="row midilearn">
+        <label class="f">Action<select id="midiaction"></select></label>
+        <button class="btn" id="midilearn">Learn</button>
+        <span class="note" id="midinote">Pick an action, press Learn, then touch a pad or move a fader.</span>
+      </div>
+      <ul class="maps" id="midimaps"></ul>
+      <div class="row" style="justify-content:space-between"><span class="note" id="midilast"></span><button class="btn small" id="midiclear" hidden>Clear all</button></div>
+    </div>
+  </section>
 </main>
 
 <main id="v-patch" hidden>

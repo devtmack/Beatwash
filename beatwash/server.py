@@ -33,7 +33,7 @@ under Tablets and phones. Then reload this page.</p></body>"""
 
 
 def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict] = None, engine=None,
-               catalog: Optional[Catalog] = None, remote: Optional[RemoteAccess] = None) -> FastAPI:
+               catalog: Optional[Catalog] = None, remote: Optional[RemoteAccess] = None, midi=None) -> FastAPI:
     app = FastAPI(title="Beatwash", docs_url=None, redoc_url=None)
     remote = remote or RemoteAccess(None, listening_on_network=False, announce=False)
 
@@ -119,6 +119,33 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def set_remote(data: dict = Body(...)):
         remote.set_allowed(bool(data.get("allowed")))
         return remote.describe()
+
+    def need_midi():
+        if midi is None:
+            raise HTTPException(400, "MIDI isn't running")
+        return midi
+
+    @app.get("/api/midi")
+    def get_midi():
+        return need_midi().describe()
+
+    @app.post("/api/midi/learn")
+    def midi_learn(data: dict = Body(...)):
+        try:
+            need_midi().learn(data.get("action"))
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return midi.describe()
+
+    @app.post("/api/midi/unmap")
+    def midi_unmap(data: dict = Body(...)):
+        need_midi().unmap(str(data.get("key", "")))
+        return midi.describe()
+
+    @app.post("/api/midi/clear")
+    def midi_clear():
+        need_midi().clear()
+        return midi.describe()
 
     @app.get("/api/state")
     def get_state():
@@ -239,35 +266,12 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def set_engine(data: dict = Body(...)):
         if engine is None:
             raise HTTPException(400, "The live engine isn't running")
-        from .engine import ENERGY_MODES, KEY_LOOK, LOOKS, SPEEDS
-        st = engine.settings
-        if "look" in data:
-            if data["look"] not in LOOKS and data["look"] != KEY_LOOK:
-                raise HTTPException(400, f"Unknown look {data['look']!r}")
-            st.look = data["look"]
-        if "energy" in data:
-            if data["energy"] not in ENERGY_MODES:
-                raise HTTPException(400, f"Unknown energy mode {data['energy']!r}")
-            st.energy = data["energy"]
-        if "speed" in data:
-            if float(data["speed"]) not in SPEEDS:
-                raise HTTPException(400, f"Speed must be one of {list(SPEEDS)}")
-            st.speed = float(data["speed"])
-        for k in ("hold", "strobe", "blackout", "flash", "fills", "fog"):
-            if k in data:
-                setattr(st, k, bool(data[k]))
-        if "music" in data:
-            st.music = str(data["music"])
-        if "laser" in data:
-            if data["laser"] and not data.get("confirm_above_heads"):
-                raise HTTPException(400, "Confirm the lasers are mounted above head height first")
-            st.laser = bool(data["laser"])
-        if data.get("fog_now"):
-            engine.fog_now()
-        if data.get("next_scene") and engine.scene:
-            engine.scene = None     # the next tick picks a fresh scene
-        engine.save_settings()
-        return {"ok": True, "settings": vars(st)}
+        from .controls import change_engine
+        try:
+            settings = change_engine(engine, data)
+        except ValueError as e:
+            raise HTTPException(400, str(e))
+        return {"ok": True, "settings": settings}
 
     @app.post("/api/audio")
     def set_audio(data: dict = Body(...)):
@@ -303,6 +307,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
                     "master": show.master,
                     "health": show.health(),
                     "outputs": [o.describe() for o in show.outputs],
+                    "midi": {"learning": midi.learning, "last": midi.last, "ports": len(midi.ports)} if midi else None,
                 })
                 await asyncio.sleep(1 / 25)
         except (WebSocketDisconnect, RuntimeError):

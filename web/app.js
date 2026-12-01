@@ -234,7 +234,7 @@
     lastMsg = Date.now();
     ws.onopen = function () {
       retryMs = 500;
-      if (lostOnce) { lostOnce = false; refresh(); loadRemote(); }   // pick up anything changed meanwhile
+      if (lostOnce) { lostOnce = false; refresh(); loadRemote(); loadMidi(); }   // pick up anything changed meanwhile
     };
     ws.onmessage = function (ev) {
       lastMsg = Date.now();
@@ -247,6 +247,7 @@
       });
       renderStatus(msg);
       renderLive(msg.source);
+      if (msg.midi) renderMidiLive(msg.midi);
       if (S && msg.killed !== S.killed) { S.killed = msg.killed; setKill(msg.killed); }
       paint();
     };
@@ -271,6 +272,49 @@
     if (document.visibilityState === "visible") { connect(); keepScreenOn(); }
   });
   document.addEventListener("pointerdown", keepScreenOn, {passive: true});
+
+  // ------------------------------------------------------------------ MIDI controllers
+  var M = null, wasLearning = null, midiLoading = false;
+  function loadMidi() {
+    if (midiLoading) return;
+    midiLoading = true;
+    return api("GET", "/api/midi").then(renderMidi).catch(function () {}).then(function () { midiLoading = false; });
+  }
+  function renderMidi(r) {
+    if (!r || r.actions === undefined) { $("midipanel").hidden = true; return; }
+    M = r; $("midipanel").hidden = false;
+    var sel = $("midiaction");
+    if (!sel.options.length) r.actions.forEach(function (a) { sel.appendChild(el("option", {value: a.id}, a.label)); });
+    $("midiports").textContent = !r.available ? r.error : (r.ports.length ? "Connected: " + r.ports.join(", ") : "No controller plugged in. Plug one in any time.");
+    var ul = $("midimaps"); ul.textContent = "";
+    r.mapping.forEach(function (m) {
+      var li = el("li"); li.appendChild(el("b", null, m.label)); li.appendChild(el("small", null, m.name));
+      var x = el("button", {"class": "btn small"}, "Remove");
+      x.onclick = function () { api("POST", "/api/midi/unmap", {key: m.key}).then(renderMidi); };
+      li.appendChild(x); ul.appendChild(li);
+    });
+    $("midiclear").hidden = !r.mapping.length;
+    renderMidiLive({learning: r.learning, last: r.last, ports: r.ports.length});
+  }
+  function renderMidiLive(m) {
+    if (!m || !M) return;
+    var b = $("midilearn"), learning = !!m.learning;
+    b.setAttribute("aria-pressed", String(learning));
+    b.textContent = learning ? "Cancel" : "Learn";
+    b.disabled = !M.available;
+    var label = function (id) { var a = M.actions.filter(function (x) { return x.id === id; })[0]; return a ? a.label : id; };
+    $("midinote").textContent = learning ? "Touch a pad or move a fader for " + label(m.learning) + "…" :
+      (M.available ? "Pick an action, press Learn, then touch a pad or move a fader." : "");
+    $("midilast").textContent = m.last ? "Last: " + m.last.name + " at " + Math.round(m.last.value * 127) + (m.last.action ? " → " + label(m.last.action) : " (not mapped)") : "";
+    if (wasLearning && !learning) loadMidi();          // a learn just finished
+    if (M.ports.length !== m.ports && !learning) loadMidi();   // plugged or pulled
+    wasLearning = m.learning;
+  }
+  $("midilearn").onclick = function () {
+    var on = $("midilearn").getAttribute("aria-pressed") !== "true";
+    api("POST", "/api/midi/learn", {action: on ? $("midiaction").value : null}).then(renderMidi);
+  };
+  $("midiclear").onclick = function () { api("POST", "/api/midi/clear").then(renderMidi); };
 
   // ------------------------------------------------------------------ tablets and phones
   function loadRemote() {
@@ -921,4 +965,5 @@
 
   refresh().then(connect);
   loadRemote();
+  loadMidi();
 })();
