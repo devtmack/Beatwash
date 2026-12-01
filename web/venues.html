@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2b2e33">
+  <title>Venues · Beatwash</title>
+  <link rel="preload" href="/web/fonts/ubuntu-300.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/web/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/web/tokens.css">
+  <link rel="stylesheet" href="/web/venues.css">
+  <script src="/web/venues.js" defer></script>
+</head>
+<body class="bw">
+  <header class="v-top">
+    <a class="bw-key lo" href="/">Back to Live</a>
+    <p class="bw-caption" id="v-loaded">No venue loaded</p>
+    <button id="v-kill" class="bw-key kill" type="button"><b>Kill</b><small>All output</small></button>
+  </header>
+
+  <main class="bw-screen v-main">
+    <h1 class="bw-titlebar">Venues</h1>
+    <p id="v-status" class="bw-banner" role="status" aria-live="polite" hidden></p>
+
+    <div class="v-cols">
+      <section aria-label="Saved venues">
+        <p class="bw-bracket bw-caption">Saved venues</p>
+        <ul class="bw-list" id="v-list" role="listbox" aria-label="Saved venues"></ul>
+        <p class="v-empty" id="v-empty" hidden>No venues yet. Save the rig you have now as your first one.</p>
+      </section>
+
+      <section class="v-detail" id="v-detail" aria-label="Selected venue" hidden>
+        <label class="v-field"><span class="bw-caption">Name</span>
+          <input class="bw-input" id="v-name" maxlength="60" autocomplete="off">
+        </label>
+        <div class="v-readouts">
+          <div class="bw-readout panel"><b id="v-fixtures">0</b><small>Fixtures</small></div>
+          <div class="bw-readout panel"><b id="v-groups">0</b><small>Groups</small></div>
+        </div>
+        <p class="bw-caption" id="v-saved"></p>
+        <div class="v-keys">
+          <button class="bw-key" id="v-load" type="button">Load<small>Replaces the rig</small></button>
+          <button class="bw-key" id="v-overwrite" type="button">Save rig here</button>
+          <button class="bw-key" id="v-rename" type="button">Rename</button>
+          <button class="bw-key" id="v-dup" type="button">Duplicate</button>
+          <a class="bw-key" id="v-export" download>Export</a>
+          <button class="bw-key lo" id="v-delete" type="button">Delete</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="v-new" aria-label="New venue">
+      <p class="bw-bracket bw-caption">Save the rig you have now</p>
+      <form class="v-row" id="v-new">
+        <input class="bw-input" id="v-new-name" maxlength="60" placeholder="Venue name" autocomplete="off" required>
+        <button class="bw-key" type="submit">Save as new</button>
+        <label class="bw-key lo" for="v-file">Import file</label>
+        <input id="v-file" type="file" accept=".json,application/json" hidden>
+      </form>
+      <p class="bw-caption">A venue keeps the patch, stage positions, groups and their levels, look, energy, speed, fills and each controller's MIDI preset. Fog and laser arming are never saved.</p>
+    </section>
+  </main>
+
+  <dialog class="bw-modal" id="v-confirm">
+    <h3 id="v-confirm-t"></h3>
+    <p id="v-confirm-d"></p>
+    <div class="v-keys">
+      <button class="bw-key lo" id="v-confirm-no" type="button">Cancel</button>
+      <button class="bw-key" id="v-confirm-yes" type="button"></button>
+    </div>
+  </dialog>
+</body>
+</html>
