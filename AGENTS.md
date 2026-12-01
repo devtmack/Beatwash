@@ -121,8 +121,9 @@ faceplate. Use its measured values and visual approach, but **never copy its cod
 Keep Beatwash's own name, logo and branding; never use Pioneer names or logos.
 
 - `DESIGN.md` and `web/tokens.css` define every color, font, size, spacing, border,
-  radius and component state. They are being written now (see Open work). Once they are
-  on main, every page uses **only** those tokens and components.
+  radius and component state. Tyler approved them on Dec 1, 2026. Every page uses
+  **only** those tokens and components (`web/style.css` maps the main page's markup
+  onto them). Specimen: https://claude.ai/artifact/JjS4QSVp5N1wXPXfYbeyYD
 - **Do not invent styles.** No new colors, gradients, glows, shadows, radii, or one-off
   button styles. If an element is missing from DESIGN.md, add it there first, matched to
   a freedj reference, then use it.
