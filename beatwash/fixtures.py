@@ -161,7 +161,7 @@ class Mode:
     def __post_init__(self) -> None:
         heads = self.heads
         if not heads:
-            groups = {}
+            groups: Dict[str, List[int]] = {}
             for i, ch in enumerate(self.channels):
                 if ch.pixel:
                     groups.setdefault(ch.pixel, []).append(i)
@@ -181,7 +181,7 @@ class Mode:
             cells.append(slots)
             keys.append(key)
             if self.positions:
-                points.append(tuple(self.positions[j]))
+                points.append(tuple(self.positions[j] or ()))      # None was skipped above
         if len(cells) <= 1:
             slots = {}
             for i, c in enumerate(self.channels):
@@ -191,7 +191,7 @@ class Mode:
             return
         if not points:
             matches = [re.fullmatch(r"\((\d+),\s*(\d+)(?:,\s*(\d+))?\)", key) for key in keys]
-            points = ([tuple(int(x or 1) for x in match.groups()) for match in matches]
+            points = ([tuple(int(x or 1) for x in match.groups()) for match in matches if match]
                       if all(matches) else [(i, 0, 0) for i in range(len(cells))])
         self.pixels = tuple(Pixel(slots, offset) for slots, offset in zip(cells, pixel_offsets(points)))
 
@@ -403,7 +403,7 @@ def parse_profile(key: str, data: dict) -> Profile:
                 ch.role = "fog"
     modes = []
     for m in data.get("modes", []):
-        chs = []
+        chs: List[Channel] = []
         for ch_name in m["channels"]:
             if ch_name is None:   # OFL uses null for an unused slot
                 chs.append(Channel(f"unused{len(chs) + 1}", "generic"))

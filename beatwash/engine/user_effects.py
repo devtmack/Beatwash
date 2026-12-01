@@ -303,7 +303,7 @@ class UserEffectStore:
 
     def _clean_list(self, items) -> List[dict]:
         out: List[dict] = []
-        seen = set()
+        seen: set = set()
         for raw in items[:MAX_EFFECTS]:
             try:
                 eff = clean_effect(raw)

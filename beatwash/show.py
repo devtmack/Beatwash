@@ -136,7 +136,7 @@ class Show:
         return bool(getattr(getattr(self.source, "settings", None), "blackout", False))
 
     def describe_outputs(self) -> list[dict]:
-        result = []
+        result: list[dict] = []
         for out in self.outputs:
             status = out.describe()
             if status["kind"] == "routing":

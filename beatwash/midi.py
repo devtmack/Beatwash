@@ -20,7 +20,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from .controls import change_engine
 from .midi_presets import Binding, led_message, load_presets
@@ -128,7 +128,7 @@ class Midi:
         self.path = path
         self.clock = clock
         self.mapping: Dict[str, str] = {}          # message key -> action id
-        self.ports: Dict[str, object] = {}
+        self.ports: Dict[str, Any] = {}          # mido input ports
         self.error = ""
         self.learning: Optional[str] = None
         self._learn_since = 0.0
@@ -138,7 +138,7 @@ class Midi:
         self.selected: dict[str, str] = {}
         self._shifted: set[str] = set()
         self._held: dict[tuple[str, str], str] = {}
-        self._outputs: dict[str, object] = {}
+        self._outputs: dict[str, Any] = {}        # mido output ports
         self._feedback: dict[str, dict[str, int]] = {}
         self._next_feedback = 0.0
         self._stop = threading.Event()

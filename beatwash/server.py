@@ -12,7 +12,7 @@ import base64
 import threading
 import time
 from pathlib import Path
-from typing import Optional
+from typing import Any, Dict, List, Optional
 
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -725,7 +725,8 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def console_state(cid: int, may_change: bool = True) -> dict:
         lib = show.library
         out = getattr(engine, "last_out", {}) if engine is not None else {}
-        fixtures, groups = [], {}
+        fixtures: List[dict] = []
+        groups: Dict[str, List[float]] = {}
         hazards = {"fog": False, "laser": False}
         for f in show.patch.ordered():
             try:
@@ -751,7 +752,8 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             pbs = [{"n": p["number"], "name": p["name"] or f"Playback {p['number']}", "active": p["active"],
                     "cue": p["cue_name"], "fader": p["fader"], "paused": p["paused"]}
                    for p in cues.describe()["playbacks"] if p["cues"]]
-        d = {"t": "state", "killed": show.killed, "preview_only": show.preview_only, "master": show.master, "fixtures": fixtures,
+        d: Dict[str, Any] = {"t": "state", "killed": show.killed, "preview_only": show.preview_only,
+             "master": show.master, "fixtures": fixtures,
              "playbacks": pbs,
              "groups": [{"name": g, "level": round(sum(v) / len(v), 3)} for g, v in groups.items()],
              "hazards": hazards, "source": show.source.name, "clients": hub.describe(cid), "engine": None,

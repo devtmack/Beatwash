@@ -58,3 +58,13 @@ ignore = [
   "B905",                # zip() without strict=: the lengths are equal by construction
   "E701", "E702", "E731",  # house style allows short one-liners
 ]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["beatwash"]
+# beatwash/rekordbox is maintained by Codex; the XDJ vendor code is upstream.
+exclude = ["beatwash/rekordbox/", "beatwash/xdj/vendor/"]
+ignore_missing_imports = true
+follow_imports = "silent"
+check_untyped_defs = false
+warn_unused_ignores = true

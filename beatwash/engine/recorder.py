@@ -29,7 +29,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, TextIO
 
 from .music import SECTIONS, MusicSource, MusicState, Phrase, TrackInfo, place_in_phrases
 
@@ -57,7 +57,7 @@ class ShowRecorder:
     def __init__(self, folder: Path) -> None:
         self.folder = Path(folder)
         self.file: Optional[Path] = None
-        self._fh = None
+        self._fh: Optional[TextIO] = None
         self._t0 = 0.0
         self._last_beat: Optional[int] = None
         self._last_key: tuple = ()
@@ -73,7 +73,7 @@ class ShowRecorder:
     def start(self, now: float) -> str:
         with self._lock:
             if self._fh is not None:
-                return self.file.name
+                return self.file.name if self.file else ""
             self.folder.mkdir(parents=True, exist_ok=True)
             stamp = datetime.now().strftime("%Y-%m-%d_%H%M%S")
             path = self.folder / f"set-{stamp}.jsonl"
@@ -97,6 +97,8 @@ class ShowRecorder:
                     self._fh = None
 
     def _write(self, d: dict) -> None:
+        if self._fh is None:
+            return
         self._fh.write(json.dumps(d, separators=(",", ":")) + "\n")
 
     def tick(self, now: float, m: MusicState, source: str, scene) -> None:

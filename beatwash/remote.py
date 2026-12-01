@@ -78,8 +78,8 @@ class Announcer:
 
     def __init__(self, port: int) -> None:
         self.port = port
-        self._zc = None
-        self._info = None
+        self._zc: Any = None        # zeroconf.Zeroconf while announcing
+        self._info: Any = None      # its ServiceInfo
         self._lock = threading.Lock()
 
     def start(self, ips: List[str]) -> bool:

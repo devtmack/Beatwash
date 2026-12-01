@@ -198,11 +198,11 @@ def normalize(data: dict, manufacturer: str, source_path: str = "") -> dict:
     if matrix and templates:
         for pixel in list(matrix.keys) + list(matrix.groups):
             for tkey, tspec in templates.items():
-                resolved = tkey.replace("$pixelKey", pixel)
+                ch_key = tkey.replace("$pixelKey", pixel)
                 spec = _resolve_template(tspec, pixel)
-                template_keys[resolved] = (tkey, pixel)
-                if resolved not in (data.get("availableChannels") or {}):
-                    add(resolved, spec, pixel)
+                template_keys[ch_key] = (tkey, pixel)
+                if ch_key not in (data.get("availableChannels") or {}):
+                    add(ch_key, spec, pixel)
     for key, spec in (data.get("availableChannels") or {}).items():
         add(key, spec)
 
@@ -245,7 +245,7 @@ def normalize(data: dict, manufacturer: str, source_path: str = "") -> dict:
         if len(heads) > 1:
             mode["heads"] = heads
             if matrix is not None:
-                mode["pixelPositions"] = [matrix.pos.get(available[resolved[h[0]]]["pixelKey"]) for h in heads]
+                mode["pixelPositions"] = [matrix.pos.get(available[resolved[h[0]] or ""]["pixelKey"]) for h in heads]
         modes.append(mode)
     available = {k: v for k, v in available.items() if k in used}
 

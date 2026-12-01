@@ -95,7 +95,8 @@ class Catalog:
     def _add_extra(self, data: dict) -> None:
         if not self.extra or not self.extra.is_dir():
             return
-        added, hidden = [], set()
+        added: List[dict] = []
+        hidden: set = set()
         for path in sorted(self.extra.glob("*/*.json")):
             prof = json.loads(path.read_text(encoding="utf-8"))
             added.append(entry_from_profile(f"beatwash:{path.parent.name}/{path.stem}", prof))

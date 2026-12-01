@@ -10,6 +10,7 @@ import sys
 import threading
 import webbrowser
 from pathlib import Path
+from typing import Any, Dict
 
 from . import __version__
 from .fixtures import ProfileLibrary
@@ -91,7 +92,7 @@ def main(argv=None) -> int:
     from .engine.music import SimMusic
     from .engine.audio import AudioInput, FileInput
 
-    music = {}
+    music: Dict[str, Any] = {}       # name -> music source (each has start() and stop())
     if args.sim:
         from .xdj.sim import XdjSim
         music["xdj"] = XdjSim(data_dir() / "xdj_sim")
