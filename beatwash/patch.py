@@ -11,6 +11,7 @@ from typing import Dict, List, Optional
 
 from .fixtures import Mode, ProfileLibrary
 from .outputs.routing import parse_routing
+from .system import save_json
 
 UNIVERSE_SIZE = 512
 
@@ -65,6 +66,8 @@ _FIELDS = None
 def _fixture_from_dict(d: dict) -> PatchedFixture:
     """Unknown keys (from a newer Beatwash) are dropped; bad placement values fall back."""
     global _FIELDS
+    if not isinstance(d, dict):
+        raise ValueError("Each fixture must be an object")
     if _FIELDS is None:
         _FIELDS = {f.name for f in fields(PatchedFixture)}
     f = PatchedFixture(**{k: v for k, v in d.items() if k in _FIELDS})
@@ -186,10 +189,7 @@ class Patch:
         return cls(fixtures, data.get("name", "Show"), data.get("stage"), data.get("output_routing"))
 
     def save(self, path: Path) -> None:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
-        tmp.replace(path)
+        save_json(path, self.to_dict())
 
     @classmethod
     def load(cls, path: Path) -> "Patch":

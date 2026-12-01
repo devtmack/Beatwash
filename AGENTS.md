@@ -47,6 +47,8 @@ cable was due Dec 3), so develop against the simulator.
 ```
 pip install -e .[dev]
 python -m pytest -q                      # all tests; must pass before any merge
+pip install -e .[lint]
+ruff check . && mypy                     # lint and type check; CI's lint job runs the same
 python -m beatwash --sim                 # no cable: simulated XDJ-XZ + simulated output
 python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, for screenshots
 ```
@@ -78,7 +80,8 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
 - The control page is at `http://127.0.0.1:8765` by default.
 - CI (`.github/workflows/tests.yml`) runs on every PR and every push to main, on Windows,
   Ubuntu and macOS. It runs pytest, then starts the app in sim mode and checks `/api/state` and
-  the `/ws` frame stream.
+  the `/ws` frame stream. Its `lint` job runs `ruff check .` and `mypy` (settings in
+  `pyproject.toml`; both skip `beatwash/rekordbox` and `beatwash/xdj/vendor`).
 - `python tools/soak.py --hours 3` runs the real engine and show loop for hours of
   simulated time (with link drops) and checks every frame against the strobe and safety
   limits. Its last pass also runs manual cue playbacks (a strobe cue, a moving fader).
@@ -127,6 +130,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/setup.py`, `setup_api.py` | First-run setup wizard: `SetupFlow` (steps welcome, output, fixtures, place, test, save; saved in `<data dir>/setup.json`; runs on first launch, every step skippable), music and output detection, `plan()` auto-addressing with overlap warnings, `build_patch()`, and the `SetupTest` source (colour sweep and stage-order chase, never fog or lasers). Routes `/api/setup/*`; UI is the `#setup` view in `web/setup.*`, re-run from Live > More settings > Music and output |
 | `beatwash/remote.py` | Tablet and phone access: pairing (QR one-time code or PIN), device tokens, lock, `beatwash.local` mDNS |
 | `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
+| `beatwash/system.py` | Log file, keep awake, single instance, and `save_json()`: every settings file is saved through it (write beside, then swap) |
 | `beatwash/outputs/` | Dedicated USB, Art-Net and sACN workers, ArtPoll discovery, and the simulator. `routing.py` applies the show's `output_routing` dict. |
 | `beatwash/check.py` | Hardware check (`check_hardware.bat`) |
 | `web/` | Control page: `index.html`, `app.js`, `style.css`, fonts, PWA manifest and icons |
@@ -289,6 +293,31 @@ GPL-3.0-or-later (`LICENSE`).
 - Every behavior change gets a test. Keep tests fast (the whole suite runs in about 15 s).
 - When writing files from a shell heredoc, watch out for `\n` and `\\` inside string
   literals; use the editor for those.
+- `ruff check .` and `mypy` must pass. Fix the cause rather than adding `# noqa` or
+  `# type: ignore`; mypy warns about ignores that are no longer needed.
+- Save JSON with `system.save_json()`, never a bare `write_text`, so a crash mid-save
+  can't leave half a file.
+
+## Untrusted input (security rules)
+
+Anything from the network is untrusted: the web API, the WebSockets, imported venue,
+effect and fixture files, and Pro DJ Link packets.
+
+- A name that becomes a file name goes through `fixtures.make_key()` (or `venues.slug()`)
+  and is checked with `PROFILE_KEY` before it touches the disk, so `..` and slashes never
+  reach a path. `ProfileLibrary.add` refuses any other key.
+- A bad body is a 4xx with a plain reason, never a 500: catch `KeyError`, `TypeError` and
+  `ValueError` around parsing. `tests/test_security.py` sends junk to every write route and
+  fails on a 500, so a new route is covered by default.
+- WebSockets: uvicorn drops frames over `WS_MAX_BYTES` (64 KiB). A socket that reads
+  messages parses them itself, skips bad JSON and binary frames, and closes with 1009 over
+  its own cap (`CONSOLE_MAX_MESSAGE` for `/ws/console`).
+- Never log tokens, PINs, pairing codes or file paths from a DJ's library. Log what
+  happened, not the secret.
+- The HTTP middleware refuses changes from other websites (`_same_origin`) and anything
+  from an unpaired device, and changes from a locked one (`remote.permits()`,
+  `may_change()`). New routes get that for free; a new WebSocket must check both itself,
+  as `/ws` and `/ws/console` do.
 
 ## Branches, PRs, merging
 

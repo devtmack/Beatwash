@@ -65,9 +65,7 @@ class BeatTracker:
         self.beat = 0.0                # continuous beat counter
         self._last_analysis = 0
         self._bpm_votes: deque = deque(maxlen=6)
-        self.phase_sharpness = 0.0
         self._kick_ref = 0.0
-        self._locked = False
         # loudness
         self.rms = 0.0
         self.gain_ref = 1e-3
@@ -89,7 +87,6 @@ class BeatTracker:
         self._drop_ref: Optional[dict] = None  # typical drop bar, for telling an outro
         self._intro_ref: Optional[dict] = None
         self._full_ref: Optional[dict] = None
-        self.kick_present = False
         self._beat_peak = 0.0
         self._beat_ref = 0.0
         self._quiet_beats = 0
@@ -205,12 +202,10 @@ class BeatTracker:
         hits = sum(1 for j in range(4) if len(recent) >= (j + 1) * per
                    and recent[len(recent) - (j + 1) * per:len(recent) - j * per].max() > 0.4 * self._kick_ref)
         kick = hits >= 3 and peak > 4 * (float(np.median(recent)) + 1e-9)
-        self.kick_present = kick
         if self.bpm == 0 or (kick and stable and abs(bpm - self.bpm) > 2.0):
             self.bpm = float(np.median(votes))     # first or new tempo: jump to it
         # Otherwise the phase loop fine-tunes the tempo. The autocorrelation alone is only
         # good to a few tenths of a BPM, which drifts visibly over an 8-bar breakdown.
-        self._locked = False
         if kick:
             self._lock_phase(low - low.mean(), 60.0 * FPS / self.bpm)
 
@@ -225,7 +220,6 @@ class BeatTracker:
             scores[off] = env[idx].sum()
         best_off = int(np.argmax(scores))
         sharp = (scores[best_off] - scores.mean()) / (scores.std() + 1e-9)
-        self.phase_sharpness = float(sharp)
         if sharp < 2.5:          # no clear beat in the kick band: don't steer by noise
             return
         # The most recent beat was best_off frames ago, plus about half a window of
@@ -233,7 +227,6 @@ class BeatTracker:
         target = (best_off + (WIN / 2) / HOP) / p
         cur = self.beat - math.floor(self.beat)
         err = (target - cur + 0.5) % 1.0 - 0.5
-        self._locked = True
         if self.confidence > 0.2 and abs(err) < 0.2:
             self.beat += 0.25 * err
             # second-order loop: a steady phase error means the tempo is slightly off
@@ -406,7 +399,6 @@ class AudioInput(MusicSource):
         self.tracker = BeatTracker()
         self._stream: Any = None              # sounddevice.InputStream while open
         self.error = ""
-        self._t_snap = time.monotonic()
         self._next_try = 0.0
         self._wanted = False
 

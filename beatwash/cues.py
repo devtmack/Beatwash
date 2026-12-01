@@ -42,6 +42,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple, cast
 
 from .render import LightState
 from .safety import MANUAL_MAX_S, MAX_FLASH_HZ
+from .system import save_json
 
 log = logging.getLogger(__name__)
 
@@ -335,10 +336,7 @@ class CueEngine:
         if not self.path:
             return
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
-            tmp.replace(self.path)
+            save_json(self.path, self.to_dict())
         except OSError as e:
             log.warning("Couldn't save cues: %s", e)
 

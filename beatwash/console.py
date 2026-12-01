@@ -44,7 +44,6 @@ class Client:
     name: str
     last_seen: float
     holds: Set[str] = field(default_factory=set)
-    rtt_ms: Optional[float] = None
 
 
 class ConsoleHub:

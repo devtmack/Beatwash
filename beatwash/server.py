@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import threading
 import time
 from pathlib import Path
@@ -43,7 +44,7 @@ border-radius:var(--bw-radius);border:0;background:var(--bw-blue);color:var(--bw
 #msg{min-height:1.5em;margin-top:var(--bw-3)}#msg.err{color:var(--bw-red)}
 </style>
 <body class="bw"><main><h1>Pair this device with Beatwash</h1>
-<p>On the laptop running Beatwash, open Live, go to Tablets and phones and press <b>Pair a device</b>.
+<p>On the laptop running Beatwash, open Live, then More settings, Tablets and phones, and press <b>Pair a device</b>.
 Then scan the code with this device's camera, or type the 6-digit PIN here.</p>
 <form id="f"><input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"
  placeholder="PIN" aria-label="6-digit PIN" required><button>Pair</button></form>
@@ -76,6 +77,8 @@ CHANGES = ("POST", "PUT", "PATCH", "DELETE")
 NOT_PAIRED = "This device isn't paired with Beatwash"
 LOCKED = "Remote control is locked on the laptop. Only Kill works."
 WS_NOT_PAIRED = 4401          # close code: the page should go to /pair
+WS_MAX_BYTES = 64 * 1024     # uvicorn drops any WebSocket frame bigger than this
+CONSOLE_MAX_MESSAGE = 4096   # a console message is a few dozen bytes; anything near this is junk
 
 
 def _token(conn) -> Optional[str]:
@@ -319,7 +322,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     @app.post("/api/venues")
     def save_venue(data: dict = Body(...)):
         v = need_venues()
-        vid = venue_call(v.save_current, data.get("name", ""), str(data.get("id", "") or ""))
+        vid = venue_call(v.save_current, str(data.get("name") or ""), str(data.get("id", "") or ""))
         return {**v.describe(), "id": vid}
 
     @app.post("/api/venues/import")
@@ -540,11 +543,17 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         try:
             profile = lib.get(data["profile"])
             mode = profile.mode(data.get("mode"))
-        except KeyError as e:
+        except (KeyError, TypeError) as e:
             raise HTTPException(400, f"Unknown fixture type or mode: {e}") from e
-        count = int(data.get("count", 1))
+        try:
+            count, universe = int(data.get("count", 1)), int(data.get("universe", 1))
+            if data.get("address"):
+                int(data["address"])
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Count, universe and address must be whole numbers") from None
+        if not 1 <= count <= 512:
+            raise HTTPException(400, "Add between 1 and 512 fixtures at a time")
         patch = Patch.from_dict(show.patch.to_dict())
-        universe = int(data.get("universe", 1))
         rightmost = max((f.x for f in patch.fixtures), default=-0.2)
         added = []
         for i in range(count):
@@ -572,7 +581,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
 
     @app.post("/api/profiles")
     def add_profile(data: dict = Body(...)):
-        key = (data.get("key") or "").strip().lower().replace(" ", "-")
+        key = profile_key(str(data.get("key") or ""))
         if not key or "profile" not in data:
             raise HTTPException(400, "Send a key and an Open Fixture Library style profile")
         try:
@@ -825,8 +834,20 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         pusher = asyncio.create_task(push())
         try:
             while True:
-                msg = await sock.receive_json()
+                frame = await sock.receive()
+                if frame["type"] == "websocket.disconnect":
+                    break
+                text = frame.get("text")
+                if text is None:                          # binary frames mean nothing here
+                    continue
+                if len(text) > CONSOLE_MAX_MESSAGE:
+                    await sock.close(code=1009)           # "message too big"
+                    break
                 hub.seen(me.id)
+                try:
+                    msg = json.loads(text)
+                except ValueError:
+                    continue
                 if not isinstance(msg, dict):
                     continue
                 if msg.get("t") == "ping":

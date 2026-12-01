@@ -27,6 +27,7 @@ from .intensity import SOFT_BELOW, label as intensity_label, score as intensity_
 from .keys import key_palette
 from .music import MusicSource, MusicState
 from ..safety import FogGuard, LaserGuard, StrobeGuard, max_per_beat
+from ..system import save_json
 
 if TYPE_CHECKING:
     from ..cues import CueEngine
@@ -202,14 +203,10 @@ class Settings:
     SAVED = ("look", "energy", "music", "fills")
 
     def save(self, path) -> None:
-        from pathlib import Path
-        path = Path(path)
-        tmp = path.with_suffix(".tmp")
         data = {k: getattr(self, k) for k in self.SAVED}
         if data["music"] == "recording":       # a replay never survives a restart: the next gig hears real music
             data["music"] = "auto"
-        tmp.write_text(json.dumps(data, indent=2))
-        tmp.replace(path)
+        save_json(path, data)
 
     @classmethod
     def load(cls, path) -> "Settings":

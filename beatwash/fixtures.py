@@ -18,6 +18,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+PROFILE_KEY = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")   # a profile's key is also its file name
+
+
+def make_key(text: str) -> str:
+    """Lower-case letters and digits joined by hyphens: \"Acme & Co/Bar 6\" becomes \"acme-co-bar-6\"."""
+    return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")
+
 BUILTIN_DIR = Path(__file__).parent / "profiles"
 
 # Channel roles the renderer understands. Anything else is "generic" and is held at
@@ -457,6 +464,8 @@ class ProfileLibrary:
 
     def add(self, key: str, data: dict, folder: Path) -> Profile:
         """Validate and save a new (custom or imported) profile."""
+        if not PROFILE_KEY.fullmatch(str(key)):          # it becomes a file name: no "..", no slashes
+            raise ValueError(f"Bad fixture profile name {key!r}")
         profile = parse_profile(key, data)
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{key}.json").write_text(json.dumps(data, indent=2), encoding="utf-8")

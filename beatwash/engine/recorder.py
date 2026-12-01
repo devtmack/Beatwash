@@ -197,9 +197,6 @@ class RecordingMusic(MusicSource):
         self._track_at = [d["at"] for d in rec["tracks"]]
         self._t0 = None
 
-    def restart(self) -> None:
-        self._t0 = None
-
     def state(self, now: Optional[float] = None) -> MusicState:
         now = time.monotonic() if now is None else now
         rec = self._rec

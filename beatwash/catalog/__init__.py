@@ -17,7 +17,7 @@ import threading
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from ..fixtures import ProfileLibrary, fixture_kind, parse_profile
+from ..fixtures import ProfileLibrary, fixture_kind, make_key, parse_profile
 
 CATALOG_FILE = Path(__file__).parent / "fixtures.json.gz"
 # Beatwash's own profiles, written from manufacturers' manuals for fixtures the open
@@ -38,7 +38,7 @@ def _norm(s: str) -> str:
 
 def profile_key(catalog_id: str) -> str:
     """Profile file name for a catalog fixture, e.g. "ofl-shehds-led-flat-par-7x18w"."""
-    return re.sub(r"[^a-z0-9]+", "-", catalog_id.lower()).strip("-")
+    return make_key(catalog_id)
 
 
 def entry_from_profile(cid: str, prof: dict) -> dict:

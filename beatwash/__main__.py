@@ -87,7 +87,7 @@ def main(argv=None) -> int:
     outputs = [FakeOutput(), routing]
 
     from .show import Idle, Show, TestPattern
-    from .server import create_app
+    from .server import WS_MAX_BYTES, create_app
     from .engine import build_engine, sources as engine_sources
     from .engine.music import SimMusic
     from .engine.audio import AudioInput, FileInput
@@ -152,7 +152,7 @@ def main(argv=None) -> int:
 
     import uvicorn
     try:
-        uvicorn.run(app, host=args.host, port=args.http_port, log_level="warning")
+        uvicorn.run(app, host=args.host, port=args.http_port, log_level="warning", ws_max_size=WS_MAX_BYTES)
     finally:
         show.stop()
         for src in music.values():
