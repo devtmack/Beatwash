@@ -11,6 +11,7 @@ from typing import Callable, Dict, List, Optional
 from .fixtures import ProfileLibrary
 from .outputs.base import Output
 from .patch import Patch
+from .laser import laser_values
 from .render import BLACK, LightState, render_mode
 
 States = Dict[str, LightState]
@@ -118,12 +119,13 @@ class Show:
             for f in self.patch.fixtures:
                 try:
                     mode = f.channels(self.library)
-                    if self.library.get(f.profile).hazard == "laser":
-                        # Lasers stay at DMX 0 (off on DMX lasers) until laser support with
-                        # arming and zone limits exists. Nothing in a show may fire one.
-                        values[f.id] = bytes(mode.footprint)
-                        continue
                     st = states.get(f.id)
+                    if self.library.get(f.profile).hazard == "laser":
+                        # Only ever switched between off and the laser's own sound show,
+                        # and only when the engine (armed, in a drop) asks. See laser.py.
+                        on = bool(st and st.extra.get("laser", 0) >= 0.5 and self.master >= 0.05)
+                        values[f.id] = laser_values(mode, on)
+                        continue
                     if st is not None and self.master < 1.0:
                         st = st.copy()
                         st.intensity *= self.master

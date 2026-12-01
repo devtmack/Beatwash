@@ -501,7 +501,7 @@
     head.appendChild(el("h3", null, e.name));
     box.appendChild(head);
     if (e.hazard === "laser") box.appendChild(el("p", {"class": "warnbox"},
-      "Lasers stay off. Beatwash holds every channel of a laser at 0 until laser arming and zone limits are built, so you can patch it now safely."));
+      "Beatwash never aims a laser. Once you arm lasers on the Live page (confirming they're above head height), it switches this one into its own sound-active show during drops and off otherwise. Every other channel stays at 0. A laser without off and sound modes in its profile always stays off."));
     if (e.hazard === "fog") box.appendChild(el("p", {"class": "warnbox"},
       "Fog only runs after you arm it on the Live page. Then it puffs for a few seconds at the start of drops on harder tracks, at most once every 90 seconds and 2 minutes in any hour. Arming never survives a restart."));
 
@@ -705,6 +705,19 @@
   function hasFog() {
     return !!(S && S.show && S.show.fixtures.some(function (f) { var p = profiles[f.profile]; return p && p.hazard === "fog"; }));
   }
+  function renderLaser(src) {
+    var ls = (S && S.lasers) || [], row = $("laserrow");
+    row.hidden = !ls.length;
+    var L = src && src.laser; if (!L || row.hidden) return;
+    $("laserarm").setAttribute("aria-pressed", String(L.armed));
+    $("laserarm").textContent = L.armed ? (L.on ? "Lasers on" : "Lasers armed") : "Arm lasers";
+    $("laseroff").disabled = !L.armed;
+    var bad = ls.filter(function (l) { return !l.ok; }).map(function (l) { return l.name; });
+    var t = L.armed ? "Armed for " + Math.floor(L.left_s / 3600) + " h " + Math.floor((L.left_s % 3600) / 60) + " min more. On during drops of harder tracks, off otherwise."
+                    : "Off. Armed lasers run their own sound show during drops. Arming doesn't survive a restart.";
+    if (bad.length) t += " Can't switch " + bad.join(", ") + " (no off and sound modes in its profile), so it stays off.";
+    $("lasernote").textContent = t;
+  }
   function renderFog(src) {
     var row = $("fogrow"); row.hidden = !hasFog();
     var f = src && src.fog; if (!f || row.hidden) return;
@@ -722,6 +735,10 @@
   $("black").onclick = function () { postEngine({blackout: !S.engine.settings.blackout}); };
   $("fogarm").onclick = function () { postEngine({fog: !S.engine.settings.fog}); };
   $("fognow").onclick = function () { postEngine({fog_now: true}); };
+  $("laserarm").onclick = function () { if (!S.engine.settings.laser) { $("laserconfirm").hidden = false; $("laseryes").focus(); } };
+  $("laserno").onclick = function () { $("laserconfirm").hidden = true; };
+  $("laseryes").onclick = function () { $("laserconfirm").hidden = true; postEngine({laser: true, confirm_above_heads: true}); };
+  $("laseroff").onclick = function () { postEngine({laser: false}); };
   $("newscene").onclick = function () { postEngine({next_scene: true}); };
   // Momentary buttons: on while pressed (mouse, touch or keyboard).
   function momentary(btn, key) {
@@ -752,6 +769,7 @@
     }
     var m = src.music, playing = m.playing;
     renderFog(src);
+    renderLaser(src);
     $("t-title").textContent = playing ? (m.track.title || "Unknown track") : "Waiting for music";
     $("t-artist").textContent = playing ? [m.track.artist, m.track.deck ? "deck " + m.track.deck : "", m.track.mood ? m.track.mood + " mood" : ""].filter(Boolean).join(" · ") : "Playing a slow idle look until music starts";
     $("t-bpm").textContent = m.bpm ? m.bpm.toFixed(1) : "–";
@@ -819,7 +837,7 @@
     // Pick up changes made from another screen (phone and laptop both open).
     if (S && S.engine) {
       var mine = S.engine.settings, theirs = src.settings, changed = false;
-      ["look", "energy", "hold", "blackout", "music", "speed", "fog"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
+      ["look", "energy", "hold", "blackout", "music", "speed", "fog", "laser"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
       if (changed) renderEngineSettings();
     }
     $("scenesub").textContent = src.settings.hold ? "Held" : (sc ? (SECTION_NAMES[sc.section] || sc.section) + " scene, picked by the engine" : "");
