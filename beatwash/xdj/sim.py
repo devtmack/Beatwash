@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""A pretend XDJ-XZ: two decks, real rekordbox-style phrase data, and a DJ who mixes.
+"""A pretend Pro DJ Link rig: an XDJ-XZ (two decks), or two to four CDJs on a DJM, real
+rekordbox-style phrase data, and a DJ who mixes.
 
 It writes masked PSSI analysis files like an exported USB stick and reads them back
 through the same parser as the real link, and uses the same deck-following logic.
 So the phrase reading, the deck handover during mixes and the link-drop fallback all
-get exercised without the hardware.
+get exercised without the hardware. Tests can add the awkward parts of a real night: a
+track previewed in headphones on a spare deck, the tempo master handed to the new track,
+fader start (no mixer on the link, decks stop when their fader comes down), a player
+rebooting mid-set and short link blips.
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ from ..engine.music import MusicSource, MusicState, TrackInfo
 from ..engine.intensity import rate_intensity
 from .anlz import (RawPhrase, SongStructure, build_anlz, build_pssi, build_pwv3, read_structure,
                    read_waveform, to_phrases)
-from .decks import Deck, DeckFollower, deck_to_music
+from .decks import LINK_GRACE, Deck, DeckFollower, coast, deck_to_music
 
 # (title, artist, key, bpm, mood, [(bars, kind)], genre, drop lift)  kinds follow rekordbox:
 # high mood 1 Intro, 2 Up, 3 Down, 5 Chorus, 6 Outro; mid/low mood 2-7 Verse, 8 Bridge,
@@ -74,13 +78,24 @@ def write_track(folder: Path, mood: str, layout: List[Tuple[int, int]], bpm: flo
 
 
 class XdjSim(MusicSource):
-    """Two decks. Each track plays for most of its length, the next one starts on the other
-    deck 16 bars before the end and the faders swap 8 bars later."""
+    """``players`` decks (2 = an XDJ-XZ). Each track plays for most of its length, the next one
+    starts on the next deck 16 bars before the end and the faders swap 8 bars later.
+
+    ``mixer``: a DJM (or the XZ's own mixer) reports on-air flags; without one, ``fader_start``
+    makes the outgoing deck stop when its fader comes down. ``preview``: the deck after the
+    next one plays a track in headphones (fader down) through every mix. ``master_late``: the
+    DJ hands the tempo master to the new track 2 bars after its fader comes up, not at once.
+    ``reboot``: (player, at, seconds) that player drops off the link. ``blips``: (at, seconds)
+    gaps where the whole link goes quiet."""
 
     name = "xdj"
+    MODELS = {2: "XDJ-XZ", 3: "CDJ-2000NXS2", 4: "CDJ-3000"}
 
     def __init__(self, folder: Path, t0: Optional[float] = None, drop_link_every: float = 0.0,
-                 seed: int = 1) -> None:
+                 seed: int = 1, players: int = 2, mixer: bool = True, fader_start: bool = False,
+                 preview: bool = False, master_late: bool = False,
+                 reboot: Optional[Tuple[int, float, float]] = None,
+                 blips: Tuple[Tuple[float, float], ...] = ()) -> None:
         self.t0 = time.monotonic() if t0 is None else t0
         self.rng = random.Random(seed)
         self.tracks = []
@@ -94,20 +109,30 @@ class XdjSim(MusicSource):
             self.tracks.append((info, bpm, phrases, length))
         self.follower = DeckFollower()
         self.drop_link_every = drop_link_every
-        self.status = "Simulated XDJ-XZ"
+        self.players = max(2, min(4, players))
+        self.model = self.MODELS[self.players]
+        self.mixer, self.fader_start, self.preview, self.master_late = mixer, fader_start, preview, master_late
+        self.reboot, self.blips = reboot, blips
+        self.status = f"Simulated {self.model}"
         self.connected = True
+        self._last: Optional[Tuple[Deck, float]] = None
         self._schedule = self._plan()
 
     def _plan(self):
         """[(start_time, track index, deck)] for a long set, back to back with overlaps."""
-        plan, t, deck = [], 0.0, 1
+        plan, t = [], 0.0
         for k in range(200):
             idx = k % len(self.tracks)
             info, bpm, phrases, length = self.tracks[idx]
-            plan.append((t, idx, deck))
+            plan.append((t, idx, k % self.players + 1))
             t += (length - 64) * 60.0 / bpm      # next track starts 16 bars before this ends
-            deck = 2 if deck == 1 else 1
         return plan
+
+    def _deck(self, deck_n: int, idx: int, beat: float, **flags) -> Deck:
+        info, bpm, phrases, length = self.tracks[idx]
+        return Deck(player=deck_n, bpm=bpm, beat=beat, beat_in_bar=int(beat) % 4,
+                    track=TrackInfo(**{**vars(info), "intensity_why": list(info.intensity_why)}),
+                    phrases=phrases, track_key=(deck_n, "usb", idx), model=self.model, **flags)
 
     def decks(self, now: float) -> Dict[int, Deck]:
         el = now - self.t0
@@ -118,11 +143,24 @@ class XdjSim(MusicSource):
             if beat < 0 or beat >= length:
                 continue
             nxt_start = self._schedule[i + 1][0] if i + 1 < len(self._schedule) else 1e18
+            nxt_bpm = self.tracks[self._schedule[i + 1][1]][1] if i + 1 < len(self._schedule) else bpm
             # incoming deck's fader comes up 8 bars after it starts; outgoing drops then too
-            on_air = not (beat < 32 and i > 0) and (el < nxt_start + 32 * 60.0 / bpm)
-            out[deck_n] = Deck(player=deck_n, playing=True, on_air=on_air, master=on_air,
-                               bpm=bpm, beat=beat, beat_in_bar=int(beat) % 4, track=TrackInfo(**{**vars(info), "intensity_why": list(info.intensity_why)}),
-                               phrases=phrases, track_key=(deck_n, "usb", idx))
+            fader_up = not (beat < 32 and i > 0) and (el < nxt_start + 32 * 60.0 / nxt_bpm)
+            if self.fader_start and not fader_up and beat >= 32:
+                continue                         # fader down: the player stops on its cue
+            if self.master_late:
+                master = (beat >= 40 or i == 0) and el < nxt_start + 40 * 60.0 / nxt_bpm
+            else:
+                master = fader_up
+            out[deck_n] = self._deck(deck_n, idx, beat, playing=True, on_air=fader_up and self.mixer,
+                                     master=master)
+        if self.preview and self.players >= 3:
+            # the DJ checks a track in headphones on a spare deck, fader down
+            spare = next((n for n in range(self.players, 0, -1) if n not in out), None)
+            if spare is not None:
+                out[spare] = self._deck(spare, 3, (el * 0.4) % 64, playing=True, on_air=False)
+        if self.reboot and self.reboot[1] <= el < self.reboot[1] + self.reboot[2]:
+            out.pop(self.reboot[0], None)
         return out
 
     def state(self, now: Optional[float] = None) -> MusicState:
@@ -131,9 +169,17 @@ class XdjSim(MusicSource):
             self.connected = False
             self.status = "Simulated link drop"
             return MusicState(source="xdj")
+        el = now - self.t0
+        if any(at <= el < at + secs for at, secs in self.blips):
+            self.connected = False
+            self.status = "Simulated link blip"
+            if self._last and now - self._last[1] < LINK_GRACE:
+                return deck_to_music(coast(self._last[0], now - self._last[1]))
+            return MusicState(source="xdj")
         self.connected = True
-        self.status = "Simulated XDJ-XZ"
-        deck = self.follower.pick(self.decks(now))
+        self.status = f"Simulated {self.model}"
+        deck = self.follower.pick(self.decks(now), now)
+        self._last = (deck, now) if deck is not None else None
         return deck_to_music(deck)
 
     def describe(self) -> dict:

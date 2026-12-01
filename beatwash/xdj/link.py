@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The XDJ-XZ over Pro DJ Link, built on foursight's reader (same author, MIT).
+"""Pro DJ Link (XDJ-XZ, CDJ-2000NXS2, CDJ-3000, XDJ-1000MK2 and DJM mixers), built on
+foursight's reader (same author, MIT).
 
 What it does, per player on the network:
 - finds the network card the players are on (USB "Pioneer DJ Network Adapter" or the
@@ -8,7 +9,10 @@ What it does, per player on the network:
 - answers the XDJ's "rekordbox hello" pings. Without an answer the XZ stops sending
   deck status after about a minute when rekordbox isn't running (found by the
   Pabst-DJ-Lighting project);
-- follows beats, tempo, on-air and master flags;
+- follows beats, tempo, on-air and master flags for up to six players, and works out which
+  deck is live (see ``decks.DeckFollower``);
+- rides out link blips by coasting on the last deck for a few seconds, forgets a player
+  that drops off (a reboot) and picks it up again when it comes back;
 - fetches each loaded track's analysis file off the player's USB stick over NFS and
   reads rekordbox's phrases from it, plus title, artist and key from the stick's
   export database.
@@ -29,7 +33,7 @@ from typing import Dict, List, Optional, Tuple
 from ..engine.music import MusicSource, MusicState, TrackInfo
 from .anlz import read_structure, read_waveform, to_phrases
 from ..engine.intensity import rate_intensity
-from .decks import Deck, DeckFollower, deck_to_music
+from .decks import LINK_GRACE, Deck, DeckFollower, coast, deck_to_music
 
 log = logging.getLogger(__name__)
 
@@ -40,7 +44,8 @@ if str(_VENDOR) not in sys.path:
 KEEPALIVE_PORT = 50000
 STATUS_PORT = 50002
 MAGIC = b"Qspt1WmJOL"
-VIRTUAL_PLAYER_NUMBER = 5
+VIRTUAL_PLAYER_NUMBER = 5     # the number we join as, unless a real player has it
+PLAYER_NUMBERS = (1, 2, 3, 4, 5, 6)   # CDJ-3000s go up to 6; mixers are 33, rekordbox 17+
 HELLO, REPLY = 0x10, 0x11
 
 
@@ -131,6 +136,23 @@ def discover(timeout: float = 3.0) -> Optional[Tuple[str, str, str, str, List[st
     return iface, ip, mask, mac, sorted(heard[ip])
 
 
+def virtual_number(taken) -> int:
+    """5 like rekordbox's own virtual player, or the first free number from 7 when a fifth
+    player (a CDJ-3000 set) already uses it."""
+    taken = set(taken)
+    for n in (VIRTUAL_PLAYER_NUMBER, 7, 8, 9, 10, 11, 12, 13, 14, 15):
+        if n not in taken:
+            return n
+    return VIRTUAL_PLAYER_NUMBER
+
+
+def is_player(c) -> bool:
+    """A real deck: not a mixer, not rekordbox, not a virtual CDJ like us."""
+    model = str(getattr(c, "model", "") or "")
+    return (getattr(c, "type", "") != "djm" and not model.upper().startswith("DJM")
+            and model not in ("Virtual CDJ", "rekordbox") and 1 <= c.player_number <= 6)
+
+
 def rekordbox_reply(player_number: int) -> bytes:
     from prodj.network import packets
     raw = packets.StatusPacket.build({
@@ -142,10 +164,10 @@ def rekordbox_reply(player_number: int) -> bytes:
 class XdjLink(MusicSource):
     name = "xdj"
 
-    def __init__(self, players: Tuple[int, ...] = (1, 2, 3, 4), poll_hz: float = 60.0) -> None:
+    def __init__(self, players: Tuple[int, ...] = PLAYER_NUMBERS, poll_hz: float = 60.0) -> None:
         self.players = players
         self.poll = 1.0 / poll_hz
-        self.status = "Looking for the XDJ-XZ…"
+        self.status = "Looking for DJ players on the LINK network…"
         self.connected = False
         self.decks: Dict[int, Deck] = {}
         self.follower = DeckFollower()
@@ -160,6 +182,10 @@ class XdjLink(MusicSource):
         self._retry: Dict[tuple, float] = {}
         self._fetch_lock = threading.Lock()
         self.hello_replies = 0
+        self.number = VIRTUAL_PLAYER_NUMBER
+        self.models: Dict[int, str] = {}
+        self.mixers: List[str] = []
+        self._last: Optional[Tuple[Deck, float]] = None    # the followed deck and when we saw it
 
     # ------------------------------------------------------------------ lifecycle
     def start(self) -> None:
@@ -172,12 +198,19 @@ class XdjLink(MusicSource):
 
     def describe(self) -> dict:
         return {"name": self.name, "status": self.status, "connected": self.connected,
-                "players": sorted(self.decks), "hello_replies": self.hello_replies}
+                "players": sorted(self.decks), "models": {str(k): v for k, v in sorted(self.models.items())},
+                "mixers": self.mixers, "following": self.follower.current, "hello_replies": self.hello_replies}
 
     def state(self, now: Optional[float] = None) -> MusicState:
+        t = time.monotonic()
         with self._lock:
-            deck = self.follower.pick(self.decks) if self.connected else None
-            return deck_to_music(deck)
+            if self.connected:
+                deck = self.follower.pick(self.decks, t)
+                self._last = (deck, t) if deck is not None else None
+                return deck_to_music(deck)
+            if self._last and t - self._last[1] < LINK_GRACE:
+                return deck_to_music(coast(self._last[0], t - self._last[1]))   # a blip: keep going
+            return deck_to_music(None)
 
     # ------------------------------------------------------------------ main loop
     def _run(self) -> None:
@@ -196,7 +229,7 @@ class XdjLink(MusicSource):
         while not self._stop.is_set() and not found:
             found = discover()
             if not found:
-                self.status = "No XDJ-XZ found. Check the LINK cable or USB."
+                self.status = "No DJ players found. Check the LINK cable or USB."
         if not found:
             return
         iface, ip, mask, mac, models = found
@@ -215,7 +248,9 @@ class XdjLink(MusicSource):
             pass
         self._hook(p)
         p.start()
-        p.vcdj_set_player_number(VIRTUAL_PLAYER_NUMBER)
+        self._stop.wait(1.5)                     # hear who's there before taking a number
+        self.number = virtual_number(c.player_number for c in p.cl.clients)
+        p.vcdj_set_player_number(self.number)
         p.vcdj_enable()
         last_seen = time.time()
         try:
@@ -223,7 +258,7 @@ class XdjLink(MusicSource):
                 if self._poll(p):
                     last_seen = time.time()
                 elif time.time() - last_seen > 10:
-                    self.status = "Lost the XDJ-XZ. Looking again…"
+                    self.status = "Lost the DJ players. Looking again…"
                     return
                 time.sleep(self.poll)
         finally:
@@ -260,7 +295,7 @@ class XdjLink(MusicSource):
         def status_hook(data, addr):
             try:
                 if len(data) > 10 and data[:10] == MAGIC and data[10] == HELLO:
-                    p.status_sock.sendto(rekordbox_reply(VIRTUAL_PLAYER_NUMBER), (addr[0], STATUS_PORT))
+                    p.status_sock.sendto(rekordbox_reply(self.number), (addr[0], STATUS_PORT))
                     self.hello_replies += 1
             except Exception as e:
                 log.warning("Could not answer rekordbox hello: %s", e)
@@ -270,10 +305,18 @@ class XdjLink(MusicSource):
 
     def _poll(self, p) -> bool:
         now = time.time()
-        clients = [c for c in p.cl.clients if c.player_number in self.players and c.model != "Virtual CDJ"]
+        all_clients = list(p.cl.clients)
+        clients = [c for c in all_clients if c.player_number in self.players and is_player(c)]
+        self.mixers = sorted({str(c.model) for c in all_clients if not is_player(c) and
+                              (getattr(c, "type", "") == "djm" or str(c.model).upper().startswith(("DJM", "XDJ")))})
+        here = {c.player_number for c in clients}
+        for pn in [pn for pn in self.models if pn not in here]:
+            log.info("Player %d (%s) left the link", pn, self.models[pn])
+            for d in (self.models, self._own_beat, self._bar_pos, self._beat_at):
+                d.pop(pn, None)                  # a rebooted player starts its beat count afresh
         if not clients:
             self.connected = False
-            self.status = "Waiting for the XDJ-XZ's decks…"
+            self.status = "Waiting for the players' decks…"
             return False
         decks: Dict[int, Deck] = {}
         for c in clients:
@@ -286,8 +329,10 @@ class XdjLink(MusicSource):
                 beat = own[0] + (min(0.999, (now - own[1]) * bpm / 60.0) if playing and bpm else 0.0)
             else:
                 beat = float(max(0, int(c.beat_count or 1) - 1))
+            self.models[pn] = str(c.model or "")
             d = Deck(player=pn, playing=playing, on_air=bool(c.on_air or "on_air" in c.state),
-                     master="master" in c.state, bpm=bpm, beat=beat, beat_in_bar=self._bar_pos.get(pn, 0))
+                     master="master" in c.state, bpm=bpm, beat=beat, beat_in_bar=self._bar_pos.get(pn, 0),
+                     model=self.models[pn])
             if c.track_id and c.loaded_slot not in (None, "empty"):
                 key = (c.loaded_player_number, c.loaded_slot, c.track_id, self._media_tag(p, c))
                 d.track_key = key
@@ -300,7 +345,7 @@ class XdjLink(MusicSource):
         with self._lock:
             self.decks = decks
             self.connected = True
-        self.status = "Following " + ", ".join(f"deck {pn}" for pn in sorted(decks))
+        self.status = "Linked: " + ", ".join(f"deck {pn} ({self.models[pn] or 'player'})" for pn in sorted(decks))
         return True
 
     @staticmethod

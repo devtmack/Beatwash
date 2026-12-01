@@ -33,6 +33,7 @@ cable was due Dec 3), so develop against the simulator.
   - Universe 1.
 - **DJ gear:** Pioneer XDJ-XZ over Pro DJ Link, with the laptop on ethernet. The code
   for this is in `beatwash/xdj/` and is based on Tyler's other project, devtmack/foursight.
+  It also takes 2 to 6 players (CDJ-2000NXS2, CDJ-3000, XDJ-1000MK2) on a DJM mixer.
 - **Laptop:** Windows. Python 3.12. macOS is supported too, for other DJs (see below).
 - **Coming:** fog machine and lasers (both are already supported, with safety guards),
   the iPad as the main console, and plug-in MIDI controllers (already supported).
@@ -105,7 +106,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/engine/recorder.py` | Show recorder and replay. `ShowRecorder` (off by default; "Record this set" on Live > Inputs and mode, `POST /api/recordings {"record": true}`) writes `<data dir>/recordings/set-*.jsonl`: the music state once a beat and on changes, the track text and phrases on track changes, and every scene the engine picks. Never audio or file paths (`safe_text` cuts paths off titles). `RecordingMusic` is music source `"recording"` ("Music from: Recording", `{"play": name}` picks the file) and replays in real time, looping; it is never saved as the music choice, so the next start hears real music. Golden tests: `tests/data/recordings/` (made by `tests/recording_synth.py`), `golden.json` updated with `BEATWASH_UPDATE_GOLDEN=1` |
 | `beatwash/engine/intensity.py` | Per-track intensity score (mood, BPM, genre, PWV3 waveform), from 0 (soft) to 1 (hard) |
 | `beatwash/engine/keys.py` | Musical key to color ("From the key" look) |
-| `beatwash/xdj/` | Pro DJ Link: `link.py` (real), `sim.py` (simulator), `anlz.py` (ANLZ: PSSI phrases, PWV3 waveform, PQTZ beat grid, PPTH song path), `decks.py` |
+| `beatwash/xdj/` | Pro DJ Link: `link.py` (real), `sim.py` (simulator), `anlz.py` (ANLZ: PSSI phrases, PWV3 waveform, PQTZ beat grid, PPTH song path), `decks.py`. `DeckFollower` decides which deck is live: playing and on air (any playing deck when no mixer is on the link), sticky through a mix until the outgoing deck stops (fader start), leaves the air for over `ON_AIR_GRACE`, or the tempo master sits on another live deck for `MASTER_HANDOVER`. A vanished player (reboot) is left at once and its beat state cleared; a whole-link drop coasts for `LINK_GRACE`. The link joins as player 5, or 7+ when a sixth-player rig already uses 5. `XdjSim(players=2..4, mixer, fader_start, preview, master_late, reboot, blips)` plays these out in `tests/test_prodjlink.py`. Only the simulator and fakes are tested here; real multi-player rigs need a hardware check |
 | `beatwash/rekordbox/` | rekordbox desktop on the same laptop: read-only memory reader that learns offsets for new rekordbox builds (`discover.py`), `reader.py`, the "rekordbox" music source (`source.py`), OSC and Ableton Link outputs, a synthetic rekordbox for tests (`sim.py`). See "rekordbox desktop" below |
 | `beatwash/safety.py` | `StrobeGuard`, `FogGuard`, `LaserGuard` and their limits |
 | `beatwash/laser.py` | Laser mode channel only (off vs. sound-active); never drives laser patterns directly |
