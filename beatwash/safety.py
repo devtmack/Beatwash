@@ -6,18 +6,28 @@
   clears, and the show keeps running without them.
 - The manual strobe button lets go by itself after ``MANUAL_MAX_S`` seconds, so a stuck
   button or a forgotten phone can't leave the room strobing.
+- Fog only runs when someone has armed it this session (arming is never saved, so a
+  restart comes back disarmed). It comes in bursts of at most ``FOG_MAX_BURST_S``, with
+  ``FOG_COOLDOWN_S`` between automatic bursts and ``FOG_HOUR_CAP_S`` of fog in any hour, so
+  a stuck show can't fill the room or set off a smoke detector.
 """
 
 from __future__ import annotations
 
 import math
 from collections import deque
-from typing import Deque, Tuple
+from typing import Deque, Optional, Tuple
 
 MAX_FLASH_HZ = 10.0
 MANUAL_MAX_S = 10.0
 WINDOW_S = 120.0
 BUDGET_S = 40.0
+
+FOG_BURST_S = 4.0
+FOG_MAX_BURST_S = 10.0
+FOG_COOLDOWN_S = 90.0
+FOG_HOUR_CAP_S = 120.0
+FOG_LEVEL = 0.8
 
 
 def max_per_beat(bpm: float, wanted: float) -> float:
@@ -79,3 +89,68 @@ class StrobeGuard:
     def describe(self, now: float) -> dict:
         return {"resting": self.resting, "used_s": round(self.used(now), 1), "budget_s": self.budget_s,
                 "window_s": self.window_s, "max_flash_hz": MAX_FLASH_HZ, "manual_max_s": self.manual_max_s}
+
+
+class FogGuard:
+    """Decides when the fog pump runs. ``request`` asks for a burst; ``level`` is what the
+    fog channel should be right now (0 unless armed and inside a burst)."""
+
+    def __init__(self, burst_s: float = FOG_BURST_S, cooldown_s: float = FOG_COOLDOWN_S,
+                 hour_cap_s: float = FOG_HOUR_CAP_S, fog_level: float = FOG_LEVEL) -> None:
+        self.burst_s = burst_s
+        self.cooldown_s = cooldown_s
+        self.hour_cap_s = hour_cap_s
+        self.fog_level = fog_level
+        self.armed = False
+        self._bursts: Deque[Tuple[float, float]] = deque()   # (start, planned end)
+        self.last_refused = ""
+
+    def arm(self, on: bool, now: float) -> None:
+        self.armed = bool(on)
+        if not on:
+            self.stop(now)
+
+    def stop(self, now: float) -> None:
+        if self._bursts and self._bursts[-1][1] > now:
+            s, _ = self._bursts[-1]
+            self._bursts[-1] = (s, max(s, now))
+
+    def used(self, now: float) -> float:
+        cutoff = now - 3600.0
+        while self._bursts and self._bursts[0][1] < cutoff:
+            self._bursts.popleft()
+        return sum(min(e, now) - max(s, cutoff) for s, e in self._bursts if e > cutoff)
+
+    def active(self, now: float) -> bool:
+        return bool(self.armed and self._bursts and self._bursts[-1][0] <= now < self._bursts[-1][1])
+
+    def request(self, now: float, seconds: Optional[float] = None, manual: bool = False) -> bool:
+        """Start a burst if the limits allow. Automatic bursts respect the cooldown; a manual
+        one (someone pressed the button) skips it but still counts toward the hourly cap."""
+        seconds = min(FOG_MAX_BURST_S, max(0.5, seconds or self.burst_s))
+        if not self.armed:
+            self.last_refused = "not armed"
+            return False
+        if self.active(now):
+            return False
+        if not manual and self._bursts and now - self._bursts[-1][1] < self.cooldown_s:
+            self.last_refused = "cooling down"
+            return False
+        left = self.hour_cap_s - self.used(now)
+        if left < 0.5:
+            self.last_refused = "hourly limit reached"
+            return False
+        self._bursts.append((now, now + min(seconds, left)))
+        self.last_refused = ""
+        return True
+
+    def level(self, now: float) -> float:
+        return self.fog_level if self.active(now) else 0.0
+
+    def describe(self, now: float) -> dict:
+        cool = 0.0
+        if self._bursts and not self.active(now):
+            cool = max(0.0, self.cooldown_s - (now - self._bursts[-1][1]))
+        return {"armed": self.armed, "on": self.active(now), "used_s": round(self.used(now), 1),
+                "hour_cap_s": self.hour_cap_s, "cooldown_s": round(cool, 1), "burst_s": self.burst_s,
+                "refused": self.last_refused}
