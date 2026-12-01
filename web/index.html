@@ -58,7 +58,7 @@
   </section>
 
   <section class="panel" aria-label="Stage">
-    <div class="ph"><h2>Stage</h2><span>Decoded from the DMX the cable receives. Click a light to flash it.</span></div>
+    <div class="ph"><h2>Stage</h2><span>From the DMX output. Tap a fixture to flash it</span></div>
     <div class="stage" id="stage"></div>
   </section>
 
@@ -70,7 +70,7 @@
     </section>
 
     <section class="panel" aria-label="Direction">
-      <div class="ph"><h2>Direction</h2><span>The engine works inside these</span></div>
+      <div class="ph"><h2>Direction</h2><span>Limits the engine works inside</span></div>
       <div class="ctl">
         <div class="crow"><small>Look</small><div class="looks" id="looks"></div></div>
         <div class="crow"><small>Energy</small><div class="seg" id="energy"></div></div>
@@ -79,8 +79,8 @@
         <div class="crow"><small>Override</small>
           <div class="acts">
             <button class="act" id="hold" aria-pressed="false">Hold look</button>
-            <button class="act" id="flash" aria-pressed="false">Flash (hold)</button>
-            <button class="act" id="strobe" aria-pressed="false">Strobe (hold)</button>
+            <button class="act" id="flash" aria-pressed="false">Flash<small> hold</small></button>
+            <button class="act" id="strobe" aria-pressed="false">Strobe<small> hold</small></button>
             <button class="act" id="black" aria-pressed="false">Blackout</button>
           </div>
         </div>
@@ -194,14 +194,14 @@
 
 <main id="v-effects" hidden>
   <section class="panel">
-    <div class="ph"><h2>Effect library</h2><span>The engine stacks these on its own: a color, one or more levels, then gates.</span></div>
+    <div class="ph"><h2>Effect library</h2><span>Stacked by the engine: a color, levels, then gates</span></div>
     <div id="fxlib"></div>
   </section>
 </main>
 
-<div class="killbar">
-  <p id="killnote">Kill turns every light off at once.</p>
-  <button class="kill" id="kill">Kill all</button>
+<div class="killbar" id="killbar">
+  <p id="killnote">Output live <kbd>Esc</kbd> kills</p>
+  <button class="kill" id="kill"><b>Kill</b><small>All output</small></button>
 </div>
 <script src="/web/app.js"></script>
 </body>
