@@ -65,6 +65,16 @@ def test_kill_key_kills_from_every_page(page, sim, name):
     assert page.errors == [], page.errors
 
 
+@pytest.mark.parametrize("size", [(1440, 900), (820, 1180), (390, 844)])
+def test_kill_bar_is_slim_but_easy_to_hit(page, sim, size):
+    page.set_viewport_size({"width": size[0], "height": size[1]})
+    open_page(page, sim, "live")
+    bar = page.eval_on_selector("#killbar", "e => e.getBoundingClientRect().height")
+    key = page.eval_on_selector("#kill", "e => e.getBoundingClientRect().height")
+    assert key >= 44, f"Kill key too small to hit ({key}px)"
+    assert bar <= 56, f"Kill bar eats the screen ({bar}px)"
+
+
 @pytest.mark.parametrize("name", [n for n, (_, esc) in KILL.items() if esc])
 def test_escape_kills_from_every_page(page, sim, name):
     open_page(page, sim, name)
