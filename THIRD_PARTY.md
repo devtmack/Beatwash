@@ -30,9 +30,9 @@ files it covers.
 | [Pabst-DJ-Lighting](https://github.com/houseworthe/Pabst-DJ-Lighting) (houseworthe) | MIT | Ideas only, including answering the XDJ's "rekordbox hello" pings. |
 | [Deep Symmetry's Pro DJ Link and ANLZ research](https://djl-analysis.deepsymmetry.org/) | (documentation) | Packet and analysis-file formats. |
 
-## Python packages in the Windows installer
+## Python packages in the Windows installer and Mac app
 
-The installer bundles Python (PSF License) and these packages, each under its own licence:
+The installer and the Mac app bundle Python (PSF License) and these packages, each under its own licence:
 fastapi (MIT), starlette (BSD-3-Clause), pydantic and pydantic-core (MIT), uvicorn
 (BSD-3-Clause), websockets (BSD-3-Clause), h11 (MIT), anyio (MIT), sniffio (MIT or
 Apache-2.0), idna (BSD-3-Clause), click (BSD-3-Clause), typing-extensions (PSF-2.0),
@@ -40,4 +40,12 @@ annotated-types (MIT), pyserial (BSD-3-Clause), numpy (BSD-3-Clause and others, 
 wheel), sounddevice (MIT, with PortAudio, MIT), cffi (MIT-0), pycparser (BSD-3-Clause),
 construct (MIT), psutil (BSD-3-Clause), segno (BSD-3-Clause), zeroconf (LGPL-2.1-or-later),
 ifaddr (MIT), mido (MIT), python-rtmidi (MIT, with RtMidi), packaging (Apache-2.0 or
-BSD-2-Clause). Their licence files ship inside the installed `_internal` folder.
+BSD-2-Clause), pystray (LGPL-3.0-or-later), Pillow (MIT-CMU), and on macOS pyobjc
+(MIT). Their licence files ship inside the installed `_internal` folder.
+
+The apps are built with PyInstaller, whose bootloader is GPL-2.0-or-later with an exception
+that allows it in any program, and the Windows installer with Inno Setup (Inno Setup
+License). Neither changes Beatwash's licence.
+
+The optional `link` extra (`aalink`, GPL-3.0, for Ableton Link) is not included in the
+installer or the Mac app.

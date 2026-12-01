@@ -1,10 +1,10 @@
 # Hardware bring-up
 
-One page for the first night with the DSD Tech SHRS09B USB-DMX cable, the lights and the
-XDJ-XZ. Run **Beatwash hardware check** from the Start menu (or `check_hardware.bat`).
+One page for the first night with a USB-DMX cable (an FTDI-based "Open DMX" cable such as
+the DSD Tech SHRS09B), the lights and a Pro DJ Link player such as the XDJ-XZ. Run **Beatwash hardware check** from the Start menu (or `check_hardware.bat`).
 It walks these steps in this order, asks yes/no questions while you look at the lights,
 prints this table filled in at the end, and saves it all to `hardware-check.txt` in the
-Beatwash data folder. Send that file back for fixes.
+Beatwash data folder. Attach that file to a bug report if something fails.
 
 ## Before you start
 

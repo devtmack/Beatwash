@@ -17,7 +17,7 @@ const DEG = Math.PI / 180;
 
 // ---------------------------------------------------------------------------- settings
 const PREFS_KEY = "beatwash.stage";
-// One render mode: soft light pools, no bloom (Tyler found the old high detail blown out).
+// One render mode: soft light pools, no bloom (the old high-detail mode looked blown out).
 const prefs = Object.assign({haze: 0.35, labels: true, edit: true, view: "front"}, readPrefs());
 delete prefs.detail;
 function readPrefs() { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"); } catch (e) { return {}; } }

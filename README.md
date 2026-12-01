@@ -2,9 +2,58 @@
 
 Live DMX light shows that build themselves from the music.
 
-Beatwash listens to the DJ (audio in, and Pro DJ Link from an XDJ-XZ) and drives DMX
-fixtures through a USB-DMX cable. It picks and layers effects on its own, so a gig can
-run without a lighting operator.
+Beatwash listens to the DJ (sound input, and Pro DJ Link from Pioneer players such as the
+XDJ-XZ) and drives DMX fixtures through a USB-DMX cable, Art-Net or sACN. It picks and
+layers effects on its own, so a gig can run without a lighting operator. You can still take
+over from the laptop, an iPad or a MIDI controller at any time.
+
+![The 3D stage view running the simulator](docs/screenshot-stage.png)
+
+Free and open source under GPL-3.0. Runs on Windows and on Apple Silicon Macs.
+
+## What it does
+
+- **Builds the show for you.** Beat tracking, sections (groove, build, drop, break) and
+  phrases from the decks pick scenes, transitions, colour and strobe hits automatically.
+- **Patch any fixture.** A built-in library of over 2,000 fixtures from the Open Fixture
+  Library and QLC+, plus a setup wizard that walks you through output, fixtures and placement.
+- **See it before the lights arrive.** A simulator and a 3D stage view decode the exact DMX
+  that goes out, so you can build a show with no hardware.
+- **Take control when you want.** Looks, energy, cues, group faders, an iPad console, MIDI
+  controllers, venue profiles and an effect editor.
+
+## Quick start
+
+1. Install it (below), then open Beatwash. The setup wizard opens on the first run.
+2. No cable yet? Start **Beatwash (simulator, no cable)** and watch the Stage tab.
+3. With the cable: plug in the USB-DMX cable and the DMX chain, run the wizard's output and
+   fixture steps, and use its test step to check each light answers.
+4. Play music. Beatwash listens to the default sound input, or to the decks over Pro DJ Link
+   when they're on the same network.
+5. **Kill** (the bar along the bottom, or Esc) blacks everything out at once. It stays dark until you
+   restore it.
+
+## Safety
+
+Beatwash drives real equipment in rooms full of people. Please read this before a show.
+
+- **Strobe.** Flashes are capped at 10 per second, a held strobe lets go after 10 seconds,
+  and strobing is limited to 40 seconds in any two minutes. Quiet tracks get no white hits.
+  These limits reduce, but don't remove, the risk to people with photosensitive epilepsy.
+  Tell your venue and audience when a show uses strobe.
+- **Lasers.** Lasers stay dark until you arm them on screen and confirm they're mounted
+  above head height. Arming is never saved, lapses after 6 hours, and lasers only run
+  during drops. Follow your local laser rules (in the US, a laser light show may need an
+  FDA variance). Never aim a laser at an audience.
+- **Fog and haze.** Fog has to be armed on screen each session and runs in short bursts with
+  a cooldown and an hourly cap. Check the venue's smoke detectors and fire rules first.
+- **Kill always works** from the laptop, the iPad console and a MIDI Kill pad. If the engine
+  hits a bug, the lights fall back to a calm warm wash with no strobe, fog or laser.
+- **Remote control is paired.** Only devices you pair (by QR code or PIN) can control the
+  show, and you can lock them to watch-and-kill only.
+
+Beatwash comes with no warranty (see `LICENSE`). You are responsible for how your rig is
+used.
 
 ## Install it (Windows)
 
@@ -24,7 +73,7 @@ Beatwash when I sign in" for a gig laptop that should come up by itself.
 
 ## Install it (Mac)
 
-Download **`Beatwash-<version>.dmg`** from the
+Download **`Beatwash-<version>-mac.dmg`** from the
 [latest release](https://github.com/devtmack/Beatwash/releases/latest), open it and drag
 Beatwash to Applications. It needs a Mac with Apple Silicon (M1 or newer); Intel Macs aren't
 supported.
@@ -38,7 +87,10 @@ supported.
 - The rekordbox desktop reader is Windows only and is hidden on a Mac.
 - Your show, venues and settings live in `~/Library/Application Support/beatwash`.
 
-## Run it from source (Windows)
+## Run it from source
+
+On Windows:
+
 
 1. Install Python 3.12 from python.org and tick "Add Python to PATH".
 2. Double-click **`run_sim.bat`** to try it with no hardware. The control page opens in
@@ -47,6 +99,15 @@ supported.
    finds the cable's COM port by itself (or pass `--port COM4`).
 
 The first run sets up a private Python environment in `.venv`, which takes a minute.
+
+On a Mac or Linux, with Python 3.11 or newer:
+
+```
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e .
+python -m beatwash --sim      # no hardware
+python -m beatwash            # with the USB-DMX cable
+```
 
 For a segmented-bar demo on the Stage tab, run `run_sim.bat --pixel-demo`. It uses an
 eight-segment Mega Bar RGBA profile from the catalog and a separate demo show. The
@@ -147,9 +208,15 @@ python -m pytest
 python -m beatwash --sim
 ```
 
+See [CONTRIBUTING.md](CONTRIBUTING.md). Report security problems as described in
+[SECURITY.md](SECURITY.md). What changed in each release is in
+[CHANGELOG.md](CHANGELOG.md).
+
 ## Licence
 
 Beatwash is free software: you can use, study, share and change it under the GNU General
 Public License, version 3 or (at your option) any later version. See `LICENSE`. It is not
 for sale and will always be open source. Third-party code, data and fonts keep their own
 licences; see `THIRD_PARTY.md`.
+
+Beatwash is not affiliated with or endorsed by AlphaTheta (Pioneer DJ) or rekordbox.

@@ -10,3 +10,16 @@ dist/
 /logs/
 /installer/beatwash.ico
 /installer/beatwash.icns
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.log
+/docs/screenshots/
+/bench.json
+/hardware-check.txt
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+.env

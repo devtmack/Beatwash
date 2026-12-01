@@ -1,28 +1,27 @@
-# AGENTS.md: working on Beatwash
+# Working on Beatwash
 
-Instructions for any coding agent working in this repository (Codex, Claude Code, others).
-Read this file before changing anything, and update it in the same PR when a change makes
-it wrong.
+The contributor guide: architecture, how to run and test, the safety rules and the design
+system. It's written to be read by people and by coding agents alike. Read it before
+changing anything, and update it in the same PR when a change makes it wrong.
 
 ## What Beatwash is
 
 Beatwash is a Windows and macOS app that builds DMX light shows live from the music, so a DJ gig
-can run with no lighting operator. The owner, Tyler, DJs on a Pioneer XDJ-XZ. Beatwash
+can run with no lighting operator. It was built around a Pioneer XDJ-XZ. Beatwash
 listens to the XDJ-XZ over Pro DJ Link (track, beat grid, phrases, waveform) and to an
 audio input. It picks and layers effects itself and drives the fixtures through a USB-DMX
 cable. A web control page (laptop, iPad on a travel router's Wi-Fi, or a phone) gives
 direction: look, energy, speed, master, overrides and Kill.
 
 The goal is QLC+-level power, but the show builds itself. It should have a distinctive,
-professional UI that looks like real DJ and lighting hardware, not a generated web app.
+professional UI that looks like real DJ and lighting hardware.
 
-**No deadline (Tyler, Dec 1, 2026).** The Friday gig no longer depends on Beatwash, so the
-goal is to develop the app as far as it can go: effects and transitions, engine smarts, UX
-within the design system, and performance. Bigger changes are welcome. The safety
-invariants below still hold for every change. Hardware isn't in hand yet (the USB-DMX
-cable was due Dec 3), so develop against the simulator.
+Most work happens against the simulator (`--sim`), so you don't need any hardware to
+contribute. The safety invariants below hold for every change.
 
-## Hardware (real facts, keep them right)
+## Reference rig (real facts, keep them right)
+
+The bundled starter show and the hardware tests are built around this rig.
 
 - **DMX interface:** DSD Tech SHRS09B USB-DMX cable. It is an FTDI-style serial "Open
   DMX" interface: 250 kbaud, 8N2, break plus mark-after-break, then 513 bytes. Driven by
@@ -36,12 +35,10 @@ cable was due Dec 3), so develop against the simulator.
     51/29ch (US manual Rev. 12, 2024), 52/30ch (EU Rev. 10) and 50/28ch (early units); check
     the unit's DMX menu. `tests/test_gigbar.py` checks every part in every layout.
 - **DJ gear:** Pioneer XDJ-XZ over Pro DJ Link, with the laptop on ethernet. The code
-  for this is in `beatwash/xdj/` and is based on Tyler's other project, devtmack/foursight.
+  for this is in `beatwash/xdj/` and is based on devtmack/foursight by the same author.
   It also takes 2 to 6 players (CDJ-2000NXS2, CDJ-3000, XDJ-1000MK2) on a DJM mixer.
-- **Laptop:** Windows. Python 3.12. macOS is supported too, for other DJs (see below).
+- **Laptop:** Windows or an Apple Silicon Mac. Python 3.12.
 - **Foggers and hazers are different.** A fogger (hazard `fog`) makes thick bursts: armed each session, short rationed bursts, cooldown and an hourly cap (`FogGuard`). A hazer (hazard `haze`, category Hazer) makes a thin steady haze: its own on/off and level on Live (`Settings.haze`, `haze_level`), no bursts, off at every launch, zeroed by Kill and blackout. A fixture filed as both is a fogger.
-- **Coming:** fog machine and lasers (both are already supported, with safety guards),
-  the iPad as the main console, and plug-in MIDI controllers (already supported).
 
 ## Run, test, CI
 
@@ -62,7 +59,8 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   desktop shortcuts, optional start at sign-in). Every push to main builds it; when
   `__version__` in `beatwash/__init__.py` has no release yet, it tags `v<version>` and
   publishes a GitHub Release with the installer. **Bump `__version__` to ship a new
-  installer.** PRs that touch `installer/` get the installer as a workflow artifact.
+  installer,** and add a `## <version>` section to `CHANGELOG.md`: it becomes the release
+  notes. PRs that touch `installer/` get the installer as a workflow artifact.
 - **In-app updates** (`beatwash/updater.py`): on launch, unless "Check for updates when
   Beatwash starts" is off (`<data dir>/updates.json`) or the app runs with `--sim` or
   `--no-update-check`, Beatwash makes one GET to GitHub's latest-release API with a bare
@@ -77,7 +75,7 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   install or change the setting. The macOS app and source runs get a Download link. The
   asset names must match `release.yml`. Tests and screenshots point the check at a saved
   release with `BEATWASH_UPDATE_FEED=<file.json>`.
-- **macOS app:** the same workflow's `mac-app` job builds `Beatwash.app` from the same spec
+- **macOS app:** the same workflow's `mac-app` job (main and manual runs only, not PRs) builds `Beatwash.app` from the same spec
   (a `BUNDLE` on macOS, with microphone and local-network prompts in its Info.plist),
   smoke-tests it and wraps it in `Beatwash-<version>-mac.dmg`; `publish-mac` attaches the
   .dmg to the version's release. Apple Silicon only (`macos-latest`), and unsigned, so the
@@ -94,8 +92,8 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   which is the PyInstaller bundle root; the spec copies both there. Any new data folder
   must be added to the spec's `datas`, and any new page to the smoke test.
 - The control page is at `http://127.0.0.1:8765` by default.
-- CI (`.github/workflows/tests.yml`) runs on every PR and every push to main, on Windows,
-  Ubuntu and macOS. It runs pytest, then starts the app in sim mode and checks `/api/state` and
+- CI (`.github/workflows/tests.yml`) runs on every PR (Windows and Ubuntu) and every push to
+  main (Windows, Ubuntu and macOS). It runs pytest, then starts the app in sim mode and checks `/api/state` and
   the `/ws` frame stream. Its `lint` job runs `ruff check .` and `mypy` (settings in
   `pyproject.toml`; both skip `beatwash/rekordbox` and `beatwash/xdj/vendor`).
 - `python tools/soak.py --hours 3` runs the real engine and show loop for hours of
@@ -184,7 +182,7 @@ source (rekordbox) shows its state there with no extra UI.
 rekordbox running on this laptop, like rkbx_link does: per deck the tempo, playhead, track
 info text, ANLZ path (so beat grid, phrases and file name), and the master deck. It drives
 the real lights like Pro DJ Link (and Preview only, like any source).
-- **Opt-in** (Tyler, Dec 1, 2026): off by default, turned on in Settings
+- **Opt-in:** off by default, turned on in Settings
   (`POST /api/rekordbox {"enabled": true}`, saved in `rekordbox.json`) or with
   `--rekordbox`. Show `describe()["notice"]` next to the switch.
 - **Read-only, always.** The process handle has VM_READ and QUERY_INFORMATION only. Never
@@ -211,8 +209,8 @@ macOS, `~/.config/beatwash` elsewhere; `system.app_data_base()`):
 
 ## Safety invariants (never break these)
 
-These protect people at a real event. A change that weakens any of them needs Tyler's
-explicit approval in writing.
+These protect people at a real event. A change that weakens any of them needs the
+maintainer's explicit approval in writing.
 
 1. **Kill always works.** Kill (the button, Esc on the control, `/midi`, `/venues`,
    `/outputs` and `/cues` pages, MIDI "Kill all", and a preset's Kill pad)
@@ -243,7 +241,7 @@ explicit approval in writing.
    `Show.compute`. Its laser channels sit at their off value except while lasers are armed
    (rule 4), the engine has them on (drops) and the master is at or above 0.05: then
    `Show.compute` sets `render.LASER_ON` and the laser shows a steady colour with its own
-   slow movement, never its strobe, sound or auto shows (Tyler approved, Dec 1, 2026). A
+   slow movement, never its strobe, sound or auto shows. A
    mode whose laser strobe channel has no "no strobe" range keeps the laser off. Any
    other fixture with a laser channel is a `laser` hazard.
    A strobe panel on such a bar never runs its built-in strobe programs (they would strobe
@@ -286,9 +284,9 @@ faceplate. Use its measured values and visual approach, but **never copy its cod
 Keep Beatwash's own name, logo and branding; never use Pioneer names or logos.
 
 - `DESIGN.md` and `web/tokens.css` define every color, font, size, spacing, border,
-  radius and component state. Tyler approved them on Dec 1, 2026. Every page uses
-  **only** those tokens and components (`web/style.css` maps the main page's markup
-  onto them). Specimen: https://claude.ai/artifact/JjS4QSVp5N1wXPXfYbeyYD
+  radius and component state. Every page uses **only** those tokens and components
+  (`web/style.css` maps the main page's markup onto them). Changing the design system
+  itself needs the maintainer's approval.
 - **Do not invent styles.** No new colors, gradients, glows, shadows, radii, or one-off
   button styles. If an element is missing from DESIGN.md, add it there first, matched to
   a freedj reference, then use it.
@@ -299,12 +297,12 @@ Keep Beatwash's own name, logo and branding; never use Pioneer names or logos.
   disclosure. Kill, blackout, master, and fog and laser arming always stay in view.
   Open a disclosure by itself when it hides a problem (the channel map on an overlap,
   Live's "More settings" names an Off or Test pattern output in its summary).
-- Tyler judges the UI by eye and has rejected "vibe-coded" looks twice. Pages should read
-  as a charcoal faceplate with a black screen inset, like freedj, not as a dashboard.
+- Pages should read as a charcoal faceplate with a black screen inset, like freedj, not as
+  a web dashboard.
 
 ## Licence (GPL-3.0-or-later)
 
-Beatwash is free and always open source, never sold (Tyler, Dec 1, 2026). It is licensed
+Beatwash is free and always open source, never sold. It is licensed
 GPL-3.0-or-later (`LICENSE`).
 
 - New first-party source files start with `SPDX-License-Identifier: GPL-3.0-or-later`
@@ -326,8 +324,6 @@ GPL-3.0-or-later (`LICENSE`).
   directly from the server or MIDI.
 - UI copy: plain words for a DJ, sentence case in prose, and short labels on controls.
 - Every behavior change gets a test. Keep tests fast (the whole suite runs in about 15 s).
-- When writing files from a shell heredoc, watch out for `\n` and `\\` inside string
-  literals; use the editor for those.
 - `ruff check .` and `mypy` must pass. Fix the cause rather than adding `# noqa` or
   `# type: ignore`; mypy warns about ignores that are no longer needed.
 - Save JSON with `system.save_json()`, never a bare `write_text`, so a crash mid-save
@@ -357,36 +353,20 @@ effect and fixture files, and Pro DJ Link packets.
 ## Branches, PRs, merging
 
 - Work on a branch and open a PR against `main`. Never push to main directly.
-- Who merges: outside agents (Duet, ChatGPT, Codex) open PRs and leave them for review;
-  the main Claude reviews and merges them once CI is green on the current head and the PR
-  is mergeable. Claude project threads merge their own PRs once tests pass. Tyler doesn't
-  approve each PR. The exceptions are UI restyles, which wait
-  for Tyler's approval of the design specimen, and anything that touches the safety
-  invariants.
+- Contributors open PRs and leave them for review; a maintainer merges once CI is green on
+  the current head. UI restyles and anything that touches the safety invariants need the
+  maintainer's explicit approval.
 - Use merge commits (the repo's history uses "Merge pull request #N").
 - Rebase on the latest `main` before opening a PR. If GitHub shows "dirty" and CI doesn't
   run, the branch conflicts with main: refetch main and rebase.
-- Several agents work in parallel. Keep PRs focused and say in the PR which files you
-  touched.
+- Several people and agents may work in parallel. Keep PRs focused and say in the PR which
+  files you touched.
 - Never commit secrets, API keys or personal data.
 
-## Roadmap and open work (keep this current)
+## Notes and open work (keep this current)
 
-Done and merged: patch editor and fixture library, live engine with scenes and fills,
-XDJ-XZ link with phrases, per-track intensity score (#18), fog (#19), lasers (#20), iPad
-console access (#21), MIDI controllers (#22), deck-screen UI (#23), AGENTS.md (#26), the
-design system (`DESIGN.md`, `web/tokens.css`, approved by Tyler on Dec 1, 2026) and the
-Live/Patch/Effects rebuild on it (#28), the iPad console at `/console` (#25), the 3D stage
-view (#27), MIDI controller presets with LED feedback at `/midi` (#29, written by
-ChatGPT), the `/midi` link (#30), venue profiles at `/venues` (#31), the one-click
-Windows installer published as a GitHub Release (#32), Art-Net/sACN output (#33), the
-SAFE_LOOK fallback fix (#34), manual cue mode at `/cues` (#35, including the per-track
-cue timeline on the beat grid against rekordbox phrases), the GPL-3.0 relicense (#39),
-Preview only (#40), Beatwash's own rekordbox desktop reader (#41, opt-in switch #44),
-the first-run setup wizard (#42), pixel mapping for the bars (#43, by ChatGPT) and the
-effect editor (#45).
-
-Notes on what's merged:
+What has shipped is in `CHANGELOG.md`. Notes on features whose details don't fit the
+architecture map:
 
 - **3D stage view**: the Stage tab (`web/stage3d.js`). Each fixture is a model of its
   kind (`fixture_kind()` in `fixtures.py`). Placement lives in the show JSON: `x`, `y`,
@@ -418,12 +398,12 @@ Notes on what's merged:
   under `presets`. Learned mappings take priority except preset Kill and Shift. Live's
   Controllers panel links to `/midi`.
 
-When the hardware is in hand:
+Still to verify on real hardware:
 
 - With the cable: run the hardware check (`HARDWARE_BRINGUP.md`) and verify DMX timing on the real
   SHRS09B (the laptop-side timing it prints, ideally against a DMX tester), fixture channel maps, and the XDJ-XZ link (hello packets, PSSI phrase mask,
   PWV3 waveform calibration). Fix whatever that turns up.
-- On Tyler's rekordbox laptop: run `check_rekordbox.bat` with a track playing and
+- On a Windows laptop with rekordbox: run `check_rekordbox.bat` with a track playing and
   check the learned table and the deck readout. Fix whatever that turns up.
 - Not yet verified on a real Mac with hardware: USB-DMX timing, Pro DJ Link, MIDI, sound
   input permission, and the .dmg's first launch.

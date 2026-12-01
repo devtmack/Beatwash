@@ -3,7 +3,7 @@ name: release
 # Builds the Windows installer and the macOS app (.dmg, Apple Silicon) on every push to main
 # and on demand. When main carries a version (beatwash/__init__.py __version__) that has no
 # release yet, it tags v<version> and publishes a GitHub Release with both attached. Pull
-# requests that touch the build get them as workflow artifacts to try before merging.
+# requests that touch the build get the Windows installer as a workflow artifact to try.
 
 on:
   push:
@@ -73,11 +73,18 @@ jobs:
             echo "v$VERSION is already released; bump __version__ to publish a new one."
             exit 0
           fi
+          # Release notes: this version's section of CHANGELOG.md, if it has one.
+          awk -v v="$VERSION" '/^## /{p = ($2 == v)} p && !/^## /' CHANGELOG.md > notes.md || true
+          if [ ! -s notes.md ]; then
+            echo "One-click Windows installer. Download Beatwash-Setup-$VERSION.exe and run it: no Python needed." > notes.md
+          fi
           gh release create "v$VERSION" dist/Beatwash-Setup-$VERSION.exe \
-            --target "$GITHUB_SHA" --title "Beatwash $VERSION" \
-            --notes "One-click Windows installer. Download Beatwash-Setup-$VERSION.exe and run it: no Python needed."
+            --target "$GITHUB_SHA" --title "Beatwash $VERSION" --notes-file notes.md
 
   mac-app:
+    # Built on main and on demand only; pull requests that touch the build get the Windows
+    # installer to try.
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

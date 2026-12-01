@@ -223,7 +223,7 @@ def test_auto_show_mode_is_held_dark(cat):
             assert any(frames[1][:p.mode(mode).footprint]) is lit, (cid, mode)
 
 
-# ---------------------------------------------------------------- armed lasers (Tyler, Dec 1)
+# ---------------------------------------------------------------- armed lasers
 def _laser_channels(m):
     return [ch for ch in m.channels if LASER_KEY.search(ch.key)]
 
@@ -297,7 +297,7 @@ def test_engine_strobe_sets_the_gate():
     assert "STROBE_GATE" in inspect.getsource(LiveEngine.states)
 
 
-# ---------------------------------------------------------------- Tyler's GigBAR Move+ ILS, part by part
+# ---------------------------------------------------------------- the reference rig's GigBAR Move+ ILS, part by part
 MOVE_PLUS = "beatwash:chauvet-dj/gigbar-move-plus-ils"
 
 
