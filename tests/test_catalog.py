@@ -94,7 +94,7 @@ def test_search_ignores_punctuation(cat):
 
 # ------------------------------------------------------------------ fixture model on real profiles
 def test_library_shehds_par_agrees_with_builtin_profile(cat):
-    """Tyler's PAR in the OFL matches the hand-written profile, channel for channel."""
+    """The reference rig's PAR in the OFL matches the hand-written profile, channel for channel."""
     oid = "ofl:shehds/led-flat-par-7x18w-rgbwa-uv-light"
     p = parse_profile("x", cat.profile(oid)).mode("10ch")
     mine = ProfileLibrary().get("shehds-par-7x18-rgbwauv").mode("10ch")

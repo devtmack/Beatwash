@@ -32,7 +32,7 @@ from .show import Show, Source
 
 Ask = Callable[[str], str]
 
-# The rows of HARDWARE_BRINGUP.md's table, in the order Tyler does them. A test keeps the
+# The rows of HARDWARE_BRINGUP.md's table, in the order they are done. A test keeps the
 # two in step.
 STEPS = (
     ("cable", "Cable seen (FTDI USB id)"),
