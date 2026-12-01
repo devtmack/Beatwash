@@ -45,6 +45,17 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
 ```
 
 - On Windows, `run_sim.bat` and `run_beatwash.bat` set up `.venv` and run the app.
+- **Windows installer:** `.github/workflows/release.yml` builds `Beatwash.exe` with
+  PyInstaller (`installer/beatwash.spec`, entry `beatwash/launcher.py`, which restarts the
+  app after a crash and runs the hardware check with `--check`), smoke-tests the exe, then
+  wraps it with Inno Setup (`installer/beatwash.iss`: per-user install, Start menu and
+  desktop shortcuts, optional start at sign-in). Every push to main builds it; when
+  `__version__` in `beatwash/__init__.py` has no release yet, it tags `v<version>` and
+  publishes a GitHub Release with the installer. **Bump `__version__` to ship a new
+  installer.** PRs that touch `installer/` get the installer as a workflow artifact.
+- Frozen-build gotcha: code finds `web/` and `shows/` at `Path(__file__).parent.parent`,
+  which is the PyInstaller bundle root; the spec copies both there. Any new data folder
+  must be added to the spec's `datas`, and any new page to the smoke test.
 - The control page is at `http://127.0.0.1:8765` by default.
 - CI (`.github/workflows/tests.yml`) runs on every PR and every push to main, on Windows
   and Ubuntu. It runs pytest, then starts the app in sim mode and checks `/api/state` and
@@ -96,7 +107,7 @@ User data is stored in `%APPDATA%\beatwash\` (or `~/.config/beatwash` elsewhere)
 These protect people at a real event. A change that weakens any of them needs Tyler's
 explicit approval in writing.
 
-1. **Kill always works.** Kill (the button, Esc on the control and `/midi` pages, MIDI "Kill all", and a preset's Kill pad)
+1. **Kill always works.** Kill (the button, Esc on the control, `/midi` and `/venues` pages, MIDI "Kill all", and a preset's Kill pad)
    zeroes every channel at once, whatever the engine is doing, and stays killed until
    restored. Nothing may bypass `Show.killed`.
 2. **Strobe limits** (`safety.py`): flashes are capped at `MAX_FLASH_HZ` = 10 Hz, with
@@ -117,7 +128,7 @@ explicit approval in writing.
    required set). A preset's Kill only engages; restoring output takes the screen.
 7. **Remote access:** tablets and phones are refused (HTTP 403, WebSocket close 1008)
    until the laptop allows them.
-7. **Nothing that runs during a show** should raise out of the frame loop. Catch errors,
+8. **Nothing that runs during a show** should raise out of the frame loop. Catch errors,
    log them, and keep sending frames.
 
 ## Design system (mandatory for UI work)
@@ -170,8 +181,12 @@ XDJ-XZ link with phrases, per-track intensity score (#18), fog (#19), lasers (#2
 console access (#21), MIDI controllers (#22), deck-screen UI (#23), AGENTS.md (#26), the
 design system (`DESIGN.md`, `web/tokens.css`, approved by Tyler on Dec 1, 2026) and the
 Live/Patch/Effects rebuild on it (#28), the iPad console at `/console` (#25), the 3D stage
-view (#27), and MIDI controller presets with LED feedback at `/midi` (#29, written by
-ChatGPT).
+view (#27), MIDI controller presets with LED feedback at `/midi` (#29, written by
+ChatGPT), the `/midi` link (#30), venue profiles at `/venues` (#31), and the one-click
+Windows installer published as a GitHub Release (#32).
+
+ChatGPT is working on Art-Net/sACN output (`chatgpt/artnet-sacn`) and pixel mapping for
+the bars (`chatgpt/pixel-mapping`); leave those areas to it and review its PRs.
 
 Notes on what's merged:
 

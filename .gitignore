@@ -8,3 +8,4 @@ build/
 dist/
 /shows/*.local.json
 /logs/
+/installer/beatwash.ico

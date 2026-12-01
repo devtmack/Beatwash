@@ -1,0 +1,78 @@
+name: release
+
+# Builds the Windows installer on every push to main and on demand. When main carries a
+# version (beatwash/__init__.py __version__) that has no release yet, it tags v<version>
+# and publishes a GitHub Release with the installer attached. Pull requests that touch
+# the build get the installer as a workflow artifact so it can be tried before merging.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["installer/**", ".github/workflows/release.yml", "beatwash/launcher.py", "pyproject.toml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Version
+        id: v
+        shell: bash
+        run: echo "version=$(python -c 'import re;print(re.search(r"__version__ = \"(.+?)\"", open("beatwash/__init__.py").read())[1])')" >> "$GITHUB_OUTPUT"
+      - name: Install
+        run: python -m pip install . "pyinstaller>=6.16,<7" "pillow>=10"
+      - name: Build Beatwash.exe
+        run: |
+          python installer/make_icon.py
+          pyinstaller --noconfirm --distpath dist --workpath build installer/beatwash.spec
+      - name: Smoke test the built exe
+        shell: bash
+        run: |
+          ./dist/Beatwash/Beatwash.exe --sim --no-browser --no-audio --no-xdj --http-port 8798 > exe.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8798/api/state > state.json; then break; fi
+            sleep 1
+          done
+          python - <<'PY'
+          import json, urllib.request
+          s = json.load(open("state.json"))
+          assert s["source"]["name"] == "live", s["source"]
+          assert s["health"]["errors"] == 0, s["health"]
+          assert len(s["show"]["fixtures"]) == 6
+          for page in ("/", "/venues", "/midi", "/console", "/web/tokens.css"):
+              assert urllib.request.urlopen("http://127.0.0.1:8798" + page).status == 200, page
+          print("exe up with", len(s["profiles"]), "profiles")
+          PY
+          taskkill //F //IM Beatwash.exe || true
+      - name: exe log
+        if: always()
+        shell: bash
+        run: cat exe.log || true
+      - name: Build installer
+        run: iscc /DAppVersion=${{ steps.v.outputs.version }} installer\beatwash.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Beatwash-Setup-${{ steps.v.outputs.version }}
+          path: dist/Beatwash-Setup-*.exe
+      - name: Publish release for a new version
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "v$VERSION is already released; bump __version__ to publish a new one."
+            exit 0
+          fi
+          gh release create "v$VERSION" dist/Beatwash-Setup-$VERSION.exe \
+            --target "$GITHUB_SHA" --title "Beatwash $VERSION" \
+            --notes "One-click Windows installer. Download Beatwash-Setup-$VERSION.exe and run it: no Python needed."
