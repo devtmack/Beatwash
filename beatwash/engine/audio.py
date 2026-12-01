@@ -360,7 +360,7 @@ class BeatTracker:
         if len(self._bars) < 2:
             return
         raw, clear = self._classify(cur, bars_in)
-        on_grid = abs(bars_in - 4 * round(bars_in / 4)) < 0.5
+        on_grid = abs(bars_in - 8 * round(bars_in / 8)) < 0.5
         tempo = min(1.0, self.confidence * 1.5)
         if raw == cur:
             self._pending = None
@@ -372,7 +372,7 @@ class BeatTracker:
             start = bar_beat - 4.0 if not self._pending or self._pending[0] != raw else self._pending[1]
             if raw == "drop":
                 start = bar_beat - 4.0
-            grid = self.section_start + 16.0 * round((start - self.section_start) / 16.0)
+            grid = self.section_start + 32.0 * round((start - self.section_start) / 32.0)
             if abs(start - grid) <= 4.0:             # within a bar of the grid: snap to it
                 start = grid
             self.section = raw
