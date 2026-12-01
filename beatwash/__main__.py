@@ -97,7 +97,10 @@ def main(argv=None) -> int:
     from .remote import RemoteAccess
     remote = RemoteAccess(data_dir() / "remote.json", port=args.http_port,
                           listening_on_network=args.host not in ("127.0.0.1", "localhost"))
-    app = create_app(show, user_profiles, engine_sources(show), engine=engine, remote=remote)
+    from .midi import Midi
+    midi = Midi(show, engine, data_dir() / "midi.json")
+    midi.start()
+    app = create_app(show, user_profiles, engine_sources(show), engine=engine, remote=remote, midi=midi)
     show.set_source({"live": engine, "test": TestPattern(), "idle": Idle()}[args.start])
     show.start()
 
@@ -120,6 +123,7 @@ def main(argv=None) -> int:
             src.stop()
         keep_awake(False)
         remote.stop()
+        midi.stop()
     return 0
 
 

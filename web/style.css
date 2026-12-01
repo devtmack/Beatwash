@@ -234,3 +234,13 @@ tr.bad td{background:rgba(217,68,63,.12)}
   main > .cols{display:contents}
   main > .cols > [aria-label="Direction"]{grid-column:2;grid-row:1 / span 8;position:sticky;top:12px}
 }
+
+/* MIDI controllers */
+.midi{display:grid;gap:10px}
+.midilearn{align-items:end;gap:10px;flex-wrap:wrap}
+.midilearn .note{font-size:13px;flex:1;min-width:16ch;align-self:center}
+#midilearn[aria-pressed="true"]{background:var(--raised);border-color:var(--armed);color:var(--armed)}
+.maps{list-style:none;margin:0;padding:0;display:grid;gap:2px}
+.maps li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:center;padding:6px 8px;background:var(--raised);border-radius:2px}
+.maps small{color:var(--muted)}
+.maps:empty{display:none}
