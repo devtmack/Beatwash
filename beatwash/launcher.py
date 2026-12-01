@@ -8,6 +8,7 @@ Thursday hardware check. Every other argument goes to ``python -m beatwash``.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import time
@@ -38,7 +39,9 @@ def main(argv=None) -> int:
         return run([a for a in args if a != CHILD])
     extra: list = []
     while True:
-        child = subprocess.Popen([sys.executable, CHILD, *extra, *args])
+        # The child learns this pid so an update can wait for both to close before installing.
+        child = subprocess.Popen([sys.executable, CHILD, *extra, *args],
+                                 env={**os.environ, "BEATWASH_LAUNCHER_PID": str(os.getpid())})
         try:
             code = child.wait()
         except KeyboardInterrupt:

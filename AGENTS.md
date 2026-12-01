@@ -63,6 +63,20 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   `__version__` in `beatwash/__init__.py` has no release yet, it tags `v<version>` and
   publishes a GitHub Release with the installer. **Bump `__version__` to ship a new
   installer.** PRs that touch `installer/` get the installer as a workflow artifact.
+- **In-app updates** (`beatwash/updater.py`): on launch, unless "Check for updates when
+  Beatwash starts" is off (`<data dir>/updates.json`) or the app runs with `--sim` or
+  `--no-update-check`, Beatwash makes one GET to GitHub's latest-release API with a bare
+  `User-Agent: Beatwash` and nothing else: no version, ids or telemetry, and a failure is
+  silent. A newer release shows "Beatwash X.Y available" on Live (`#update`). The Windows
+  build downloads `Beatwash-Setup-<ver>.exe` (only from this repo's release downloads,
+  checked against the SHA-256 GitHub publishes for the asset), then closes and a hidden
+  PowerShell waits for the app and its launcher (`BEATWASH_LAUNCHER_PID`) to exit before
+  opening the installer. **It never closes a show unasked:** while a cable or network
+  output is sending and the show isn't killed, idle or in Preview only,
+  `/api/updates/install` answers `needs_confirm` and Live asks first. Only the laptop can
+  install or change the setting. The macOS app and source runs get a Download link. The
+  asset names must match `release.yml`. Tests and screenshots point the check at a saved
+  release with `BEATWASH_UPDATE_FEED=<file.json>`.
 - **macOS app:** the same workflow's `mac-app` job builds `Beatwash.app` from the same spec
   (a `BUNDLE` on macOS, with microphone and local-network prompts in its Info.plist),
   smoke-tests it and wraps it in `Beatwash-<version>-mac.dmg`; `publish-mac` attaches the
@@ -149,6 +163,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/venues.py` | Venue profiles: a whole rig per gig (patch, stage, group levels, look/energy/speed/fills, MIDI presets, cues and playbacks) in `<data dir>/venues/*.json`; page `/venues` (`web/venues.*`), linked from the Patch view |
 | `beatwash/setup.py`, `setup_api.py` | First-run setup wizard: `SetupFlow` (steps welcome, output, fixtures, place, test, save; saved in `<data dir>/setup.json`; runs on first launch, every step skippable), music and output detection, `plan()` auto-addressing with overlap warnings, `build_patch()`, and the `SetupTest` source (colour sweep and stage-order chase, never fog or lasers). Routes `/api/setup/*`; UI is the `#setup` view in `web/setup.*`, re-run from Live > More settings > Music and output |
 | `beatwash/remote.py` | Tablet and phone access: pairing (QR one-time code or PIN), device tokens, lock, `beatwash.local` mDNS |
+| `beatwash/updater.py` | Update check on launch against GitHub Releases, the Live notice's API (`/api/updates`), and installing the Windows build once Beatwash has closed |
 | `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
 | `beatwash/system.py` | Log file, keep awake, single instance, and `save_json()`: every settings file is saved through it (write beside, then swap) |
 | `beatwash/outputs/` | Dedicated USB, Art-Net and sACN workers, ArtPoll discovery, and the simulator. `routing.py` applies the show's `output_routing` dict. |
