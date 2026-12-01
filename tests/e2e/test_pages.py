@@ -171,3 +171,21 @@ def test_console_look(page, sim):
     want = pads.nth(2).get_attribute("data-look")
     pads.nth(2).click()
     sim.wait(lambda: look(sim) == want, what="look change from the console")
+
+
+def test_pair_a_device_by_pin(page, sim):
+    """The Live page's Pair a device shows a PIN; typing it on /pair pairs and opens the console."""
+    open_page(page, sim, "live")
+    r = sim.call("POST", "/api/remote/pairing", {"on": True})
+    if not r.get("pairing"):
+        sim.call("POST", "/api/remote/pairing", {"on": False})
+        pytest.skip("this machine has no network address to pair over")
+    pin = r["pairing"]["pin"]
+    page.goto(sim.base + "/pair")
+    page.fill("#pin", pin)
+    page.click("#f button")
+    page.wait_for_url("**/console", timeout=10_000)
+    devices = sim.call("GET", "/api/remote")["devices"]
+    assert len(devices) == 1 and sim.call("GET", "/api/remote")["pairing"] is None
+    sim.call("POST", "/api/remote/revoke", {"id": devices[0]["id"]})
+    assert page.errors == [], page.errors

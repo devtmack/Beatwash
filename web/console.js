@@ -34,8 +34,9 @@
       else if (m.t === "pong") { lastPong = Date.now(); rtt = Date.now() - m.c; renderLink(); }
       else if (m.t === "ack" && !m.ok) toast(m.error || "Beatwash didn't take that.");
     };
-    ws.onclose = function () {
+    ws.onclose = function (ev) {
       if (sock !== ws) return;
+      if (ev.code === 4401) { location.replace("/pair"); return; }     // this device isn't paired (any more)
       sock = null; rtt = null; releaseAll(false);
       $("nolink").hidden = false; renderLink();
       setTimeout(connect, retryMs);
@@ -74,7 +75,7 @@
   var holds = {};       // key -> element
   function press(btn, fn) {
     btn.addEventListener("pointerdown", function (e) {
-      if (btn.disabled || locked && btn.id !== "kill" && btn.id !== "lock") return;
+      if (btn.disabled || frozen() && btn.id !== "kill" && btn.id !== "lock") return;
       e.preventDefault();
       btn.classList.add("is-down");
       fn(e);
@@ -85,7 +86,7 @@
   }
   function holdKey(btn, key) {
     function on(e) {
-      if (btn.disabled || locked) return;
+      if (btn.disabled || frozen()) return;
       e.preventDefault();
       try { btn.setPointerCapture(e.pointerId); } catch (_) {}
       btn.classList.add("is-down");
@@ -204,7 +205,7 @@
     // Relative drag: the cap never jumps to the finger, so brushing a strip can't slam a level.
     var y0 = 0, v0 = 0;
     tr.addEventListener("pointerdown", function (e) {
-      if (locked) return;
+      if (frozen()) return;
       e.preventDefault();
       try { tr.setPointerCapture(e.pointerId); } catch (_) {}
       f.dragging = true; tr.classList.add("drag"); y0 = e.clientY; v0 = f.value;
@@ -278,13 +279,26 @@
   holdToConfirm(killBtn, $("killhold"), 1000, function () { return S && S.killed; }, function () { send({t: "kill", on: false}); });
 
   // Lock: one touch locks; a one-second hold unlocks. Kill keeps working while locked.
-  var locked = false;
+  // The laptop can also lock every tablet ("Lock remote control"); then only Kill works.
+  var locked = false, remoteLocked = false;
+  function frozen() { return locked || remoteLocked; }
+  function showLock() {
+    $("lock").classList.toggle("is-on", locked);
+    $("lockcover").hidden = !frozen();
+    $("desk").classList.toggle("locked", frozen());
+    $("lockwhy").textContent = locked ? "Hold Lock for a second to unlock. Kill still works."
+      : "Locked on the laptop. Kill still works.";
+  }
   function setLocked(on) {
     locked = on;
     if (on) releaseAll(true);
-    $("lock").classList.toggle("is-on", on);
-    $("lockcover").hidden = !on;
-    $("desk").classList.toggle("locked", on);
+    showLock();
+  }
+  function setRemoteLocked(on) {
+    if (on === remoteLocked) return;
+    remoteLocked = on;
+    if (on) releaseAll(true);
+    showLock();
   }
   $("lock").addEventListener("pointerdown", function (e) { if (!locked) { e.preventDefault(); setLocked(true); } });
   holdToConfirm($("lock"), $("lockhold"), 1000, function () { return locked; }, function () { setLocked(false); });
@@ -411,6 +425,8 @@
       (las.on ? "Running now · " : "Armed · drops only · ") + Math.round(las.left_s / 60) + " min left";
     $("laserstat").classList.toggle("armed", !!st.laser);
     if (!hasLaser || st.laser) $("laserconfirm").hidden = true;
+
+    setRemoteLocked(!!S.remote_locked);
 
     // kill
     on(killBtn, S.killed, "is-danger"); on(killBtn, S.killed, "is-blink");

@@ -79,13 +79,15 @@ Art-Net send a final zero frame and sACN terminates the stream.
 ### Running it from an iPad
 
 Put the laptop and the iPad on the same Wi-Fi (a travel router works well at gigs). On
-the laptop's Live page, turn on **Allow tablets and phones** under Tablets and phones,
-then scan the QR code with the iPad's camera, or open `http://beatwash.local:8765/console`.
+the laptop's Live page, press **Pair a device** under Tablets and phones, then scan the QR
+code with the iPad's camera, or open `http://<laptop>:8765/pair` on the iPad and type the
+6-digit PIN. Each device pairs once and stays paired until you press **Revoke** next to it.
 That opens the console: looks, colour override, group faders with flash, energy, speed,
 flash/strobe/blackout, fog and laser arming, and kill. Held keys let go by themselves if the
 iPad drops off the Wi-Fi, and the lights keep running on the laptop whatever the iPad does. In
-Safari, Share > Add to Home Screen makes it a full-screen app. Until that switch is on,
-only the laptop itself is answered. The page needs no internet: fonts are bundled.
+Safari, Share > Add to Home Screen makes it a full-screen app. Devices that aren't paired
+get only the pairing page. **Lock remote control** leaves paired devices able to watch and
+hit Kill, nothing else. The page needs no internet: fonts are bundled.
 
 ### Using a MIDI controller
 
