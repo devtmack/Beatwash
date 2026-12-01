@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .fixtures import Mode, ProfileLibrary
+from .render import CURVES
 from .outputs.routing import parse_routing
 from .system import save_json
 
@@ -32,6 +33,7 @@ class PatchedFixture:
     z: Optional[float] = None        # height in metres for fixtures on a stand
     aim_pan: float = 0.0             # degrees the body is turned, 0 = facing the room
     aim_tilt: Optional[float] = None  # degrees below level for fixed lights (90 = straight down)
+    curve: str = "linear"            # brightness curve: linear, soft, medium or deep (render.CURVES)
 
     def channels(self, lib: ProfileLibrary) -> Mode:
         return lib.get(self.profile).mode(self.mode)
@@ -78,6 +80,8 @@ def _fixture_from_dict(d: dict) -> PatchedFixture:
     if f.aim_tilt is not None:
         f.aim_tilt = max(-90.0, min(90.0, float(f.aim_tilt)))
     f.aim_pan = float(f.aim_pan or 0.0) % 360.0
+    if f.curve not in CURVES:
+        f.curve = "linear"
     return f
 
 
