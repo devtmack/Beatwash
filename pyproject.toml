@@ -18,6 +18,8 @@ dependencies = [
   "sounddevice>=0.4.6",
   "construct==2.10.70",
   "psutil>=5.9",
+  "segno>=1.6",                # QR code for joining from a tablet
+  "zeroconf>=0.130",           # beatwash.local on the network
 ]
 
 [project.optional-dependencies]

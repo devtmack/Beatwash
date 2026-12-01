@@ -2,11 +2,17 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1a1b1d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Beatwash">
 <title>Beatwash</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/web/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/web/apple-touch-icon.png">
+<link rel="preload" href="/web/fonts/plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/web/style.css">
 </head>
 <body>
@@ -93,6 +99,18 @@
       <div class="row" id="sources"></div>
       <label class="f">Music from<select id="musicsel"></select></label>
       <label class="f">Sound input<select id="audiosel"></select></label>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="Tablets and phones" id="remotepanel">
+    <div class="ph"><h2>Tablets and phones</h2><span>Run the show from an iPad on the same Wi-Fi</span></div>
+    <div class="pb remote">
+      <div class="remotetext">
+        <label class="switch"><input type="checkbox" id="remoteallow"> Allow tablets and phones</label>
+        <p class="note" id="remotenote"></p>
+        <ul class="urls" id="remoteurls"></ul>
+      </div>
+      <div class="qr" id="remoteqr" hidden></div>
     </div>
   </section>
 </main>

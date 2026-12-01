@@ -11,22 +11,40 @@ import base64
 from pathlib import Path
 from typing import List, Optional
 
-from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .catalog import Catalog, profile_key
 from .fixtures import parse_profile
 from .outputs import list_serial_ports
 from .patch import Patch, PatchedFixture
+from .remote import RemoteAccess
 from .show import Idle, Show, TestPattern
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
+NOT_ALLOWED = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>Beatwash</title><body style="font:17px/1.5 system-ui;background:#1a1b1d;color:#eee;padding:24px;max-width:36em">
+<h1 style="font-size:22px">Beatwash isn't open to other devices yet</h1>
+<p>On the laptop running Beatwash, open the Live page and turn on <b>Allow tablets and phones</b>
+under Tablets and phones. Then reload this page.</p></body>"""
+
+
 def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict] = None, engine=None,
-               catalog: Optional[Catalog] = None) -> FastAPI:
+               catalog: Optional[Catalog] = None, remote: Optional[RemoteAccess] = None) -> FastAPI:
     app = FastAPI(title="Beatwash", docs_url=None, redoc_url=None)
+    remote = remote or RemoteAccess(None, listening_on_network=False, announce=False)
+
+    @app.middleware("http")
+    async def only_allowed_devices(request: Request, call_next):
+        host = request.client.host if request.client else None
+        if not remote.permits(host):
+            if request.url.path.startswith("/api/"):
+                return JSONResponse({"detail": "Tablets and phones aren't allowed yet"}, status_code=403)
+            return HTMLResponse(NOT_ALLOWED, status_code=403)
+        return await call_next(request)
     catalog = catalog or Catalog()
     sources = {"idle": Idle, "test": TestPattern}
     sources.update(extra_sources or {})
@@ -88,6 +106,19 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         return FileResponse(WEB_DIR / "index.html")
 
     app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
+
+    @app.get("/manifest.webmanifest")
+    def manifest():
+        return FileResponse(WEB_DIR / "manifest.webmanifest", media_type="application/manifest+json")
+
+    @app.get("/api/remote")
+    def get_remote():
+        return remote.describe()
+
+    @app.post("/api/remote")
+    def set_remote(data: dict = Body(...)):
+        remote.set_allowed(bool(data.get("allowed")))
+        return remote.describe()
 
     @app.get("/api/state")
     def get_state():
@@ -253,9 +284,16 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
 
     @app.websocket("/ws")
     async def ws(sock: WebSocket):
+        host = sock.client.host if sock.client else None
+        if not remote.permits(host):
+            await sock.close(code=1008)
+            return
         await sock.accept()
         try:
             while True:
+                if not remote.permits(host):        # access was switched off
+                    await sock.close(code=1008)
+                    return
                 frames = show.frames
                 await sock.send_json({
                     "t": "frame",

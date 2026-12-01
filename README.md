@@ -22,7 +22,15 @@ input. Pick a different input (a line-in or USB interface) on the Live page, or 
 tracker, which is handy for testing at home.
 
 Other options: `--artnet 127.0.0.1` also sends Art-Net (for visualizers or network
-nodes), `--host 0.0.0.0` lets a phone on the same network open the control page.
+nodes), `--host 127.0.0.1` keeps the control page to this laptop only.
+
+### Running it from an iPad
+
+Put the laptop and the iPad on the same Wi-Fi (a travel router works well at gigs). On
+the laptop's Live page, turn on **Allow tablets and phones** under Tablets and phones,
+then scan the QR code with the iPad's camera, or open `http://beatwash.local:8765`. In
+Safari, Share > Add to Home Screen makes it a full-screen app. Until that switch is on,
+only the laptop itself is answered. The page needs no internet: fonts are bundled.
 
 ## How it fits together
 
