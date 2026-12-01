@@ -78,6 +78,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/controls.py` | `change_engine()`: the single place settings change; shared by the web API and MIDI |
 | `beatwash/midi.py` | MIDI controllers: hot-plug, learn mode, mappings in `midi.json` |
 | `beatwash/midi_presets.py` | Built-in controller presets (`beatwash/presets/midi/*.json`), picked per port on `/midi`; each must map exactly the required action set and never arming |
+| `beatwash/venues.py` | Venue profiles: a whole rig per gig (patch, stage, group levels, look/energy/speed/fills, MIDI presets) in `<data dir>/venues/*.json`; page `/venues` (`web/venues.*`), linked from the Patch view |
 | `beatwash/remote.py` | Tablet and phone access: allow-list, QR code, `beatwash.local` mDNS |
 | `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
 | `beatwash/outputs/` | `opendmx.py` (the USB cable), `artnet.py`, `fake.py` (simulator) |
@@ -109,10 +110,12 @@ explicit approval in writing.
    (`confirm_above_heads` in the API). Arming is never saved and lapses after
    `LASER_ARM_MAX_S` = 6 h. Lasers only switch into their own sound-active mode during
    drops, and only while the master is at or above 0.05.
-5. **Arming fog or lasers is never mappable to MIDI**; it takes the screen. Presets may
+5. **Venue files never carry arming or momentary state.** `venues.clean_engine` keeps only
+   look, energy, speed, fills and group levels; loading a venue never clears Kill.
+6. **Arming fog or lasers is never mappable to MIDI**; it takes the screen. Presets may
    not include arming either (`midi_presets.load_presets` rejects any action outside the
    required set). A preset's Kill only engages; restoring output takes the screen.
-6. **Remote access:** tablets and phones are refused (HTTP 403, WebSocket close 1008)
+7. **Remote access:** tablets and phones are refused (HTTP 403, WebSocket close 1008)
    until the laptop allows them.
 7. **Nothing that runs during a show** should raise out of the frame loop. Catch errors,
    log them, and keep sending frames.

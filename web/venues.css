@@ -1,0 +1,26 @@
+/* Venues page: layout only. Every colour, face and type style comes from tokens.css. */
+body{margin:0;min-height:100vh}
+.v-top{display:flex;align-items:center;gap:var(--bw-3);padding:var(--bw-3) var(--bw-4)}
+.v-top .bw-caption{flex:1;margin:0}
+.v-main{max-width:60rem;margin:0 auto var(--bw-6);padding-bottom:var(--bw-4)}
+.v-main h1{margin:0}
+.v-main>.bw-banner{margin:var(--bw-3) var(--bw-4) 0}
+.v-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--bw-4);padding:var(--bw-4)}
+.v-cols .bw-bracket,.v-new .bw-bracket{margin:0 0 var(--bw-2)}
+.bw-list>li small{margin-left:auto;font-size:var(--bw-fs-caption);color:inherit;opacity:.7}
+.v-empty{margin:0;color:var(--bw-dim)}
+.v-detail{display:grid;gap:var(--bw-3);align-content:start}
+.v-detail p{margin:0}
+.v-field{display:grid;gap:var(--bw-1)}
+.v-readouts{display:grid;grid-template-columns:1fr 1fr;gap:var(--bw-1)}
+.v-keys{display:flex;flex-wrap:wrap;gap:var(--bw-1)}
+.v-new{padding:0 var(--bw-4)}
+.v-new>p{margin:var(--bw-2) 0 0}
+.v-row{display:flex;flex-wrap:wrap;gap:var(--bw-1)}
+.v-row .bw-input{flex:1 1 14rem}
+dialog.bw-modal::backdrop{background:var(--bw-screen);opacity:.7}
+dialog.bw-modal p{margin:0}
+@media (max-width:720px){.v-cols{grid-template-columns:1fr}}
+[hidden]{display:none!important}
+dialog.bw-modal:not([open]){display:none}
+.bw-list>li{box-sizing:border-box}

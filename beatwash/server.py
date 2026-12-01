@@ -34,7 +34,8 @@ under Tablets and phones. Then reload this page.</p></body>"""
 
 
 def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict] = None, engine=None,
-               catalog: Optional[Catalog] = None, remote: Optional[RemoteAccess] = None, midi=None) -> FastAPI:
+               catalog: Optional[Catalog] = None, remote: Optional[RemoteAccess] = None, midi=None,
+               venues=None) -> FastAPI:
     app = FastAPI(title="Beatwash", docs_url=None, redoc_url=None)
     remote = remote or RemoteAccess(None, listening_on_network=False, announce=False)
 
@@ -118,6 +119,10 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def midi_page():
         return FileResponse(WEB_DIR / "midi.html")
 
+    @app.get("/venues")
+    def venues_page():
+        return FileResponse(WEB_DIR / "venues.html")
+
     app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
 
     @app.get("/manifest.webmanifest")
@@ -167,6 +172,65 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def midi_clear():
         need_midi().clear()
         return midi.describe()
+
+    def need_venues():
+        if venues is None:
+            raise HTTPException(400, "Venue profiles aren't available")
+        return venues
+
+    def venue_call(fn, *args):
+        try:
+            return fn(*args)
+        except KeyError:
+            raise HTTPException(404, "No such venue") from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.get("/api/venues")
+    def list_venues():
+        return need_venues().describe()
+
+    @app.post("/api/venues")
+    def save_venue(data: dict = Body(...)):
+        v = need_venues()
+        vid = venue_call(v.save_current, data.get("name", ""), str(data.get("id", "") or ""))
+        return {**v.describe(), "id": vid}
+
+    @app.post("/api/venues/import")
+    def import_venue(data: dict = Body(...)):
+        v = need_venues()
+        vid = venue_call(v.import_, data)
+        return {**v.describe(), "id": vid}
+
+    @app.post("/api/venues/{vid}/load")
+    def load_venue(vid: str):
+        v = need_venues()
+        venue_call(v.load, vid)
+        return {**v.describe(), "id": vid}
+
+    @app.post("/api/venues/{vid}/duplicate")
+    def duplicate_venue(vid: str, data: dict = Body(default={})):
+        v = need_venues()
+        new = venue_call(v.duplicate, vid, str((data or {}).get("name", "") or ""))
+        return {**v.describe(), "id": new}
+
+    @app.put("/api/venues/{vid}")
+    def rename_venue(vid: str, data: dict = Body(...)):
+        v = need_venues()
+        venue_call(v.rename, vid, data.get("name", ""))
+        return {**v.describe(), "id": vid}
+
+    @app.delete("/api/venues/{vid}")
+    def delete_venue(vid: str):
+        v = need_venues()
+        venue_call(v.delete, vid)
+        return v.describe()
+
+    @app.get("/api/venues/{vid}/export")
+    def export_venue(vid: str):
+        data = venue_call(need_venues().export, vid)
+        return JSONResponse(data, headers={
+            "Content-Disposition": f'attachment; filename="{vid}.beatwash-venue.json"'})
 
     @app.get("/api/state")
     def get_state():

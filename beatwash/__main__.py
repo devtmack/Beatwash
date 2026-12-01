@@ -100,7 +100,10 @@ def main(argv=None) -> int:
     from .midi import Midi
     midi = Midi(show, engine, data_dir() / "midi.json")
     midi.start()
-    app = create_app(show, user_profiles, engine_sources(show), engine=engine, remote=remote, midi=midi)
+    from .venues import VenueStore
+    venues = VenueStore(data_dir() / "venues", show, engine=engine, midi=midi, user_profile_dir=user_profiles)
+    app = create_app(show, user_profiles, engine_sources(show), engine=engine, remote=remote, midi=midi,
+                     venues=venues)
     show.set_source({"live": engine, "test": TestPattern(), "idle": Idle()}[args.start])
     show.start()
 

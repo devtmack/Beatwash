@@ -244,6 +244,22 @@ class Midi:
             self._save()
             self._open_feedback(port)
 
+    def apply_presets(self, presets: dict) -> None:
+        """Replace every port's preset choice (a venue load). Ports needn't be plugged in;
+        unknown preset ids are skipped."""
+        with self._lock:
+            wanted = {str(port): str(p) for port, p in (presets or {}).items() if p in self.presets}
+            if wanted == self.selected:
+                return
+            for port in set(self.selected) | set(wanted):
+                if self.selected.get(port, "") != wanted.get(port, "") and port in self.ports:
+                    self._release_port(port)
+                    self._close_feedback(port)
+            self.selected = wanted
+            self._save()
+            for port in wanted:
+                self._open_feedback(port)
+
     def unmap(self, key: str) -> None:
         with self._lock:
             self.mapping.pop(key, None)
