@@ -139,9 +139,9 @@ class RemoteAccess:
 
     def describe(self, with_qr: bool = True) -> dict:
         addrs = lan_addresses() if self.listening_on_network else []
-        urls = [{"url": f"http://{a['ip']}:{self.port}/", "iface": a["iface"]} for a in addrs if a["private"]]
+        urls = [{"url": f"http://{a['ip']}:{self.port}/console", "iface": a["iface"]} for a in addrs if a["private"]]
         d = {"allowed": self.allowed, "network": self.listening_on_network, "urls": urls,
-             "local_name": f"http://{HOSTNAME}.local:{self.port}/" if self.announcer and self.announcer.running else "",
+             "local_name": f"http://{HOSTNAME}.local:{self.port}/console" if self.announcer and self.announcer.running else "",
              "qr": ""}
         if with_qr and urls:
             d["qr"] = qr_svg(urls[0]["url"])

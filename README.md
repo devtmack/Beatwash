@@ -28,7 +28,10 @@ nodes), `--host 127.0.0.1` keeps the control page to this laptop only.
 
 Put the laptop and the iPad on the same Wi-Fi (a travel router works well at gigs). On
 the laptop's Live page, turn on **Allow tablets and phones** under Tablets and phones,
-then scan the QR code with the iPad's camera, or open `http://beatwash.local:8765`. In
+then scan the QR code with the iPad's camera, or open `http://beatwash.local:8765/console`.
+That opens the console: looks, colour override, group faders with flash, energy, speed,
+flash/strobe/blackout, fog and laser arming, and kill. Held keys let go by themselves if the
+iPad drops off the Wi-Fi, and the lights keep running on the laptop whatever the iPad does. In
 Safari, Share > Add to Home Screen makes it a full-screen app. Until that switch is on,
 only the laptop itself is answered. The page needs no internet: fonts are bundled.
 

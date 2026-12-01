@@ -155,6 +155,9 @@ class Settings:
     fills: bool = True        # react to rekordbox drum fills
     fog: bool = False         # fog armed; never saved, so every launch starts disarmed
     laser: bool = False       # lasers armed (after a confirmation); never saved, lapses after 6 h
+    color: str = ""           # colour override (#rrggbb) over the look; "" follows the look. Never saved
+    groups: Dict[str, float] = field(default_factory=dict)   # per fixture group level 0..1 (missing = full). Never saved
+    flash_groups: List[str] = field(default_factory=list)    # groups flashed full white while held
 
     # Only the choices that should survive a restart. hold/strobe/blackout/flash are momentary.
     SAVED = ("look", "energy", "music", "fills")
@@ -209,6 +212,7 @@ class LiveEngine(Source):
         self._last_move = 0.0
         self.rng = random.Random(seed)
         self.scene: Optional[Scene] = None
+        self.last_out: Dict[str, LightState] = {}   # the last frame's states, for the console's meters
         self.music = MusicState()
         self.active_music = "none"
         self._last_recipe: Dict[str, int] = {}
@@ -406,6 +410,7 @@ class LiveEngine(Source):
                 on = (m.beat * max_per_beat(m.bpm, 4) if m.bpm else now * 8) % 1.0 < 0.35
                 for st in out.values():
                     st.color, st.intensity, st.uv, st.amber = (1.0, 1.0, 1.0), (1.0 if on else 0.0), 0.0, 0.0
+            self._groups(order, out)
             fog = self._fog(m, section, now)
             self.laser_on = self._laser(m, section, now)
             for st in out.values():
@@ -415,7 +420,27 @@ class LiveEngine(Source):
             if self.settings.blackout:
                 for st in out.values():
                     st.intensity = 0.0
+            self.last_out = out
             return out
+
+    def _groups(self, order, out) -> None:
+        """Group faders scale their fixtures (a fixture in several groups takes the lowest),
+        and a held group flash puts that group at full white over everything else."""
+        levels, flashing = self.settings.groups, set(self.settings.flash_groups)
+        if not levels and not flashing:
+            return
+        for f in order:
+            st = out.get(f.id)
+            if st is None:
+                continue
+            if flashing.intersection(f.groups):
+                st.color, st.intensity, st.uv, st.amber = (1.0, 1.0, 1.0), 1.0, 0.0, 0.0
+                continue
+            k = min((levels.get(g, 1.0) for g in f.groups), default=1.0)
+            if k < 1.0:
+                st.intensity *= k
+                st.uv *= k
+                st.amber *= k
 
     def _laser(self, m: MusicState, section: str, now: float) -> bool:
         """Lasers run (their own sound show) only during drops, only when armed, never in
@@ -508,6 +533,14 @@ class LiveEngine(Source):
         return d
 
     def palette(self, m: MusicState):
+        if self.settings.color:
+            try:
+                c = hex_rgb(self.settings.color)
+            except ValueError:
+                c = None
+            if c:
+                # One colour everywhere; a darker shade keeps two-colour effects readable.
+                return [c, tuple(v * 0.55 for v in c), c]
         if self.settings.look == KEY_LOOK:
             pal = key_palette(m.track.key) if m.playing else None
             if pal:
