@@ -180,7 +180,7 @@ In progress:
    `mount` (floor, stand, truss, or empty for automatic), `z` (stand height in metres),
    `aim_pan`, `aim_tilt`, and a `stage` block with the room size. Chases follow `x`.
    The view only reads frames; it never changes output except Flash and saving positions.
-   Its chrome uses the current tokens and moves to `web/tokens.css` with everything else.
+   Its chrome is built only from `web/tokens.css` classes; the scene draws on `--bw-screen`.
 
 Before Friday:
 

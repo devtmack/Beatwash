@@ -59,42 +59,43 @@ function h(tag, cls, text) {
 
 function buildUI() {
   root.textContent = "";
-  const sec = h("section", "s3");
+  const sec = h("section", "s3 bw");
   sec.setAttribute("aria-label", "Stage in 3D");
   const bar = h("div", "s3-bar");
-  const views = h("div", "s3-seg");
+  const views = h("div", "s3-group bw-keys");
   views.setAttribute("role", "group"); views.setAttribute("aria-label", "Camera");
   [["front", "Front"], ["top", "Top"], ["side", "Side"], ["dj", "DJ"]].forEach(([k, label]) => {
-    const b = h("button", "", label); b.dataset.view = k; b.onclick = () => setView(k, true); views.appendChild(b);
+    const b = h("button", "bw-key small", label); b.dataset.view = k; b.onclick = () => setView(k, true); views.appendChild(b);
   });
-  const edit = h("button", "s3-tog", "Move fixtures"); edit.onclick = () => { prefs.edit = !prefs.edit; savePrefs(); syncBar(); };
-  const labels = h("button", "s3-tog", "Labels"); labels.onclick = () => { prefs.labels = !prefs.labels; savePrefs(); syncBar(); };
+  const edit = h("button", "bw-key small", "Move fixtures"); edit.onclick = () => { prefs.edit = !prefs.edit; savePrefs(); syncBar(); };
+  const labels = h("button", "bw-key small", "Labels"); labels.onclick = () => { prefs.labels = !prefs.labels; savePrefs(); syncBar(); };
   const hazeBox = h("label", "s3-haze");
-  hazeBox.appendChild(h("span", "", "Haze"));
+  hazeBox.appendChild(h("span", "bw-caption", "Haze"));
   const haze = document.createElement("input");
+  haze.className = "bw-fader";
   haze.type = "range"; haze.min = "0"; haze.max = "100"; haze.value = String(Math.round(prefs.haze * 100));
   haze.setAttribute("aria-label", "Haze in the room");
   haze.oninput = () => { prefs.haze = haze.value / 100; savePrefs(); };
   hazeBox.appendChild(haze);
-  const detail = h("div", "s3-seg");
+  const detail = h("div", "s3-group bw-keys");
   detail.setAttribute("role", "group"); detail.setAttribute("aria-label", "Detail");
   [["high", "High detail"], ["low", "Low detail"]].forEach(([k, label]) => {
-    const b = h("button", "", label); b.dataset.detail = k; b.onclick = () => setDetail(k); detail.appendChild(b);
+    const b = h("button", "bw-key small", label); b.dataset.detail = k; b.onclick = () => setDetail(k); detail.appendChild(b);
   });
   bar.append(views, edit, labels, hazeBox, h("span", "s3-sp"), detail);
 
-  const wrap = h("div", "s3-wrap");
+  const wrap = h("div", "s3-wrap bw-screen");
   const canvasBox = h("div", "s3-canvas");
   const labelsLayer = h("div", "s3-labels");
-  const toast = h("div", "s3-toast"); toast.hidden = true;
+  const toast = h("div", "s3-toast bw-banner green"); toast.hidden = true;
   const foot = h("div", "s3-foot");
   const order = h("span", "s3-order");
-  const fps = h("span", "s3-fps");
+  const fps = h("span", "s3-fps bw-caption");
   foot.append(order, fps);
-  const help = h("div", "s3-help");
+  const help = h("div", "s3-help bw-caption");
   wrap.append(canvasBox, labelsLayer, toast, help, foot);
 
-  const insp = h("aside", "s3-insp");
+  const insp = h("aside", "s3-insp bw-screen");
   insp.setAttribute("aria-label", "Selected fixture");
   sec.append(bar, wrap, insp);
   root.appendChild(sec);
@@ -110,7 +111,7 @@ function syncBar() {
   ui.labels.setAttribute("aria-pressed", String(prefs.labels));
   ui.labelsLayer.hidden = !prefs.labels;
   ui.help.textContent = prefs.edit
-    ? "Drag a fixture to move it. Shift-drag to raise it. Drag empty space to look around, right-drag to pan, scroll to zoom."
+    ? "Drag a fixture to move it, Shift-drag to raise it. Drag the room to look around."
     : "Fixtures are locked. Drag to look around, right-drag to pan, scroll to zoom.";
   ui.sec.classList.toggle("locked", !prefs.edit);
 }
@@ -118,7 +119,8 @@ function syncBar() {
 let toastTimer = 0;
 function toast(msg, bad) {
   if (!ui) return;
-  ui.toast.textContent = msg; ui.toast.hidden = false; ui.toast.classList.toggle("bad", !!bad);
+  ui.toast.textContent = msg; ui.toast.hidden = false;
+  ui.toast.classList.toggle("red", !!bad); ui.toast.classList.toggle("green", !bad);
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => { ui.toast.hidden = true; }, bad ? 6000 : 2200);
 }
@@ -162,8 +164,8 @@ function init() {
   renderer.toneMappingExposure = 1.05;
   ui.canvasBox.appendChild(renderer.domElement);
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x030305);
-  scene.fog = new THREE.FogExp2(0x030305, 0.028);
+  scene.background = new THREE.Color(0x030406);     // --bw-screen
+  scene.fog = new THREE.FogExp2(0x030406, 0.028);
   pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environmentIntensity = 0.12;
@@ -1280,20 +1282,19 @@ function renderOrder() {
   if (!ui) return;
   const ord = BW.ordered().filter(f => !["laser", "fog", "hazer"].includes(kindOf(f)));
   ui.order.textContent = "";
-  ui.order.appendChild(h("small", "", "Chase order, left to right"));
+  ui.order.appendChild(h("span", "bw-caption", "Chase order, left to right"));
   ord.forEach((f, i) => {
-    if (i) ui.order.appendChild(h("i", "", "›"));
-    const b = h("button", f.id === selected ? "on" : "", f.name);
+    const b = h("button", "bw-pill" + (f.id === selected ? " blue" : ""), f.name);
     b.onclick = () => select(f.id);
     ui.order.appendChild(b);
   });
 }
 
 function seg(options, value, onPick, label) {
-  const s = h("div", "s3-seg small");
+  const s = h("div", "s3-mount bw-keys");
   s.setAttribute("role", "group"); if (label) s.setAttribute("aria-label", label);
   options.forEach(([k, text]) => {
-    const b = h("button", "", text);
+    const b = h("button", "bw-key small", text);
     b.setAttribute("aria-pressed", String(k === value));
     b.onclick = () => onPick(k);
     s.appendChild(b);
@@ -1303,8 +1304,9 @@ function seg(options, value, onPick, label) {
 function slider(label, min, max, step, value, fmt, onInput, disabled) {
   const row = h("label", "s3-sl");
   const top = h("span", "s3-slh");
-  top.append(h("small", "", label), h("b", "", fmt(value)));
+  top.append(h("span", "bw-caption", label), h("b", "", fmt(value)));
   const r = document.createElement("input");
+  r.className = "bw-fader";
   r.type = "range"; r.min = min; r.max = max; r.step = step; r.value = value; r.disabled = !!disabled;
   r.oninput = () => { top.lastChild.textContent = fmt(+r.value); onInput(+r.value, false); };
   r.onchange = () => onInput(+r.value, true);
@@ -1329,18 +1331,18 @@ function renderInspector(live) {
   const head = h("div", "s3-ih");
   head.appendChild(ICONS.node(kind, "lg"));
   const t = h("div", "");
-  t.append(h("small", "", ICONS.label(kind) + " · " + (fx.prof ? fx.prof.manufacturer || "Custom" : "Unknown type")), h("h3", "", f.name));
+  t.append(h("span", "bw-caption", ICONS.label(kind) + " · " + (fx.prof ? fx.prof.manufacturer || "Custom" : "Unknown type")), h("h3", "", f.name));
   const fp = fx.mode ? fx.mode.channels.length : 0;
   t.appendChild(h("span", "s3-addr", "Universe " + f.universe + " · " + f.address + (fp > 1 ? "–" + (f.address + fp - 1) : "") + " · " + (fx.mode ? fx.mode.name : "unknown mode")));
   head.appendChild(t);
-  const close = h("button", "s3-x", "×"); close.setAttribute("aria-label", "Back to the rig list"); close.onclick = () => select(null);
+  const close = h("button", "bw-key lo small", "Back"); close.setAttribute("aria-label", "Back to the rig list"); close.onclick = () => select(null);
   head.appendChild(close);
   box.appendChild(head);
 
   const pos = h("p", "s3-pos", posText(fx)); pos.dataset.pos = "1";
   box.appendChild(pos);
 
-  const sec = (title) => { const s = h("div", "s3-is"); s.appendChild(h("h4", "", title)); box.appendChild(s); return s; };
+  const sec = (title) => { const s = h("div", "s3-is bw-panel"); s.appendChild(h("h3", "", title)); box.appendChild(s); return s; };
   const where = sec("Where it is");
   where.appendChild(seg([["floor", "Floor"], ["stand", "Stand"], ["truss", "Truss"]], mount, k => {
     f.mount = k;
@@ -1368,19 +1370,20 @@ function renderInspector(live) {
       f.aim_tilt = v; fx.aim.rotation.x = v * DEG; if (done) commit();
     }, lock));
   } else if (KIND[kind].mover) {
-    aim.appendChild(h("p", "note", "The engine moves this head with the music. Facing turns the whole fixture, the way you'd hang it."));
+    aim.appendChild(h("p", "s3-note", "The engine moves this head with the music. Facing turns the whole fixture, the way you'd hang it."));
   }
 
   if (kind === "laser") {
     const H = fx.place.Y;
-    box.appendChild(h("p", H < 2.4 ? "s3-warn" : "note", H < 2.4
+    box.appendChild(h("p", H < 2.4 ? "s3-warn bw-banner" : "s3-note", H < 2.4
       ? "This laser sits below head height. Mount it on the truss or a stand above 2.4 m before arming lasers."
       : "Above head height. Lasers still only run when armed on the Live page."));
   }
   const acts = h("div", "s3-acts");
-  const fl = h("button", "btn", BW.state().identify === f.id ? "Stop flashing" : "Flash");
+  const fl = h("button", "bw-key", "Flash");
+  if (BW.state().identify === f.id) fl.classList.add("is-on", "is-blink");
   fl.onclick = () => { flash(f.id); setTimeout(() => renderInspector(), 120); };
-  const reset = h("button", "btn", "Auto place");
+  const reset = h("button", "bw-key lo", "Auto place");
   reset.title = "Put it back where Beatwash places this kind of fixture";
   reset.onclick = () => { f.mount = ""; f.z = null; f.aim_pan = 0; f.aim_tilt = null; rebuildOne(fx); commit(); };
   reset.disabled = lock;
@@ -1410,23 +1413,26 @@ function renderRig(box) {
   const st = BW.state();
   const head = h("div", "s3-ih");
   const t = h("div", "");
-  t.append(h("small", "", st.show.name), h("h3", "", st.show.fixtures.length + " fixtures"));
+  t.append(h("span", "bw-caption", st.show.name), h("h3", "", st.show.fixtures.length + " fixtures"));
   head.appendChild(t);
   box.appendChild(head);
-  box.appendChild(h("p", "note", prefs.edit ? "Pick a fixture here or on the stage, then drag it to where it really is. Chases follow left to right." : "Turn on Move fixtures to place them."));
-  const list = h("ul", "s3-rig");
+  box.appendChild(h("p", "s3-note", prefs.edit ? "Pick a fixture here or on the stage, then drag it to where it really is. Chases follow left to right." : "Turn on Move fixtures to place them."));
+  const list = h("div", "s3-rig bw-list");
+  list.setAttribute("role", "listbox"); list.setAttribute("aria-label", "Fixtures");
   BW.ordered().forEach(f => {
     const fx = byId[f.id]; if (!fx) return;
-    const li = h("li", "");
     const b = h("button", "", "");
-    b.append(ICONS.node(fx.kind), h("b", "", f.name), h("small", "", MOUNT_LABEL[fx.place.mount] + " · " + f.universe + "." + String(f.address).padStart(3, "0")));
+    b.setAttribute("role", "option"); b.setAttribute("aria-selected", "false");
+    const txt = h("span", "s3-rt");
+    txt.append(h("b", "", f.name), h("span", "bw-caption", MOUNT_LABEL[fx.place.mount] + " · " + f.universe + "." + String(f.address).padStart(3, "0")));
+    b.append(ICONS.node(fx.kind), txt);
     b.onclick = () => select(f.id);
-    li.appendChild(b); list.appendChild(li);
+    list.appendChild(b);
   });
   box.appendChild(list);
 
-  const room = h("div", "s3-is");
-  room.appendChild(h("h4", "", "Room"));
+  const room = h("div", "s3-is bw-panel");
+  room.appendChild(h("h3", "", "Room"));
   const lock = !prefs.edit;
   const setStage = (k, v, done) => {
     stage[k] = v;
