@@ -10,6 +10,9 @@ A user effect is a stack of one to ``MAX_LAYERS`` layers. Each layer is a **base
 - ``group``: one fixture group, or the whole rig,
 - ``width``, ``fade``, ``curve``, ``level`` and ``floor`` to shape it.
 
+Ripple, meteor, twinkle, fire and aurora are ported from QLC+'s RGB scripts (see
+``engine.pixels``). Fire and aurora make their own colours from the layer's colours.
+
 Tags say which song sections the effect suits (intro, groove, build, drop, break,
 outro) and the track intensity range it suits, so the live engine can pick it for a scene
 alongside its own recipes.
@@ -19,11 +22,9 @@ Safety: a user effect compiles to ordinary engine layers and runs through
 recipes get. Its strobe base is the engine's own ``strobe`` gate, so it is capped at
 ``MAX_FLASH_HZ``, counts toward the strobe budget, is dropped when the budget runs out,
 and is left out on tracks too soft for strobes. Every other base is slowed at run time so
-no step or pulse comes faster than ``MAX_FLASH_HZ``. Effects only make colours and levels:
-there is no way to describe fog or lasers, and nothing here can arm them. Kill, blackout
-and master sit above everything in ``Show``.
-
-Pixel effects become base types once pixel mapping merges.
+no step or pulse comes faster than ``MAX_FLASH_HZ`` (the QLC+ ones a quarter of it). Effects
+only make colours and levels: there is no way to describe fog or lasers, and nothing here
+can arm them. Kill, blackout and master sit above everything in ``Show``.
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from ..safety import max_per_beat
+from . import pixels  # noqa: F401  (registers the QLC+ ports the bases below run)
 from .effects import LIBRARY, Layer, effect, hex_rgb
 from ..system import save_json
 
@@ -81,7 +83,21 @@ BASES: Dict[str, dict] = {
                 "description": "Random twinkles; width sets how many"},
     "strobe": {"name": "Strobe", "kind": "gate", "uses": ["speed", "level"],
                "description": "Flashes, capped at 10 per second and inside the strobe budget"},
+    # Ported from QLC+'s RGB scripts (engine.pixels).
+    "ripple": {"name": "Ripple", "kind": "level", "uses": ["speed", "direction", "width", "fade", "curve", "level", "floor"],
+               "description": "Rings spread out from a point on the stage; a new one each step"},
+    "meteor": {"name": "Meteor", "kind": "level", "uses": ["speed", "direction", "fade", "curve", "level", "floor"],
+               "description": "Meteors cross the rig with fading tails; fade sets the tail"},
+    "twinkle": {"name": "Twinkle", "kind": "level", "uses": ["speed", "width", "curve", "level", "floor"],
+                "description": "Soft random glints; width sets how many"},
+    "fire": {"name": "Fire", "kind": "level", "uses": ["speed", "width", "curve", "level", "floor"],
+             "description": "A flickering flame, brightest in the middle; width sets its size",
+             "own_colors": "The look's colours give flame colours; your colours run from coolest to hottest"},
+    "aurora": {"name": "Aurora", "kind": "level", "uses": ["speed", "width", "curve", "level", "floor"],
+               "description": "Slow bands of colour drift over the rig; width sets how many",
+               "own_colors": "The colours drift across the rig in slow bands"},
 }
+OWN_COLORS = ("fire", "aurora")    # bases that make their own colours from the layer's
 DEFAULT_LAYER = {"base": "chase", "speed": 1.0, "direction": "left_to_right",
                  "colors": {"source": "look", "list": [], "mode": "solid"},
                  "group": "", "width": 0.35, "fade": 0.25, "curve": "linear", "level": 1.0, "floor": 0.0}
@@ -107,10 +123,12 @@ def _curve(v: float, kind: str) -> float:
 
 
 @effect("user_color", "Your colours", "color", "Colours from an effect you made",
-        colors=(), mode="solid", speed=1.0, label="")
+        colors=(), mode="solid", speed=1.0, label="", base="", width=0.35)
 def user_color(ctx, p):
-    pal = [hex_rgb(h) for h in p["colors"]] or ctx.palette
     beats = capped_beats(p["speed"], ctx.music.bpm)
+    if p["base"] in OWN_COLORS:
+        return LIBRARY[p["base"] + "_color"].fn(ctx, {"beats": beats, "width": p["width"], "colors": p["colors"]})
+    pal = [hex_rgb(h) for h in p["colors"]] or ctx.palette
     mode = p["mode"]
     if mode == "solid" or len(pal) == 1:
         return [pal[0]] * ctx.n
@@ -143,6 +161,15 @@ def user_level(ctx, p):
         raw = LIBRARY["breathe"].fn(ctx, {"bars": beats / 4, "depth": 1.0})
     elif base == "sparkle":
         raw = LIBRARY["sparkle"].fn(ctx, {"rate": beats, "density": max(0.05, p["width"]), "base": 0.0})
+    elif base == "ripple":
+        raw = LIBRARY["ripple"].fn(ctx, {"pattern": d, "beats": beats, "width": p["width"], "fade": p["fade"],
+                                         "floor": 0.0})
+    elif base == "meteor":
+        raw = LIBRARY["meteor"].fn(ctx, {"pattern": d, "beats": beats, "tail": p["fade"], "floor": 0.0})
+    elif base == "twinkle":
+        raw = LIBRARY["twinkle"].fn(ctx, {"beats": beats, "density": max(0.05, p["width"]), "floor": 0.0})
+    elif base in ("fire", "aurora"):
+        raw = LIBRARY[base].fn(ctx, {"beats": beats, "width": p["width"], "floor": 0.0})
     else:                                    # fill, colour cycle, and the level under a strobe
         raw = [1.0] * ctx.n
     lo, hi = p["floor"], p["level"]
@@ -171,7 +198,9 @@ def compile_layers(eff: dict) -> List[Layer]:
         cols = ly["colors"]
         listed = ["#ffffff"] if cols["source"] == "white" else (cols["list"] if cols["source"] == "custom" else [])
         mode = "cycle" if ly["base"] == "color_cycle" and cols["mode"] == "solid" else cols["mode"]
-        out.append(Layer("user_color", {"colors": listed, "mode": mode, "speed": ly["speed"], "label": label, **g}))
+        own = {"base": ly["base"], "width": ly["width"]} if ly["base"] in OWN_COLORS else {}
+        out.append(Layer("user_color", {"colors": listed, "mode": mode, "speed": ly["speed"], "label": label,
+                                        **own, **g}))
         level_params = {k: ly[k] for k in ("speed", "direction", "width", "fade", "curve", "level", "floor")}
         if ly["base"] == "strobe":
             out.append(Layer("user_level", {**level_params, "base": "fill", "floor": 0.0, "label": label, **g}))

@@ -18,6 +18,10 @@ New since 0.2.0:
   network, and Art-Net node discovery.
 - **Manual cue mode** at `/cues`, with a per-track cue timeline on the beat grid.
 - **Effect editor** for your own effects, held to the same strobe limits as the built-ins.
+- **Five new effects:** ripple, meteor, twinkle, fire and aurora (ideas from QLC+).
+- **In-app updates:** Beatwash checks GitHub for a newer release on launch (you can turn
+  this off). On Windows it installs the update after you close Beatwash, never in the
+  middle of a show.
 - **3D stage view** with real-looking fixture models, including every Chauvet GigBAR, and
   pixel mapping for segmented bars.
 - **Pro DJ Link** with 2 to 6 players and DJM mixers, fader start, and reconnecting after

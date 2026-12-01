@@ -61,6 +61,20 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   publishes a GitHub Release with the installer. **Bump `__version__` to ship a new
   installer,** and add a `## <version>` section to `CHANGELOG.md`: it becomes the release
   notes. PRs that touch `installer/` get the installer as a workflow artifact.
+- **In-app updates** (`beatwash/updater.py`): on launch, unless "Check for updates when
+  Beatwash starts" is off (`<data dir>/updates.json`) or the app runs with `--sim` or
+  `--no-update-check`, Beatwash makes one GET to GitHub's latest-release API with a bare
+  `User-Agent: Beatwash` and nothing else: no version, ids or telemetry, and a failure is
+  silent. A newer release shows "Beatwash X.Y available" on Live (`#update`). The Windows
+  build downloads `Beatwash-Setup-<ver>.exe` (only from this repo's release downloads,
+  checked against the SHA-256 GitHub publishes for the asset), then closes and a hidden
+  PowerShell waits for the app and its launcher (`BEATWASH_LAUNCHER_PID`) to exit before
+  opening the installer. **It never closes a show unasked:** while a cable or network
+  output is sending and the show isn't killed, idle or in Preview only,
+  `/api/updates/install` answers `needs_confirm` and Live asks first. Only the laptop can
+  install or change the setting. The macOS app and source runs get a Download link. The
+  asset names must match `release.yml`. Tests and screenshots point the check at a saved
+  release with `BEATWASH_UPDATE_FEED=<file.json>`.
 - **macOS app:** the same workflow's `mac-app` job (main and manual runs only, not PRs) builds `Beatwash.app` from the same spec
   (a `BUNDLE` on macOS, with microphone and local-network prompts in its Info.plist),
   smoke-tests it and wraps it in `Beatwash-<version>-mac.dmg`; `publish-mac` attaches the
@@ -110,6 +124,8 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   chromium` (skip the install where a Chromium is already provided). `python tools/screenshots.py
   --out <dir>` starts a sim on a fresh data folder and shoots every page at the four sizes
   below; `--docs` regenerates `docs/screenshots/` at desktop, iPad landscape and phone.
+  `--preview ripple,fire` also shoots the effects page with an effect of each named base open
+  and previewing on the 3D stage.
   Check desktop at 1440x900,
   iPad landscape at 1180x820, iPad portrait at 820x1180, and phone at 390x844.
 
@@ -126,8 +142,8 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/patch.py`, `fixtures.py`, `profiles/` | Patch model; fixture profiles in Open Fixture Library format |
 | `beatwash/catalog/` | 2,267 fixtures (OFL + QLC+), searchable from the Patch page; `build.py` refreshes it. `extra/<maker>/<model>.json` are Beatwash's own profiles, written from the maker's manual (every Chauvet DJ GigBAR), listed as `beatwash:<maker>/<model>`; `source.replaces` hides a library entry they fix. They load with the catalog, so a library refresh keeps them. `python -m beatwash.catalog --check` (`check.py`) checks profiles for a mode name that disagrees with its channel count, over 512 channels, two channels doing one job in one part ("Par 1 Red" and "Par 2 Red" are two parts), a fine channel without its coarse one, a colour mix missing a colour, overlapping DMX ranges, duplicate mode names and pan/tilt channels without `physical.focus` `panMax`/`tiltMax`. It fails on Beatwash's own profiles (built-ins and extras) and summarises the imported library (`--all` lists it). `tests/test_fixture_check.py` keeps the own profiles clean apart from its `KNOWN` list. The QLC+ import keeps `Focus` pan/tilt and renames a repeated mode name, from the next `build.py` run |
 | `beatwash/engine/core.py` | `LiveEngine`: scenes, recipe choice, intensity, strobe gating, fills, fog and laser timing, hazer level (`_haze`), `Settings` |
-| `beatwash/engine/effects.py`, `pixels.py` | Color, level and gate layers, plus spatial pixel effects. Pixel gain uses the same fixture-level gates and master. A layer's `group` param limits it to one fixture group |
-| `beatwash/engine/user_effects.py`, `beatwash/effects_api.py` | Effects you make: a stack of base types (fill, colour cycle, chase, comet, wave, bounce, pulse, breathe, sparkle, strobe) with speed in beats, direction, colours, group, width, fade, curve, level and floor, plus section and intensity tags. `UserEffectStore` keeps them in `<data dir>/effects.json` (global) and in venue files (venue scope); `LiveEngine._choose` picks tagged ones alongside its recipes; `compile_layers` turns one into ordinary engine layers; `LiveEngine.set_preview` runs one for `PREVIEW_S`. Routes `/api/my-effects*`; editor is "Your effects" on the Effects tab (`web/editor.*`), with the 3D stage borrowed for preview |
+| `beatwash/engine/effects.py`, `pixels.py` | Color, level and gate layers, plus spatial pixel effects. `Ctx.xs` is each fixture's place across the stage and `Ctx.ys` its depth (front 0, back 1). `pixels.py` also holds five effects ported from QLC+'s RGB scripts (ripple, meteor, twinkle, fire with `fire_color`, aurora with `aurora_color`, and a `pixel_*` look for each), written as pure functions of beat, seed and position and capped at a quarter of `MAX_FLASH_HZ` (`SOFT_HZ`) so none of them strobes; each keeps its script's Apache-2.0 header and a modified note (THIRD_PARTY.md). The built-in recipes run fire in breaks and meteors in builds. Pixel gain uses the same fixture-level gates and master. A layer's `group` param limits it to one fixture group |
+| `beatwash/engine/user_effects.py`, `beatwash/effects_api.py` | Effects you make: a stack of base types (fill, colour cycle, chase, comet, wave, bounce, pulse, breathe, sparkle, strobe, plus the QLC+ ports ripple, meteor, twinkle, fire and aurora; fire and aurora make their own colours, from the look or from the effect's list as coolest to hottest) with speed in beats, direction, colours, group, width, fade, curve, level and floor, plus section and intensity tags. `UserEffectStore` keeps them in `<data dir>/effects.json` (global) and in venue files (venue scope); `LiveEngine._choose` picks tagged ones alongside its recipes; `compile_layers` turns one into ordinary engine layers; `LiveEngine.set_preview` runs one for `PREVIEW_S`. Routes `/api/my-effects*`; editor is "Your effects" on the Effects tab (`web/editor.*`), with the 3D stage borrowed for preview |
 | `beatwash/engine/music.py`, `audio.py` | Music model (`TrackInfo`, sections) and the numpy beat tracker for audio input. With no phrase data, `BeatTracker` guesses sections once a bar from loudness, bass, highs and kick density (a kick roll or bright risers is a build, the kick and bass coming back is a drop), changes only on the 4-bar grid or after two bars, and sets `section_confidence`. Below `UNSURE_SECTION`, `LiveEngine._choose` caps the look at `UNSURE_LEVEL` (no Auto strobes), so a wrong guess stays soft |
 | `beatwash/engine/recorder.py` | Show recorder and replay. `ShowRecorder` (off by default; "Record this set" on Live > More settings > Music and output, `POST /api/recordings {"record": true}`) writes `<data dir>/recordings/set-*.jsonl`: the music state once a beat and on changes, the track text and phrases on track changes, and every scene the engine picks. Never audio or file paths (`safe_text` cuts paths off titles). `RecordingMusic` is music source `"recording"` ("Music from: Recording", `{"play": name}` picks the file) and replays in real time, looping; it is never saved as the music choice, so the next start hears real music. Golden tests: `tests/data/recordings/` (made by `tests/recording_synth.py`), `golden.json` updated with `BEATWASH_UPDATE_GOLDEN=1` |
 | `beatwash/engine/intensity.py` | Per-track intensity score (mood, BPM, genre, PWV3 waveform), from 0 (soft) to 1 (hard) |
@@ -145,6 +161,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/venues.py` | Venue profiles: a whole rig per gig (patch, stage, group levels, look/energy/speed/fills, MIDI presets, cues and playbacks) in `<data dir>/venues/*.json`; page `/venues` (`web/venues.*`), linked from the Patch view |
 | `beatwash/setup.py`, `setup_api.py` | First-run setup wizard: `SetupFlow` (steps welcome, output, fixtures, place, test, save; saved in `<data dir>/setup.json`; runs on first launch, every step skippable), music and output detection, `plan()` auto-addressing with overlap warnings, `build_patch()`, and the `SetupTest` source (colour sweep and stage-order chase, never fog or lasers). Routes `/api/setup/*`; UI is the `#setup` view in `web/setup.*`, re-run from Live > More settings > Music and output |
 | `beatwash/remote.py` | Tablet and phone access: pairing (QR one-time code or PIN), device tokens, lock, `beatwash.local` mDNS |
+| `beatwash/updater.py` | Update check on launch against GitHub Releases, the Live notice's API (`/api/updates`), and installing the Windows build once Beatwash has closed |
 | `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
 | `beatwash/system.py` | Log file, keep awake, single instance, and `save_json()`: every settings file is saved through it (write beside, then swap) |
 | `beatwash/outputs/` | Dedicated USB, Art-Net and sACN workers, ArtPoll discovery, and the simulator. `routing.py` applies the show's `output_routing` dict. |
@@ -405,4 +422,4 @@ chart). A "GigBAR Go ILS" named in one retailer guide has no Chauvet page, manua
 so it is treated as not a real product.
 
 Later: phrase-color overview, more fixture types (movers are supported),
-pixel effects as effect editor base types, and laser pattern control.
+and laser pattern control.

@@ -201,6 +201,47 @@ def test_pair_a_device_by_pin(page, sim):
     assert page.errors == [], page.errors
 
 
+def fake_updates(page, sent: list):
+    """Pretend GitHub has a newer Windows build and the lights are live. The simulator never
+    asks GitHub itself, and this keeps the test from closing the shared app."""
+    import json
+    info = {"current": "0.2.0", "check_on_launch": True, "enabled_here": True, "state": "ready", "error": "",
+            "progress": 0, "available": True, "version": "9.9.0", "can_install": True, "lights_live": True,
+            "download_url": "https://github.com/devtmack/Beatwash/releases/latest"}
+
+    def handle(route):
+        body = route.request.post_data_json if route.request.method == "POST" else None
+        if body is not None:
+            sent.append((route.request.url.rsplit("/api/", 1)[1], body))
+        reply = dict(info)
+        if route.request.url.endswith("/install"):
+            reply["needs_confirm"] = body.get("confirm") is not True
+        route.fulfill(status=200, content_type="application/json", body=json.dumps(reply))
+    page.route("**/api/updates**", handle)
+
+
+def test_update_notice_asks_before_stopping_a_live_show(page, sim):
+    sent = []
+    fake_updates(page, sent)
+    open_page(page, sim, "live")
+    wait_for(page, "#update:not([hidden])")
+    assert page.text_content("#update-t") == "Beatwash 9.9.0 available"
+    assert page.is_checked("#updatecheck")
+    page.click("#update-go")
+    wait_for(page, "#update-confirm:not([hidden])")
+    assert sent == [("updates/install", {"confirm": False})]
+    page.click("#update-no")                       # keep the show running: nothing more is sent
+    assert page.is_hidden("#update-confirm") and len(sent) == 1
+    page.click("#update-go")
+    wait_for(page, "#update-confirm:not([hidden])")
+    page.click("#update-yes")
+    page.wait_for_timeout(500)
+    assert sent[-1] == ("updates/install", {"confirm": True})
+    page.click("#update-later")
+    assert page.is_hidden("#update")
+    assert not page.errors
+
+
 def test_stage_draws_a_gigbar_and_nudges_with_keys(page, sim):
     """A GigBAR gets its own multi-part model (its name shows when picked), and the arrow keys
     nudge the picked fixture 10 cm and save it."""

@@ -1,4 +1,4 @@
-{"t":"hello","v":1,"started":"2026-12-01T07:43:05"}
+{"t":"hello","v":1,"started":"2026-12-01T19:40:43"}
 {"t":"track","at":0.0,"track":{"title":"Synthetic hard track","artist":"Beatwash tests","key":"5A","deck":"sim","mood":"high","genre":"","bpm":0.0,"intensity":null,"track_id":""},"phrases":[["intro",0.0,16.0,12.0],["groove",16.0,32.0,44.0],["build",48.0,16.0,60.0],["drop",64.0,48.0,108.0],["break",112.0,16.0,124.0],["build",128.0,16.0,140.0],["drop",144.0,32.0,172.0],["outro",176.0,16.0,null]]}
 {"t":"m","at":0.0,"src":"sim","deck":"sim","playing":true,"bpm":134.0,"beat":0.0,"bpb":4,"energy":0.35,"kick":0.35,"section":"intro","section_start":0.0,"section_beats":16.0,"conf":1.0,"fill":false,"live_audio":false}
 {"t":"scene","at":0.0,"section":"intro","layers":["gradient","bounce","energy"],"name":"","intensity":0.65,"transition":""}
@@ -135,7 +135,7 @@
 {"t":"m","at":56.44,"src":"sim","deck":"sim","playing":true,"bpm":134.0,"beat":126.0493,"bpb":4,"energy":0.25,"kick":0.0,"section":"break","section_start":112.0,"section_beats":16.0,"conf":1.0,"fill":true,"live_audio":false}
 {"t":"m","at":56.88,"src":"sim","deck":"sim","playing":true,"bpm":134.0,"beat":127.032,"bpb":4,"energy":0.25,"kick":0.0,"section":"break","section_start":112.0,"section_beats":16.0,"conf":1.0,"fill":true,"live_audio":false}
 {"t":"m","at":57.32,"src":"sim","deck":"sim","playing":true,"bpm":134.0,"beat":128.0147,"bpb":4,"energy":0.5,"kick":0.458,"section":"build","section_start":128.0,"section_beats":16.0,"conf":1.0,"fill":false,"live_audio":false}
-{"t":"scene","at":57.32,"section":"build","layers":["spread","pulse","ramp","strobe_ramp"],"name":"","intensity":0.65,"transition":""}
+{"t":"scene","at":57.32,"section":"build","layers":["color_chase","comet","ramp","strobe_ramp"],"name":"","intensity":0.65,"transition":""}
 {"t":"m","at":57.8,"src":"sim","deck":"sim","playing":true,"bpm":134.0,"beat":129.0867,"bpb":4,"energy":0.527,"kick":0.313,"section":"build","section_start":128.0,"section_beats":16.0,"conf":1.0,"fill":false,"live_audio":false}
 {"t":"m","at":58.24,"src":"sim","deck":"sim","playing":true,"bpm":134.0,"beat":130.0693,"bpb":4,"energy":0.552,"kick":0.364,"section":"build","section_start":128.0,"section_beats":16.0,"conf":1.0,"fill":false,"live_audio":false}
 {"t":"m","at":58.68,"src":"sim","deck":"sim","playing":true,"bpm":134.0,"beat":131.052,"bpb":4,"energy":0.576,"kick":0.422,"section":"build","section_start":128.0,"section_beats":16.0,"conf":1.0,"fill":false,"live_audio":false}

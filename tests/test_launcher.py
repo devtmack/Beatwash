@@ -8,7 +8,7 @@ from beatwash import launcher
 class FakeChild:
     codes = []
 
-    def __init__(self, cmd):
+    def __init__(self, cmd, **kw):
         self.cmd = cmd
         FakeChild.calls.append(cmd)
 
