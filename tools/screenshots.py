@@ -86,7 +86,7 @@ def capture(pg, path: Path) -> None:
     pg.screenshot(path=str(path))
 
 
-MOVER = "ofl:5star-systems/spica-250m"
+MOVER = SPOT = "ofl:5star-systems/spica-250m"    # a moving head with a gobo wheel, gobo rotation and prism
 
 
 def put(base: str, path: str, body: dict) -> dict:
@@ -121,6 +121,14 @@ def aim_shot(base: str, pg, size: str, out: Path) -> Path:
     path = out / f"stage-aim-{size}.png"
     capture(pg, path)
     return path
+
+
+def patch_spot(base: str) -> None:
+    """Patch one spot, so the effect editor shows its gobo, spin and prism fields."""
+    with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+        st = json.loads(r.read())
+    if not any(f["name"] == "Spot" for f in st["show"]["fixtures"]):
+        post(base, "/api/fixtures", {"catalog": SPOT, "name": "Spot"})
 
 
 def preview_shots(base: str, pg, bases: list, size: str, out: Path) -> list:
@@ -160,6 +168,7 @@ def main(argv=None) -> int:
                     help="comma-separated editor base types to shoot previewing on the effects page")
     ap.add_argument("--aim", action="store_true",
                     help="also shoot the stage with moving heads pointed at the DJ and a saved sweep")
+    ap.add_argument("--spot", action="store_true", help="patch a spot with a gobo wheel and prism first")
     args = ap.parse_args(argv)
     if args.docs:
         args.out = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
@@ -180,6 +189,8 @@ def main(argv=None) -> int:
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             wait_up(base, proc)
+            if args.spot:
+                patch_spot(base)
             with sync_playwright() as p:
                 browser = p.chromium.launch(**({"executable_path": args.chromium} if args.chromium else {}))
                 for size in args.sizes.split(","):

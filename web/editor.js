@@ -157,6 +157,19 @@
     if (!heads) return [];
     return ["DJ", "Dance floor", "Crowd", "Ceiling"].concat((st.show.positions || []).map(function (q) { return q.name; }));
   }
+  // Gobo, spin and prism settings, for the ones the patched fixtures can do.
+  var BEAM = [["gobo", "Gobo", "gobo", [["open", "Open"], ["change", "New one each phrase"]]],
+              ["gobo_spin", "Gobo spin", "gobo_rotation", [["still", "Still"], ["slow", "Slow"], ["fast", "Fast"]]],
+              ["prism", "Prism", "prism", [["on", "In"], ["off", "Out"]]]];
+  function beamRoles() {
+    var BW = window.Beatwash, st = BW && BW.state(), roles = {};
+    if (!st) return roles;
+    st.show.fixtures.forEach(function (f) {
+      var m = BW.modeOf(f);
+      if (m) m.channels.forEach(function (c) { roles[c.role] = true; });
+    });
+    return roles;
+  }
   function changed() {
     E.dirty = true;
     var d = document.getElementById("fxe-dirty");
@@ -227,6 +240,18 @@
       })));
       box.appendChild(mv);
       box.appendChild(el("p", {"class": "bw-caption"}, "Heads you pointed somewhere on the Stage view stay there. A saved position with two spots sweeps slowly between them."));
+    }
+    var roles = beamRoles();
+    var beam = BEAM.filter(function (b) { return roles[b[2]] || d[b[0]]; });
+    if (beam.length) {
+      var bg = el("div", {"class": "fxe-grid"});
+      beam.forEach(function (b) {
+        bg.appendChild(field(b[1], select([["", "Follow the music"]].concat(b[3]), d[b[0]] || "", function (v) {
+          if (v) d[b[0]] = v; else delete d[b[0]];
+          changed();
+        })));
+      });
+      box.appendChild(bg);
     }
 
     // Tags
