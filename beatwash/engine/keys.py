@@ -39,8 +39,8 @@ def camelot(key: str) -> Optional[Tuple[int, str]]:
     if m.group(3) == "M" and key.strip()[-1] == "M" and not key.strip().upper().endswith("MAJ"):
         minor = key.strip()[-1] == "m"
     table = _MINOR if minor else _MAJOR
-    n = table.get(note)
-    return (n, "A" if minor else "B") if n else None
+    num = table.get(note)
+    return (num, "A" if minor else "B") if num else None
 
 
 def key_palette(key: str) -> Optional[List[RGB]]:

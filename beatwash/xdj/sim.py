@@ -102,6 +102,7 @@ class XdjSim(MusicSource):
         for i, (title, artist, key, bpm, mood, layout, genre, lift) in enumerate(TRACKS):
             ext = write_track(folder / f"sim-{i}", mood, layout, bpm, lift)
             s = read_structure(ext)
+            assert s is not None                  # we just wrote this file with its phrases
             phrases = to_phrases(s)
             length = phrases[-1].start_beat + phrases[-1].beats
             info = TrackInfo(title, artist, key, mood=s.mood, genre=genre, bpm=bpm, track_id=str(i + 1))

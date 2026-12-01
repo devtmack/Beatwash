@@ -3,7 +3,7 @@ import struct
 import pytest
 
 from beatwash.engine.core import LiveEngine
-from beatwash.engine.music import MusicState, SimMusic
+from beatwash.engine.music import SimMusic
 from beatwash.xdj.anlz import build_anlz, build_pssi, parse_pssi, read_structure, to_phrases
 from beatwash.xdj.decks import Deck, DeckFollower, deck_to_music
 from beatwash.xdj.link import MAGIC, rekordbox_reply
@@ -25,7 +25,8 @@ def test_masked_tag_hides_mood():
 
 def test_high_mood_phrases_map_to_sections(tmp_path):
     f = tmp_path / "ANLZ0000.EXT"
-    f.write_bytes(build_anlz([b"PQT2" + struct.pack(">II", 12, 12), build_pssi("high", 449, [(1, 1), (65, 2), (129, 5), (257, 3), (289, 5), (385, 6)])]))
+    pssi = build_pssi("high", 449, [(1, 1), (65, 2), (129, 5), (257, 3), (289, 5), (385, 6)])
+    f.write_bytes(build_anlz([b"PQT2" + struct.pack(">II", 12, 12), pssi]))
     phrases = to_phrases(read_structure(f))
     assert [(p.section, p.start_beat, p.beats) for p in phrases] == [
         ("intro", 0, 64), ("build", 64, 64), ("drop", 128, 128), ("break", 256, 32), ("drop", 288, 96), ("outro", 384, 64)]

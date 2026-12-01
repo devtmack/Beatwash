@@ -29,6 +29,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from .system import save_json
+
 log = logging.getLogger(__name__)
 
 HOSTNAME = "beatwash"
@@ -78,8 +80,8 @@ class Announcer:
 
     def __init__(self, port: int) -> None:
         self.port = port
-        self._zc = None
-        self._info = None
+        self._zc: Any = None        # zeroconf.Zeroconf while announcing
+        self._info: Any = None      # its ServiceInfo
         self._lock = threading.Lock()
 
     def start(self, ips: List[str]) -> bool:
@@ -250,8 +252,7 @@ class RemoteAccess:
         if not self.path:
             return
         try:
-            self.path.write_text(json.dumps({"locked": self.locked, "devices": self.devices}, indent=1),
-                                 encoding="utf-8")
+            save_json(self.path, {"locked": self.locked, "devices": self.devices}, indent=1)
         except OSError as e:
             log.warning("Couldn't save paired devices: %s", e)
 

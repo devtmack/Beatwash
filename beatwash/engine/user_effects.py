@@ -39,6 +39,7 @@ from typing import Dict, List, Optional
 
 from ..safety import max_per_beat
 from .effects import LIBRARY, Layer, effect, hex_rgb
+from ..system import save_json
 
 log = logging.getLogger(__name__)
 
@@ -303,7 +304,7 @@ class UserEffectStore:
 
     def _clean_list(self, items) -> List[dict]:
         out: List[dict] = []
-        seen = set()
+        seen: set = set()
         for raw in items[:MAX_EFFECTS]:
             try:
                 eff = clean_effect(raw)
@@ -320,11 +321,7 @@ class UserEffectStore:
         if not self.path:
             return
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps({"format": FORMAT, "version": VERSION, "effects": self.effects},
-                                      indent=2), encoding="utf-8")
-            tmp.replace(self.path)
+            save_json(self.path, {"format": FORMAT, "version": VERSION, "effects": self.effects})
         except OSError as e:
             log.warning("Could not save your effects: %s", e)
 

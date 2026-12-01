@@ -79,9 +79,9 @@ Art-Net send a final zero frame and sACN terminates the stream.
 ### Running it from an iPad
 
 Put the laptop and the iPad on the same Wi-Fi (a travel router works well at gigs). On
-the laptop's Live page, press **Pair a device** under Tablets and phones, then scan the QR
-code with the iPad's camera, or open `http://<laptop>:8765/pair` on the iPad and type the
-6-digit PIN. Each device pairs once and stays paired until you press **Revoke** next to it.
+the laptop's Live page, open **More settings** and press **Pair a device** under Tablets and
+phones, then scan the QR code with the iPad's camera, or open `http://<laptop>:8765/pair`
+on the iPad and type the 6-digit PIN. Each device pairs once and stays paired until you press **Revoke** next to it.
 That opens the console: looks, colour override, group faders with flash, energy, speed,
 flash/strobe/blackout, fog and laser arming, and kill. Held keys let go by themselves if the
 iPad drops off the Wi-Fi, and the lights keep running on the laptop whatever the iPad does. In

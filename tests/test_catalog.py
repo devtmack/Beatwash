@@ -1,6 +1,5 @@
 """The bundled fixture library: conversion, search, safety and adding to a show."""
 
-import json
 import re
 
 import pytest

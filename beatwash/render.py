@@ -209,7 +209,8 @@ def _pattern_value(ch, strobing: bool):
             re.search(r"program|auto", _text(r), re.I)
     steady = next((r for r in ch.ranges if re.search(r"all on|steady", _text(r), re.I)), None)
     manual = next((r for r in ch.ranges if r.kind == "ShutterStrobe" and r.detail.lower() not in ("open", "closed")
-                   and not re.search(r"blackout|no function|all on", _text(r), re.I) and not is_auto(r) and not re.search(r"sound", _text(r), re.I) and r.size >= 10), None)
+                   and not re.search(r"blackout|no function|all on", _text(r), re.I) and not is_auto(r)
+                   and not re.search(r"sound", _text(r), re.I) and r.size >= 10), None)
     dark = next((r for r in ch.ranges if re.search(r"blackout|no function|closed", _text(r), re.I)
                  or r.kind == "NoFunction" or r.detail.lower() == "closed"), None)
     if strobing and manual is not None:

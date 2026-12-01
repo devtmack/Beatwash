@@ -16,7 +16,7 @@ import zlib
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from ..render import STROBE_GATE, LightState
 from ..show import Source
@@ -27,6 +27,12 @@ from .intensity import SOFT_BELOW, label as intensity_label, score as intensity_
 from .keys import key_palette
 from .music import MusicSource, MusicState
 from ..safety import FogGuard, LaserGuard, StrobeGuard, max_per_beat
+from ..system import save_json
+
+if TYPE_CHECKING:
+    from ..cues import CueEngine
+    from .recorder import ShowRecorder
+    from .user_effects import UserEffectStore
 
 log = logging.getLogger(__name__)
 STROBE_EFFECTS = ("strobe", "strobe_ramp", "random_strobe")
@@ -197,14 +203,10 @@ class Settings:
     SAVED = ("look", "energy", "music", "fills")
 
     def save(self, path) -> None:
-        from pathlib import Path
-        path = Path(path)
-        tmp = path.with_suffix(".tmp")
         data = {k: getattr(self, k) for k in self.SAVED}
         if data["music"] == "recording":       # a replay never survives a restart: the next gig hears real music
             data["music"] = "auto"
-        tmp.write_text(json.dumps(data, indent=2))
-        tmp.replace(path)
+        save_json(path, data)
 
     @classmethod
     def load(cls, path) -> "Settings":
@@ -242,7 +244,9 @@ class LiveEngine(Source):
         self.strobe_allowed = True
         self._flash_since = 0.0
         self.fade_from: Optional[Scene] = None
-        self._pal_target = self._pal_from = self._pal_shown = None
+        self._pal_target: Optional[list] = None
+        self._pal_from: Optional[list] = None
+        self._pal_shown: Optional[list] = None
         self._pal_t0 = 0.0
         self._groups_seen: list = []
         self._parts: dict = {}
@@ -252,15 +256,15 @@ class LiveEngine(Source):
         self.rng = random.Random(seed)
         self.scene: Optional[Scene] = None
         self._pixel_patch = None
-        self._pixel_points = []
+        self._pixel_points: List[Any] = []
         self.last_out: Dict[str, LightState] = {}   # the last frame's states, for the console's meters
         self.music = MusicState()
         self.active_music = "none"
         self._last_recipe: Dict[str, tuple] = {}
-        self.manual = None          # cues.CueEngine: manual playbacks laid over this output
-        self.user_effects = None    # user_effects.UserEffectStore: your effects, picked like recipes
+        self.manual: Optional[CueEngine] = None          # cues.CueEngine: manual playbacks laid over this output
+        self.user_effects: Optional[UserEffectStore] = None    # user_effects.UserEffectStore: your effects, picked like recipes
         self.preview: Optional[dict] = None   # an effect editor preview running instead of the scene
-        self.recorder = None        # recorder.ShowRecorder: writes the music and scene choices while on
+        self.recorder: Optional[ShowRecorder] = None        # recorder.ShowRecorder: writes the music and scene choices while on
         self._lock = threading.Lock()
 
     def save_settings(self) -> None:
@@ -361,6 +365,7 @@ class LiveEngine(Source):
         self._last_recipe[section] = pick
         name = ""
         if pick[0] == "user":
+            assert self.user_effects is not None      # user picks only exist with a store
             eff = self.user_effects.get(pick[1])
             layers, name = compile_user_effect(eff), eff["name"]
         else:
@@ -683,11 +688,12 @@ class LiveEngine(Source):
             self._pal_from = self._pal_shown or self._pal_target
             self._pal_target, self._pal_t0 = target, now
         k = (now - self._pal_t0) / PALETTE_GLIDE_S
-        if k >= 1 or len(self._pal_from) != len(target):
+        start = self._pal_from or target
+        if k >= 1 or len(start) != len(target):
             shown = target
         else:
             k = k * k * (3 - 2 * k)
-            shown = [tuple(a[i] + (b[i] - a[i]) * k for i in range(3)) for a, b in zip(self._pal_from, target)]
+            shown = [tuple(a[i] + (b[i] - a[i]) * k for i in range(3)) for a, b in zip(start, target)]
         self._pal_shown = shown
         return shown
 

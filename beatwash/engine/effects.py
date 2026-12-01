@@ -20,7 +20,7 @@ import colorsys
 import math
 import random
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 from .music import MusicState
 from ..safety import max_per_beat
@@ -457,10 +457,10 @@ def apply_layers(ctx: Ctx, layers: Sequence[Layer]):
                     continue
             else:
                 parts = ctx.parts or split_parts(ctx.groups)
-                idx = parts.get(part) or list(range(ctx.n))
+                idx = parts.get(part or "") or list(range(ctx.n))
             sub = layer.run(ctx.subset(idx))
-            neutral = {"color": None, "level": 1.0, "gate": True}[kind]
-            vals = [neutral] * ctx.n
+            neutral: Any = {"color": None, "level": 1.0, "gate": True}[kind]
+            vals: List[Any] = [neutral] * ctx.n
             for i, v in zip(idx, sub):
                 vals[i] = v
             if kind == "color":

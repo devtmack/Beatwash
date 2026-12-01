@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from beatwash.engine.core import LiveEngine  # noqa: E402
-from beatwash.engine.music import MusicState, SimMusic  # noqa: E402
+from beatwash.engine.music import SimMusic  # noqa: E402
 from beatwash.engine.recorder import ShowRecorder  # noqa: E402
 from beatwash.fixtures import ProfileLibrary  # noqa: E402
 from beatwash.outputs import FakeOutput  # noqa: E402

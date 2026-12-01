@@ -38,10 +38,11 @@ import threading
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Tuple, cast
 
 from .render import LightState
 from .safety import MANUAL_MAX_S, MAX_FLASH_HZ
+from .system import save_json
 
 log = logging.getLogger(__name__)
 
@@ -79,7 +80,7 @@ def clean_state(d) -> Optional[dict]:
     keys from a newer Beatwash) is dropped."""
     if not isinstance(d, dict):
         return None
-    out = {k: round(_f(d.get(k, 0.5 if k in ("pan", "tilt") else 0.0), 0.0, 1.0, 0.0), 4) for k in _LEVELS}
+    out: Dict[str, Any] = {k: round(_f(d.get(k, 0.5 if k in ("pan", "tilt") else 0.0), 0.0, 1.0, 0.0), 4) for k in _LEVELS}
     col = d.get("color")
     if not isinstance(col, (list, tuple)) or len(col) != 3:
         col = (1.0, 1.0, 1.0)
@@ -89,9 +90,9 @@ def clean_state(d) -> Optional[dict]:
 
 
 def state_dict(st: LightState) -> dict:
-    return clean_state({"intensity": st.intensity, "color": list(st.color), "white": st.white,
+    return cast(dict, clean_state({"intensity": st.intensity, "color": list(st.color), "white": st.white,
                         "amber": st.amber, "uv": st.uv, "strobe_hz": st.strobe_hz,
-                        "pan": st.pan, "tilt": st.tilt})
+                        "pan": st.pan, "tilt": st.tilt}))
 
 
 def to_light(d: dict) -> LightState:
@@ -150,7 +151,7 @@ def clean_cue(d) -> Cue:
         st = clean_state(st)
         if st is not None:
             states[str(fid)[:80]] = st
-    tag = d.get("tag") if d.get("tag") in TAGS else "blue"
+    tag = str(d.get("tag")) if d.get("tag") in TAGS else "blue"
     return Cue(cid, _name(d.get("name"), "cue"), tag, round(_f(d.get("fade", 1.0), 0.0, MAX_FADE_S, 1.0), 2),
                round(_f(d.get("delay", 0.0), 0.0, MAX_DELAY_S, 0.0), 2), states)
 
@@ -179,8 +180,8 @@ def clean_entry(d, cues: Optional[Dict[str, "Cue"]] = None) -> dict:
     if beat < 0:
         raise ValueError("Pick a beat in the track")
     try:
-        pb = int(d.get("pb"))
-    except (TypeError, ValueError):
+        pb = int(d["pb"])
+    except (KeyError, TypeError, ValueError):
         raise ValueError("Pick a playback") from None
     if not 1 <= pb <= PLAYBACKS:
         raise ValueError("Pick a playback")
@@ -197,7 +198,7 @@ def clean_entry(d, cues: Optional[Dict[str, "Cue"]] = None) -> dict:
 
 
 def clean_timelines(data, cues: Dict[str, "Cue"]) -> Dict[str, dict]:
-    raw = data.get("timelines") if isinstance(data, dict) and isinstance(data.get("timelines"), dict) else {}
+    raw: dict = data["timelines"] if isinstance(data, dict) and isinstance(data.get("timelines"), dict) else {}
     out: Dict[str, dict] = {}
     for k, t in list(raw.items())[:MAX_TIMELINES]:
         key = str(k)[:200]
@@ -335,10 +336,7 @@ class CueEngine:
         if not self.path:
             return
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.to_dict(), indent=2), encoding="utf-8")
-            tmp.replace(self.path)
+            save_json(self.path, self.to_dict())
         except OSError as e:
             log.warning("Couldn't save cues: %s", e)
 
@@ -371,7 +369,7 @@ class CueEngine:
             if _hazard(show, f):
                 continue
             st = seen.get(f.id)
-            states[f.id] = state_dict(st) if st is not None else clean_state({})
+            states[f.id] = state_dict(st) if st is not None else cast(dict, clean_state({}))
         if not states:
             raise ValueError("No fixtures to record in those groups")
         with self._lock:
@@ -734,12 +732,12 @@ class CueEngine:
                 mode = self.mode_of(f.groups)
                 if mode == "auto" or _hazard(show, f):
                     continue
-                st, lv, w = merged.get(f.id, (None, 0.0, 0.0))
+                got, lv, w = merged.get(f.id, (None, 0.0, 0.0))
                 if mode == "blend" and w <= 0:
                     continue
-                if st is None:          # Manual with nothing up: dark
-                    st = LightState(intensity=0.0, color=(0.0, 0.0, 0.0))
-                fixtures[f.id] = (st, lv, w, mode)
+                if got is None:         # Manual with nothing up: dark
+                    got = LightState(intensity=0.0, color=(0.0, 0.0, 0.0))
+                fixtures[f.id] = (got, lv, w, mode)
             self._strobe_key_now = frozenset(strobing)
             return CueFrame(self, fixtures, self._strobe_ok(now, bool(strobing)) and bool(strobing))
 
@@ -812,7 +810,7 @@ def clean(data) -> Tuple[Dict[str, Cue], List[dict], Dict[str, str]]:
             continue
         cues.setdefault(c.id, c)
     pbs = []
-    raw = data.get("playbacks") if isinstance(data.get("playbacks"), list) else []
+    raw: list = data["playbacks"] if isinstance(data.get("playbacks"), list) else []
     for n in range(PLAYBACKS):
         d = raw[n] if n < len(raw) and isinstance(raw[n], dict) else {}
         pbs.append({"name": " ".join(str(d.get("name") or "").split())[:40],
