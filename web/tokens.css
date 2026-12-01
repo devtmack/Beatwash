@@ -1,0 +1,171 @@
+/* Beatwash design tokens and components.
+   Every value here is measured from audiodestrukt/freedj-3000's own touch skin
+   (crates/app/src/screen.rs palette and key drawing, and its App Store screenshots), and
+   its CDJ faceplate where noted (cdjface.rs). Values only: no freedj code is copied.
+   DESIGN.md says where each one comes from and when to use it.
+   Pages use ONLY these tokens and classes. Add to this file (and DESIGN.md) before
+   using anything new. */
+
+/* Ubuntu is the face egui draws freedj in (Ubuntu Font Licence, fonts/UFL.txt). */
+@font-face{font-family:"Beatwash Ubuntu";src:url(fonts/ubuntu-300.woff2) format("woff2");font-weight:300;font-display:swap}
+@font-face{font-family:"Beatwash Ubuntu";src:url(fonts/ubuntu-400.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:"Beatwash Ubuntu";src:url(fonts/ubuntu-500.woff2) format("woff2");font-weight:500;font-display:swap}
+
+:root{
+  color-scheme: dark;
+  /* surfaces */
+  --bw-body:    #2b2e33;   /* the unit's body around the screen (screen.rs FACE_BODY) */
+  --bw-screen:  #030406;   /* the LCD (screen.rs BG) */
+  --bw-bar:     #1a273d;   /* title bar on the screen (BAR) */
+  --bw-key:     #3a4658;   /* touch key face (KEY) */
+  --bw-key-lo:  #2a3340;   /* panel / secondary key / disabled key face (KEY_LO) */
+  --bw-key-hi:  #55647a;   /* key face while pressed (KEY_HI) */
+  --bw-select:  #d8dce2;   /* the selected one of a mode pair: light face, dark legend */
+  --bw-popup:   #1a1a1a;   /* modal (cdj3000.rs POPUP) */
+  --bw-popup-edge:#aaaaaa;
+  --bw-popup-text:#c8c8c8;
+  /* ink */
+  --bw-text:    #f6f7f8;   /* legends and values (TEXT) */
+  --bw-dim:     #9aa3ae;   /* captions, secondary text (DIM) */
+  --bw-faint:   #4a525c;   /* hairlines, bracket ticks, secondary key edge (FAINT) */
+  --bw-ink-on-select:#030406;
+  /* lamps: the only saturated colours. A lit key is filled solid with one of these. */
+  --bw-blue:    #2f7fe0;   /* on / selected / current view */
+  --bw-orange:  #f08a1e;   /* armed, speed, loop-style states, warnings */
+  --bw-red:     #e02a2a;   /* danger: blackout, kill, errors */
+  --bw-green:   #3cc850;   /* live / connected / active item stripe */
+  --bw-gold:    #f0b020;   /* the one "master" source */
+  /* the deck screen's waveform and markers (cdj3000.rs) */
+  --bw-wave-blue:#41a6f5;  --bw-wave-orange:#ff7300;  --bw-marker:#ff0000;  --bw-box:#c8c8c8;  --bw-tick:#a6a6a6;
+  /* hot cue colours, used for look and group swatches */
+  --bw-cue-pink:#c83c96; --bw-cue-red:#be2828; --bw-cue-orange:#d26e14; --bw-cue-yellow:#bea014;
+  --bw-cue-green:#28963c; --bw-cue-aqua:#1e96aa; --bw-cue-blue:#285ac8; --bw-cue-purple:#823cbe;
+
+  /* type: Ubuntu Light for everything, as egui draws it */
+  --bw-font: "Beatwash Ubuntu", Ubuntu, "Segoe UI", system-ui, sans-serif;
+  --bw-fs-caption: 11px;   /* captions over controls, column heads (h x 0.018) */
+  --bw-fs-sub: 11px;       /* a key's second line, "- SUB" (h x 0.019) */
+  --bw-fs-body: 15px;      /* list rows, notes */
+  --bw-fs-key: 18px;       /* key legends (h x 0.032) */
+  --bw-fs-title: 24px;     /* track title, panel titles */
+  --bw-fs-value: 34px;     /* readouts: bar, key, % */
+  --bw-fs-big: 56px;       /* the one big readout: time to drop */
+
+  /* spacing: 4 px grid; keys sit 4 px apart, as freedj's key rows */
+  --bw-1: 4px; --bw-2: 8px; --bw-3: 12px; --bw-4: 16px; --bw-6: 24px;
+  --bw-radius: 2px;        /* every key, pill and panel (screen.rs rect_filled(r, 2.0, ...)) */
+  --bw-key-h: 56px;        /* touch key height; 44 px minimum anywhere */
+  --bw-stripe: 5px;        /* active-item stripe (h x 0.008) */
+}
+
+/* ------------------------------------------------------------------ base */
+.bw{background:var(--bw-body);color:var(--bw-text);font:300 var(--bw-fs-body)/1.35 var(--bw-font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.bw-screen{background:var(--bw-screen);color:var(--bw-text)}
+.bw-titlebar{background:var(--bw-bar);color:var(--bw-text);font:300 22px/1 var(--bw-font);padding:14px 16px;text-transform:uppercase}
+.bw-caption{font:300 var(--bw-fs-caption)/1.2 var(--bw-font);color:var(--bw-dim);text-transform:uppercase;letter-spacing:.02em}
+/* caption with bracket ticks either side, over a group of keys (CUE / LOOP, CALL) */
+.bw-bracket{display:flex;align-items:flex-start;gap:8px;font:300 var(--bw-fs-caption)/1 var(--bw-font);color:var(--bw-dim);text-transform:uppercase}
+.bw-bracket::before,.bw-bracket::after{content:"";flex:1;height:5px;border:1px solid var(--bw-faint);border-bottom:0;margin-top:5px}
+.bw-bracket::before{border-right:0}.bw-bracket::after{border-left:0}
+:where(.bw) :focus-visible{outline:2px solid var(--bw-text);outline-offset:2px}
+
+/* ------------------------------------------------------------------ keys */
+/* A key: solid face, 2 px corners, white legend in Ubuntu Light caps. No borders, no
+   gradients, no shadows. Lit = the whole face fills with the lamp colour. */
+.bw-key{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--bw-key-h);min-width:44px;padding:0 var(--bw-3);
+  background:var(--bw-key);color:var(--bw-text);border:0;border-radius:var(--bw-radius);font:300 var(--bw-fs-key)/1.1 var(--bw-font);text-transform:uppercase;
+  cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;text-align:center;text-decoration:none}
+.bw-key small{font:300 var(--bw-fs-sub)/1 var(--bw-font)}
+.bw-key small::before{content:"\2013\00a0"}
+.bw-key:active,.bw-key.is-down{background:var(--bw-key-hi)}
+.bw-key.is-on,.bw-key[aria-pressed="true"],.bw-key[aria-current="page"],.bw-key[aria-checked="true"]{background:var(--bw-blue)}
+.bw-key.is-armed{background:var(--bw-orange)}
+.bw-key.is-danger{background:var(--bw-red)}
+.bw-key.is-live{background:var(--bw-green)}
+.bw-key.is-select{background:var(--bw-select);color:var(--bw-ink-on-select)}
+.bw-key.is-blink{animation:bw-blink 1s steps(1) infinite}
+@keyframes bw-blink{50%{background:var(--bw-key)}}
+@media (prefers-reduced-motion:reduce){.bw-key.is-blink{animation:none}}
+.bw-key:disabled,.bw-key.is-off{background:var(--bw-key-lo);color:var(--bw-dim);cursor:not-allowed}
+/* secondary key (BACK, TAG TRACK): the dim face with a hairline edge */
+.bw-key.lo{background:var(--bw-key-lo);box-shadow:inset 0 0 0 1px var(--bw-faint);color:var(--bw-dim)}
+.bw-key.lo:active{background:var(--bw-key-hi);color:var(--bw-text)}
+.bw-key.small{--bw-key-h:44px;font-size:15px}
+/* KILL: the one key whose legend is coloured at rest (the faceplate's dim lamp, as
+   SLIP); engaged it fills red and blinks, like a flashing key on the unit */
+.bw-key.kill{background:var(--bw-key-lo);box-shadow:inset 0 0 0 1px var(--bw-faint);color:var(--bw-red);font-size:22px;letter-spacing:.04em}
+.bw-key.kill:active{background:var(--bw-key-hi)}
+.bw-key.kill.is-danger{background:var(--bw-red);box-shadow:none;color:var(--bw-text)}
+/* side key with an active stripe (LINK / FILE): green bar down the left edge */
+.bw-key.side{position:relative;justify-content:center}
+.bw-key.side.is-active::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--bw-stripe);background:var(--bw-green)}
+.bw-keys{display:grid;gap:var(--bw-1)}
+
+/* pad: a key with its colour bar along the bottom and its name top-left (hot cue pads) */
+.bw-pad{position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;min-height:64px;padding:8px 10px 0;
+  background:var(--bw-key);color:var(--bw-text);border:0;border-radius:var(--bw-radius);font:300 16px/1.1 var(--bw-font);text-transform:uppercase;text-align:left;cursor:pointer;
+  touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.bw-pad .bar{display:flex;height:5px;margin:8px 0 10px}
+.bw-pad .bar i{flex:1}
+.bw-pad:active{background:var(--bw-key-hi)}
+.bw-pad.is-on,.bw-pad[aria-pressed="true"]{background:var(--bw-blue)}
+
+/* pill: small solid tag (MT, +-16) */
+.bw-pill{display:inline-block;padding:3px 8px;border-radius:var(--bw-radius);font:300 14px/1.1 var(--bw-font);color:var(--bw-text);background:var(--bw-key);text-transform:uppercase}
+.bw-pill.red{background:var(--bw-red)} .bw-pill.orange{background:var(--bw-orange)} .bw-pill.blue{background:var(--bw-blue)} .bw-pill.green{background:var(--bw-green)}
+/* outlined tag on the screen (A.CUE) */
+.bw-tag{display:inline-block;padding:4px 10px;border:1px solid var(--bw-text);border-radius:var(--bw-radius);font:300 14px/1 var(--bw-font);color:var(--bw-text);text-transform:uppercase}
+.bw-tag.red{border-color:var(--bw-red);color:var(--bw-red)} .bw-tag.orange{border-color:var(--bw-orange);color:var(--bw-orange)}
+
+/* ------------------------------------------------------------------ readouts (on the screen) */
+.bw-readout{display:grid;gap:2px}
+.bw-readout>small{font:300 13px/1 var(--bw-font);color:var(--bw-text);text-transform:uppercase}
+.bw-readout>small.warn{color:var(--bw-orange)}
+.bw-readout>b{font:300 var(--bw-fs-value)/1 var(--bw-font);white-space:nowrap}
+.bw-readout>b sub,.bw-readout>b .dec{font-size:.55em;vertical-align:baseline}
+.bw-readout.big>b{font-size:var(--bw-fs-big)}
+/* readout in a panel (BPM): KEY_LO face, caption bottom-right */
+.bw-readout.panel{background:var(--bw-key-lo);border-radius:var(--bw-radius);padding:10px 12px 6px}
+.bw-readout.panel>small{order:2;justify-self:end;font-size:var(--bw-fs-caption)}
+
+/* ------------------------------------------------------------------ panels, lists, tables */
+.bw-panel{background:var(--bw-key-lo);border-radius:var(--bw-radius);padding:var(--bw-3) var(--bw-4)}
+.bw-panel>h3{margin:0 0 var(--bw-2);font:300 var(--bw-fs-caption)/1 var(--bw-font);color:var(--bw-blue);text-transform:uppercase}
+.bw-list{list-style:none;margin:0;padding:0;background:var(--bw-screen)}
+.bw-list>li,.bw-list>button{display:flex;align-items:center;gap:var(--bw-3);width:100%;min-height:44px;padding:0 var(--bw-4);background:none;border:0;color:var(--bw-text);font:300 18px/1.2 var(--bw-font);text-align:left;cursor:pointer}
+.bw-list>li.is-sel,.bw-list>[aria-selected="true"]{background:var(--bw-text);color:var(--bw-ink-on-select)}
+.bw-table{width:100%;border-collapse:collapse;background:var(--bw-screen);font:300 16px/1.2 var(--bw-font)}
+.bw-table th{font:300 var(--bw-fs-caption)/1 var(--bw-font);color:var(--bw-dim);text-transform:uppercase;text-align:left;padding:10px 12px;border-bottom:1px solid var(--bw-faint)}
+.bw-table td{padding:8px 12px;border-bottom:1px solid #15191f;white-space:nowrap}
+.bw-table tr.is-sel td{background:var(--bw-text);color:var(--bw-ink-on-select)}
+.bw-table tr.is-bad td{color:var(--bw-red)}
+
+/* ------------------------------------------------------------------ inputs */
+.bw-input,.bw-select{min-height:44px;padding:0 12px;background:var(--bw-key-lo);color:var(--bw-text);border:0;border-radius:var(--bw-radius);box-shadow:inset 0 0 0 1px var(--bw-faint);font:300 16px/1 var(--bw-font)}
+.bw-input:focus,.bw-select:focus{outline:none;box-shadow:inset 0 0 0 2px var(--bw-blue)}
+.bw-input::placeholder{color:var(--bw-dim)}
+/* fader: a dark slot and a light cap with a centre line (the tempo fader, lying down) */
+.bw-fader{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;cursor:pointer}
+.bw-fader::-webkit-slider-runnable-track{height:8px;background:var(--bw-screen);border-radius:var(--bw-radius);box-shadow:inset 0 0 0 1px var(--bw-faint)}
+.bw-fader::-moz-range-track{height:8px;background:var(--bw-screen);border-radius:var(--bw-radius);box-shadow:inset 0 0 0 1px var(--bw-faint)}
+.bw-fader::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:40px;margin-top:-16px;border:0;border-radius:var(--bw-radius);background:linear-gradient(90deg,transparent 10px,var(--bw-key) 10px 12px,transparent 12px),var(--bw-select)}
+.bw-fader::-moz-range-thumb{width:22px;height:40px;border:0;border-radius:var(--bw-radius);background:linear-gradient(90deg,transparent 10px,var(--bw-key) 10px 12px,transparent 12px),var(--bw-select)}
+/* meter / progress: a 3 px line, filled in blue (the stems download bar) */
+.bw-meter{height:4px;background:var(--bw-faint);border-radius:1px;overflow:hidden}
+.bw-meter>i{display:block;height:100%;background:var(--bw-blue)}
+.bw-meter.orange>i{background:var(--bw-orange)} .bw-meter.red>i{background:var(--bw-red)} .bw-meter.green>i{background:var(--bw-green)}
+
+/* ------------------------------------------------------------------ banners and modals */
+.bw-banner{display:grid;gap:2px;padding:10px 14px 10px 18px;background:var(--bw-key-lo);border-radius:var(--bw-radius);position:relative;font:300 15px/1.35 var(--bw-font)}
+.bw-banner::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--bw-stripe);background:var(--bw-orange)}
+.bw-banner.red::before{background:var(--bw-red)} .bw-banner.green::before{background:var(--bw-green)}
+.bw-banner b{font-weight:400}
+.bw-banner span{color:var(--bw-dim)}
+.bw-modal{background:var(--bw-popup);border:1px solid var(--bw-popup-edge);border-radius:var(--bw-radius);color:var(--bw-popup-text);padding:var(--bw-4);display:grid;gap:var(--bw-3);max-width:520px}
+.bw-modal h3{margin:0;font:300 20px/1.2 var(--bw-font);color:var(--bw-text)}
+
+/* ------------------------------------------------------------------ fixtures (stage) */
+.bw-fixture{display:grid;justify-items:center;gap:4px;font:300 var(--bw-fs-caption)/1.2 var(--bw-font);color:var(--bw-dim);text-transform:uppercase}
+.bw-fixture .lamp{width:44px;height:44px;border-radius:50%;background:var(--bw-screen);box-shadow:inset 0 0 0 1px var(--bw-faint)}
+.bw-fixture.bar .lamp{width:100%;min-width:88px;height:14px;border-radius:var(--bw-radius)}
+.bw-fixture b{font-weight:300;color:var(--bw-text)}
