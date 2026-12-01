@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """First-run setup: from install to lights reacting to music in a few minutes.
 
 The wizard page (``#setup`` on the control page, ``web/setup.js``) walks through six steps:

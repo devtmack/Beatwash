@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Setup wizard (#setup): layout only. Every colour, face and type style comes from
    tokens.css (see DESIGN.md); the channel map reuses the Patch view's .uni grid. */
 #v-setup{display:block}

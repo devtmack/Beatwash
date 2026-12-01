@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Reading one field through a chain, and deciding whether what came back is believable."""
 
 from __future__ import annotations

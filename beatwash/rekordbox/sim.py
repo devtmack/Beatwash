@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """A synthetic rekordbox process, for tests and for trying the reader without rekordbox.
 
 It lays out memory the way a real C++ app does: a module image with static globals, heap

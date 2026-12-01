@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Send what the reader sees to other apps: OSC (rkbx_link's message layout, so tools
 built for rkbx_link work unchanged) and Ableton Link (tempo and beat phase).
 

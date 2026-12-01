@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Follow rekordbox desktop on this computer: a read-only, self-updating memory reader.
 
 ``RekordboxReader`` (reader.py) is the engine; ``RekordboxMusic`` (source.py) plugs it into
