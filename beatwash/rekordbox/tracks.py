@@ -105,7 +105,7 @@ class TrackLibrary:
                         facts.phrases, facts.mood = to_phrases(s), s.mood
             except (OSError, ValueError, IndexError):
                 facts = None
-        if len(self._cache) > 256:
+        if len(self._cache) > 8192:
             self._cache.clear()
         self._cache[anlz_path] = facts
         return facts
