@@ -40,7 +40,7 @@ version = {attr = "beatwash.__version__"}
 include = ["beatwash*", "prodj*"]
 
 [tool.setuptools.package-data]
-beatwash = ["profiles/*.json", "presets/midi/*.json", "catalog/fixtures.json.gz", "catalog/NOTICE.md", "catalog/LICENSE-*.txt", "xdj/vendor/LICENSE", "xdj/vendor/*.md", "rekordbox/data/*"]
+beatwash = ["profiles/*.json", "presets/midi/*.json", "catalog/fixtures.json.gz", "catalog/extra/*/*.json", "catalog/NOTICE.md", "catalog/LICENSE-*.txt", "xdj/vendor/LICENSE", "xdj/vendor/*.md", "rekordbox/data/*"]
 
 [tool.setuptools]
 license-files = ["LICENSE", "THIRD_PARTY.md"]

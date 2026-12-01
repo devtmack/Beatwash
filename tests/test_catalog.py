@@ -84,7 +84,8 @@ def test_search_by_channel_count_and_category(cat):
     # Every "Laser" fixture is a laser hazard, except multi-part bars (a GigBAR 2) whose
     # lights Beatwash drives while it holds their built-in laser off.
     assert len(lasers) > 20 and all(r["hazard"] == "laser" for r in lasers
-                                    if r["id"] not in MULTI_PART_LASER_BARS)
+                                    if r["id"] not in MULTI_PART_LASER_BARS
+                                    and not r["id"].startswith("beatwash:chauvet-dj/gigbar"))
 
 
 def test_search_ignores_punctuation(cat):

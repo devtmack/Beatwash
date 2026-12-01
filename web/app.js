@@ -689,7 +689,8 @@
     if (ph.weight) bits.push(ph.weight + " kg");
     if (ph.lens && ph.lens.degreesMinMax && ph.lens.degreesMinMax[1]) bits.push(ph.lens.degreesMinMax.join("–") + "° beam");
     var foot = el("p", {"class": "note"});
-    var src = e.source === "ofl" ? "Open Fixture Library" : e.source === "qlc" ? "QLC+ fixture library" : "";
+    var src = e.source === "ofl" ? "Open Fixture Library" : e.source === "qlc" ? "QLC+ fixture library" :
+      e.source === "beatwash" ? "Beatwash (from the maker's manual)" : "";
     foot.textContent = bits.concat(src ? ["Profile from " + src] : []).join(" · ");
     var links = LIB.detail && LIB.detail.links;
     if (links && links.manual) {

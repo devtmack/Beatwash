@@ -1,0 +1,2492 @@
+{
+ "name": "GigBAR 3 ILS",
+ "manufacturer": "Chauvet DJ",
+ "categories": [
+  "Color Changer",
+  "Effect",
+  "Pixel Bar",
+  "Stand"
+ ],
+ "source": {
+  "library": "beatwash",
+  "path": "chauvet-dj/gigbar-3-ils",
+  "manual": "https://leisuretec.co.uk/cdn/shop/files/GigBAR_3_ILS_User_Manual.pdf",
+  "replaces": []
+ },
+ "availableChannels": {
+  "Par 1 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Par 1"
+  },
+  "Par 1 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Par 1"
+  },
+  "Par 1 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Par 1"
+  },
+  "Par 1 UV": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Uv"
+   },
+   "pixelKey": "Par 1"
+  },
+  "Par 1 Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      11
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      12,
+      250
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      251,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true,
+     "comment": "Strobe to sound"
+    }
+   ],
+   "pixelKey": "Par 1"
+  },
+  "Par 2 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Par 2"
+  },
+  "Par 2 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Par 2"
+  },
+  "Par 2 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Par 2"
+  },
+  "Par 2 UV": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Uv"
+   },
+   "pixelKey": "Par 2"
+  },
+  "Par 2 Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      11
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      12,
+      250
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      251,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true,
+     "comment": "Strobe to sound"
+    }
+   ],
+   "pixelKey": "Par 2"
+  },
+  "Derby 1 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Derby 1"
+  },
+  "Derby 1 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Derby 1"
+  },
+  "Derby 1 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Derby 1"
+  },
+  "Derby 1 Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      11
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      12,
+      250
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      251,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true,
+     "comment": "Strobe to sound"
+    }
+   ],
+   "pixelKey": "Derby 1"
+  },
+  "Derby 1 Rotation": {
+   "capabilities": [
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      0,
+      0
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      1,
+      127
+     ],
+     "speedStart": "slow CW",
+     "speedEnd": "fast CW"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      128,
+      128
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      129,
+      255
+     ],
+     "speedStart": "slow CCW",
+     "speedEnd": "fast CCW"
+    }
+   ],
+   "pixelKey": "Derby 1"
+  },
+  "Derby 2 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Derby 2"
+  },
+  "Derby 2 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Derby 2"
+  },
+  "Derby 2 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Derby 2"
+  },
+  "Derby 2 Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      11
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      12,
+      250
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      251,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true,
+     "comment": "Strobe to sound"
+    }
+   ],
+   "pixelKey": "Derby 2"
+  },
+  "Derby 2 Rotation": {
+   "capabilities": [
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      0,
+      0
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      1,
+      127
+     ],
+     "speedStart": "slow CW",
+     "speedEnd": "fast CW"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      128,
+      128
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      129,
+      255
+     ],
+     "speedStart": "slow CCW",
+     "speedEnd": "fast CCW"
+    }
+   ],
+   "pixelKey": "Derby 2"
+  },
+  "Strip 1 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 1"
+  },
+  "Strip 1 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 1"
+  },
+  "Strip 1 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 1"
+  },
+  "Strip 2 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 2"
+  },
+  "Strip 2 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 2"
+  },
+  "Strip 2 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 2"
+  },
+  "Strip 3 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 3"
+  },
+  "Strip 3 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 3"
+  },
+  "Strip 3 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 3"
+  },
+  "Strip 4 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 4"
+  },
+  "Strip 4 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 4"
+  },
+  "Strip 4 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 4"
+  },
+  "Strip 5 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 5"
+  },
+  "Strip 5 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 5"
+  },
+  "Strip 5 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 5"
+  },
+  "Strip 6 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 6"
+  },
+  "Strip 6 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 6"
+  },
+  "Strip 6 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 6"
+  },
+  "Strip 7 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 7"
+  },
+  "Strip 7 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 7"
+  },
+  "Strip 7 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 7"
+  },
+  "Strip 8 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 8"
+  },
+  "Strip 8 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 8"
+  },
+  "Strip 8 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 8"
+  },
+  "Strip 9 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 9"
+  },
+  "Strip 9 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 9"
+  },
+  "Strip 9 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 9"
+  },
+  "Strip 10 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 10"
+  },
+  "Strip 10 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 10"
+  },
+  "Strip 10 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 10"
+  },
+  "Strip 11 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 11"
+  },
+  "Strip 11 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 11"
+  },
+  "Strip 11 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 11"
+  },
+  "Strip 12 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 12"
+  },
+  "Strip 12 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 12"
+  },
+  "Strip 12 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 12"
+  },
+  "Strip 13 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 13"
+  },
+  "Strip 13 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 13"
+  },
+  "Strip 13 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 13"
+  },
+  "Strip 14 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 14"
+  },
+  "Strip 14 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 14"
+  },
+  "Strip 14 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 14"
+  },
+  "Strip 15 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 15"
+  },
+  "Strip 15 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 15"
+  },
+  "Strip 15 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 15"
+  },
+  "Strip 16 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 16"
+  },
+  "Strip 16 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 16"
+  },
+  "Strip 16 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 16"
+  },
+  "Strip 17 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 17"
+  },
+  "Strip 17 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 17"
+  },
+  "Strip 17 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 17"
+  },
+  "Strip 18 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 18"
+  },
+  "Strip 18 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 18"
+  },
+  "Strip 18 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 18"
+  },
+  "Strip 19 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 19"
+  },
+  "Strip 19 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 19"
+  },
+  "Strip 19 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 19"
+  },
+  "Strip 20 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 20"
+  },
+  "Strip 20 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 20"
+  },
+  "Strip 20 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 20"
+  },
+  "Strip 21 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 21"
+  },
+  "Strip 21 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 21"
+  },
+  "Strip 21 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 21"
+  },
+  "Strip 22 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 22"
+  },
+  "Strip 22 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 22"
+  },
+  "Strip 22 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 22"
+  },
+  "Strip 23 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 23"
+  },
+  "Strip 23 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 23"
+  },
+  "Strip 23 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 23"
+  },
+  "Strip 24 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 24"
+  },
+  "Strip 24 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 24"
+  },
+  "Strip 24 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 24"
+  },
+  "Strip 25 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 25"
+  },
+  "Strip 25 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 25"
+  },
+  "Strip 25 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 25"
+  },
+  "Strip 26 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 26"
+  },
+  "Strip 26 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 26"
+  },
+  "Strip 26 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 26"
+  },
+  "Strip 27 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 27"
+  },
+  "Strip 27 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 27"
+  },
+  "Strip 27 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 27"
+  },
+  "Strip 28 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 28"
+  },
+  "Strip 28 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 28"
+  },
+  "Strip 28 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 28"
+  },
+  "Strip 29 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 29"
+  },
+  "Strip 29 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 29"
+  },
+  "Strip 29 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 29"
+  },
+  "Strip 30 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 30"
+  },
+  "Strip 30 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 30"
+  },
+  "Strip 30 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 30"
+  },
+  "Strip 31 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 31"
+  },
+  "Strip 31 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 31"
+  },
+  "Strip 31 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 31"
+  },
+  "Strip 32 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 32"
+  },
+  "Strip 32 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 32"
+  },
+  "Strip 32 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 32"
+  },
+  "Strip 33 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 33"
+  },
+  "Strip 33 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 33"
+  },
+  "Strip 33 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 33"
+  },
+  "Strip 34 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 34"
+  },
+  "Strip 34 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 34"
+  },
+  "Strip 34 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 34"
+  },
+  "Strip 35 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 35"
+  },
+  "Strip 35 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 35"
+  },
+  "Strip 35 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 35"
+  },
+  "Strip 36 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 36"
+  },
+  "Strip 36 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 36"
+  },
+  "Strip 36 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 36"
+  },
+  "Strip 37 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip 37"
+  },
+  "Strip 37 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip 37"
+  },
+  "Strip 37 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip 37"
+  },
+  "Strip Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      10
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      11,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    }
+   ]
+  },
+  "Pars Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Pars"
+  },
+  "Pars Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Pars"
+  },
+  "Pars Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Pars"
+  },
+  "Pars UV": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Uv"
+   },
+   "pixelKey": "Pars"
+  },
+  "Pars Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      11
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      12,
+      250
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      251,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true,
+     "comment": "Strobe to sound"
+    }
+   ],
+   "pixelKey": "Pars"
+  },
+  "Derbies Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Derbies"
+  },
+  "Derbies Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Derbies"
+  },
+  "Derbies Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Derbies"
+  },
+  "Derbies Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      11
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      12,
+      250
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      251,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true,
+     "comment": "Strobe to sound"
+    }
+   ],
+   "pixelKey": "Derbies"
+  },
+  "Derbies Rotation": {
+   "capabilities": [
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      0,
+      0
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      1,
+      127
+     ],
+     "speedStart": "slow CW",
+     "speedEnd": "fast CW"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      128,
+      128
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      129,
+      255
+     ],
+     "speedStart": "slow CCW",
+     "speedEnd": "fast CCW"
+    }
+   ],
+   "pixelKey": "Derbies"
+  },
+  "Strip Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Strip"
+  },
+  "Strip Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Strip"
+  },
+  "Strip Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Strip"
+  },
+  "Strip Color Temperature": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      5
+     ],
+     "comment": "Strip RGB"
+    },
+    {
+     "type": "ColorTemperature",
+     "dmxRange": [
+      6,
+      255
+     ],
+     "colorTemperatureStart": "2700K",
+     "colorTemperatureEnd": "8000K"
+    }
+   ],
+   "pixelKey": "Strip"
+  },
+  "Strip Effect Program": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      10
+     ]
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      11,
+      19
+     ],
+     "effectName": "Auto program 1"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      20,
+      28
+     ],
+     "effectName": "Auto program 2"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      29,
+      37
+     ],
+     "effectName": "Auto program 3"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      38,
+      46
+     ],
+     "effectName": "Auto program 4"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      47,
+      55
+     ],
+     "effectName": "Auto program 5"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      56,
+      64
+     ],
+     "effectName": "Auto program 6"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      65,
+      73
+     ],
+     "effectName": "Auto program 7"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      74,
+      82
+     ],
+     "effectName": "Auto program 8"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      83,
+      91
+     ],
+     "effectName": "Auto program 9"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      92,
+      100
+     ],
+     "effectName": "Auto program 10"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      101,
+      109
+     ],
+     "effectName": "Auto program 11"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      110,
+      118
+     ],
+     "effectName": "Auto program 12"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      119,
+      127
+     ],
+     "effectName": "Auto program 13"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      128,
+      136
+     ],
+     "effectName": "Auto program 14"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      137,
+      145
+     ],
+     "effectName": "Auto program 15"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      146,
+      154
+     ],
+     "effectName": "Auto program 16"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      155,
+      163
+     ],
+     "effectName": "Auto program 17"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      164,
+      172
+     ],
+     "effectName": "Auto program 18"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      173,
+      181
+     ],
+     "effectName": "Auto program 19"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      182,
+      190
+     ],
+     "effectName": "Auto program 20"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      191,
+      199
+     ],
+     "effectName": "Auto program 21"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      200,
+      208
+     ],
+     "effectName": "Auto program 22"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      209,
+      217
+     ],
+     "effectName": "Auto program 23"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      218,
+      226
+     ],
+     "effectName": "Auto program 24"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      227,
+      255
+     ],
+     "effectName": "Auto program 25"
+    }
+   ]
+  },
+  "Strip Auto Speed": {
+   "capabilities": [
+    {
+     "type": "EffectSpeed",
+     "dmxRange": [
+      0,
+      255
+     ],
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    }
+   ]
+  },
+  "Strip Program Foreground Dimmer": {
+   "capabilities": [
+    {
+     "type": "EffectParameter",
+     "dmxRange": [
+      0,
+      255
+     ],
+     "comment": "Foreground dimmer"
+    }
+   ]
+  },
+  "Strip Program Foreground Color": {
+   "capabilities": [
+    {
+     "type": "Effect",
+     "dmxRange": [
+      0,
+      28
+     ],
+     "effectName": "Red"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      29,
+      57
+     ],
+     "effectName": "Green"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      58,
+      86
+     ],
+     "effectName": "Blue"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      87,
+      115
+     ],
+     "effectName": "Blue + green"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      116,
+      144
+     ],
+     "effectName": "Red + blue"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      145,
+      173
+     ],
+     "effectName": "Red + green"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      174,
+      202
+     ],
+     "effectName": "Red + green + blue"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      203,
+      231
+     ],
+     "effectName": "2800K"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      232,
+      255
+     ],
+     "effectName": "7000K"
+    }
+   ]
+  },
+  "Strip Program Background Dimmer": {
+   "capabilities": [
+    {
+     "type": "EffectParameter",
+     "dmxRange": [
+      0,
+      255
+     ],
+     "comment": "Background dimmer"
+    }
+   ]
+  },
+  "Strip Program Background Color": {
+   "capabilities": [
+    {
+     "type": "Effect",
+     "dmxRange": [
+      0,
+      28
+     ],
+     "effectName": "Red"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      29,
+      57
+     ],
+     "effectName": "Green"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      58,
+      86
+     ],
+     "effectName": "Blue"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      87,
+      115
+     ],
+     "effectName": "Blue + green"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      116,
+      144
+     ],
+     "effectName": "Red + blue"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      145,
+      173
+     ],
+     "effectName": "Red + green"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      174,
+      202
+     ],
+     "effectName": "Red + green + blue"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      203,
+      231
+     ],
+     "effectName": "2800K"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      232,
+      255
+     ],
+     "effectName": "7000K"
+    }
+   ]
+  },
+  "Auto Program": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      5
+     ]
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      6,
+      255
+     ],
+     "effectName": "Auto programs"
+    }
+   ]
+  },
+  "Speed / Sound Sensitivity": {
+   "capabilities": [
+    {
+     "type": "EffectSpeed",
+     "dmxRange": [
+      0,
+      127
+     ],
+     "speedStart": "slow",
+     "speedEnd": "fast",
+     "comment": "Auto program speed"
+    },
+    {
+     "type": "SoundSensitivity",
+     "dmxRange": [
+      128,
+      255
+     ],
+     "comment": "Sound sensitivity"
+    }
+   ]
+  }
+ },
+ "modes": [
+  {
+   "name": "132-channel",
+   "shortName": "132ch",
+   "channels": [
+    "Par 1 Red",
+    "Par 1 Green",
+    "Par 1 Blue",
+    "Par 1 UV",
+    "Par 1 Strobe",
+    "Par 2 Red",
+    "Par 2 Green",
+    "Par 2 Blue",
+    "Par 2 UV",
+    "Par 2 Strobe",
+    "Derby 1 Red",
+    "Derby 1 Green",
+    "Derby 1 Blue",
+    "Derby 1 Strobe",
+    "Derby 1 Rotation",
+    "Derby 2 Red",
+    "Derby 2 Green",
+    "Derby 2 Blue",
+    "Derby 2 Strobe",
+    "Derby 2 Rotation",
+    "Strip 1 Red",
+    "Strip 1 Green",
+    "Strip 1 Blue",
+    "Strip 2 Red",
+    "Strip 2 Green",
+    "Strip 2 Blue",
+    "Strip 3 Red",
+    "Strip 3 Green",
+    "Strip 3 Blue",
+    "Strip 4 Red",
+    "Strip 4 Green",
+    "Strip 4 Blue",
+    "Strip 5 Red",
+    "Strip 5 Green",
+    "Strip 5 Blue",
+    "Strip 6 Red",
+    "Strip 6 Green",
+    "Strip 6 Blue",
+    "Strip 7 Red",
+    "Strip 7 Green",
+    "Strip 7 Blue",
+    "Strip 8 Red",
+    "Strip 8 Green",
+    "Strip 8 Blue",
+    "Strip 9 Red",
+    "Strip 9 Green",
+    "Strip 9 Blue",
+    "Strip 10 Red",
+    "Strip 10 Green",
+    "Strip 10 Blue",
+    "Strip 11 Red",
+    "Strip 11 Green",
+    "Strip 11 Blue",
+    "Strip 12 Red",
+    "Strip 12 Green",
+    "Strip 12 Blue",
+    "Strip 13 Red",
+    "Strip 13 Green",
+    "Strip 13 Blue",
+    "Strip 14 Red",
+    "Strip 14 Green",
+    "Strip 14 Blue",
+    "Strip 15 Red",
+    "Strip 15 Green",
+    "Strip 15 Blue",
+    "Strip 16 Red",
+    "Strip 16 Green",
+    "Strip 16 Blue",
+    "Strip 17 Red",
+    "Strip 17 Green",
+    "Strip 17 Blue",
+    "Strip 18 Red",
+    "Strip 18 Green",
+    "Strip 18 Blue",
+    "Strip 19 Red",
+    "Strip 19 Green",
+    "Strip 19 Blue",
+    "Strip 20 Red",
+    "Strip 20 Green",
+    "Strip 20 Blue",
+    "Strip 21 Red",
+    "Strip 21 Green",
+    "Strip 21 Blue",
+    "Strip 22 Red",
+    "Strip 22 Green",
+    "Strip 22 Blue",
+    "Strip 23 Red",
+    "Strip 23 Green",
+    "Strip 23 Blue",
+    "Strip 24 Red",
+    "Strip 24 Green",
+    "Strip 24 Blue",
+    "Strip 25 Red",
+    "Strip 25 Green",
+    "Strip 25 Blue",
+    "Strip 26 Red",
+    "Strip 26 Green",
+    "Strip 26 Blue",
+    "Strip 27 Red",
+    "Strip 27 Green",
+    "Strip 27 Blue",
+    "Strip 28 Red",
+    "Strip 28 Green",
+    "Strip 28 Blue",
+    "Strip 29 Red",
+    "Strip 29 Green",
+    "Strip 29 Blue",
+    "Strip 30 Red",
+    "Strip 30 Green",
+    "Strip 30 Blue",
+    "Strip 31 Red",
+    "Strip 31 Green",
+    "Strip 31 Blue",
+    "Strip 32 Red",
+    "Strip 32 Green",
+    "Strip 32 Blue",
+    "Strip 33 Red",
+    "Strip 33 Green",
+    "Strip 33 Blue",
+    "Strip 34 Red",
+    "Strip 34 Green",
+    "Strip 34 Blue",
+    "Strip 35 Red",
+    "Strip 35 Green",
+    "Strip 35 Blue",
+    "Strip 36 Red",
+    "Strip 36 Green",
+    "Strip 36 Blue",
+    "Strip 37 Red",
+    "Strip 37 Green",
+    "Strip 37 Blue",
+    "Strip Strobe"
+   ]
+  },
+  {
+   "name": "21-channel",
+   "shortName": "21ch",
+   "channels": [
+    "Pars Red",
+    "Pars Green",
+    "Pars Blue",
+    "Pars UV",
+    "Pars Strobe",
+    "Derbies Red",
+    "Derbies Green",
+    "Derbies Blue",
+    "Derbies Strobe",
+    "Derbies Rotation",
+    "Strip Red",
+    "Strip Green",
+    "Strip Blue",
+    "Strip Color Temperature",
+    "Strip Strobe",
+    "Strip Effect Program",
+    "Strip Auto Speed",
+    "Strip Program Foreground Dimmer",
+    "Strip Program Foreground Color",
+    "Strip Program Background Dimmer",
+    "Strip Program Background Color"
+   ]
+  },
+  {
+   "name": "2-channel",
+   "shortName": "2ch",
+   "channels": [
+    "Auto Program",
+    "Speed / Sound Sensitivity"
+   ]
+  }
+ ],
+ "comment": "2 RGB+UV PARs, 2 RGB derbies, 37-pixel RGB strip. No laser. The 132-channel strip strobe is printed 000-250 'strobe'; taken as 000-010 no strobe, as in the 21-channel chart."
+}
