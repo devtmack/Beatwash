@@ -13,6 +13,9 @@ How it works, and why:
   them. If that tablet disconnects, or goes silent for HOLD_TIMEOUT_S (a socket a dead
   Wi-Fi link hasn't closed yet), its holds are let go. A dropped iPad can't leave the room
   strobing.
+- The XY pad is a hold too: while a finger is on it the tablet sends where, and the moving
+  heads follow; lifting the finger, a dropped tablet or Kill hands them back to the music.
+  With two tablets on the pad, the last one touched wins.
 - Tablets ping once a second; the round trip is shown on the console so the performer
   can see the link is healthy (like the latency bar on pro desk remotes).
 """
@@ -23,7 +26,8 @@ import itertools
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Dict, Optional, Set
+import math
+from typing import Dict, Optional, Set, Tuple
 
 HOLD_TIMEOUT_S = 2.5
 HOLD_KEYS = ("flash", "strobe")       # plus "group:<name>"
@@ -44,6 +48,8 @@ class Client:
     name: str
     last_seen: float
     holds: Set[str] = field(default_factory=set)
+    xy: Optional[Tuple[float, float]] = None      # where this tablet's finger is on the XY pad
+    xy_at: float = 0.0
 
 
 class ConsoleHub:
@@ -66,6 +72,8 @@ class ConsoleHub:
             c = self.clients.pop(cid, None)
             if c and c.holds:
                 self._apply(set(c.holds))
+            if c and c.xy is not None:
+                self._apply_xy()
 
     def seen(self, cid: int, now: Optional[float] = None) -> None:
         c = self.clients.get(cid)
@@ -77,9 +85,12 @@ class ConsoleHub:
         now = time.monotonic() if now is None else now
         with self._lock:
             for c in self.clients.values():
-                if c.holds and now - c.last_seen > HOLD_TIMEOUT_S:
+                if (c.holds or c.xy is not None) and now - c.last_seen > HOLD_TIMEOUT_S:
                     keys, c.holds = set(c.holds), set()
                     self._apply(keys)
+                    if c.xy is not None:
+                        c.xy = None
+                        self._apply_xy()
 
     # ------------------------------------------------------------------ holds
     def hold(self, cid: int, key: str, on: bool) -> None:
@@ -91,6 +102,38 @@ class ConsoleHub:
                 return
             (c.holds.add if on else c.holds.discard)(key)
             self._apply({key})
+
+    def xy(self, cid: int, x=None, y=None, now: Optional[float] = None) -> None:
+        """Put this tablet's finger on the XY pad at (x, y), 0..1 each, or lift it (None)."""
+        pos = None
+        if x is not None or y is not None:
+            try:
+                pos = (float(x), float(y))
+            except (TypeError, ValueError):
+                raise ValueError("The XY pad needs x and y") from None
+            if not all(math.isfinite(v) for v in pos):
+                raise ValueError("The XY pad needs x and y")
+            pos = (max(0.0, min(1.0, pos[0])), max(0.0, min(1.0, pos[1])))
+        with self._lock:
+            c = self.clients.get(cid)
+            if c is None:
+                return
+            c.xy, c.xy_at = pos, time.monotonic() if now is None else now
+            self._apply_xy()
+
+    def release_xy(self) -> None:
+        """Kill: every tablet lets go of the pad; the heads go back to the music."""
+        with self._lock:
+            for c in self.clients.values():
+                c.xy = None
+            self._apply_xy()
+
+    def _apply_xy(self) -> None:
+        st = self.engine.settings if self.engine is not None else None
+        if st is None:
+            return
+        on = [c for c in self.clients.values() if c.xy is not None]
+        st.xy = max(on, key=lambda c: c.xy_at).xy if on else None
 
     def held(self, key: str) -> bool:
         return any(key in c.holds for c in self.clients.values())
@@ -112,5 +155,6 @@ class ConsoleHub:
 
     # ------------------------------------------------------------------ state
     def describe(self, cid: Optional[int] = None) -> dict:
-        return {"count": len(self.clients), "you": cid,
-                "holds": sorted(self.clients[cid].holds) if cid in self.clients else []}
+        me = self.clients.get(cid) if cid is not None else None
+        return {"count": len(self.clients), "you": cid, "holds": sorted(me.holds) if me else [],
+                "xy": me is not None and me.xy is not None}

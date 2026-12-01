@@ -74,6 +74,25 @@ def show_pairing(base: str, on: bool) -> None:
     post(base, "/api/remote/pairing", {"on": True})
 
 
+def patch_movers(base: str) -> None:
+    """Two moving heads on the truss, so the console shows its XY pad."""
+    with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+        st = json.loads(r.read())
+    if not any(f["name"].startswith("XY head") for f in st["show"]["fixtures"]):
+        for i in (1, 2):
+            post(base, "/api/fixtures", {"catalog": "ofl:5star-systems/spica-250m", "name": f"XY head {i}"})
+
+
+def hold_xy(pg) -> None:
+    """Put a finger on the console's XY pad (up and to the right) and leave it there."""
+    box = pg.locator("#xy").bounding_box()
+    if box:
+        pg.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
+        pg.mouse.down()
+        pg.mouse.move(box["x"] + box["width"] * 0.72, box["y"] + box["height"] * 0.3, steps=8)
+        pg.wait_for_timeout(1000)
+
+
 def capture(pg, path: Path) -> None:
     """Save a full-page shot. Headless Chromium sometimes can't capture while software GL is
     busy with the 3D stage, so try a few times, then settle for the visible window."""
@@ -150,6 +169,8 @@ def main(argv=None) -> int:
     ap.add_argument("--out", type=Path, default=Path("screenshots"))
     ap.add_argument("--port", type=int, default=8790)
     ap.add_argument("--pages", default=",".join(PAGES), help="comma-separated, from: " + ", ".join(PAGES))
+    ap.add_argument("--xy", action="store_true",
+                    help="patch two moving heads and hold the console's XY pad while shooting the console")
     ap.add_argument("--sizes", default=",".join(SIZES), help="comma-separated, from: " + ", ".join(SIZES))
     ap.add_argument("--scale", type=int, default=2, help="device scale factor (2 for people, 1 for checks)")
     ap.add_argument("--chromium", default=os.environ.get("BEATWASH_CHROMIUM", ""),
@@ -196,6 +217,12 @@ def main(argv=None) -> int:
                         pg.wait_for_timeout(2000)
                         if page == "pairing":
                             pg.evaluate("document.getElementById('remotepanel').scrollIntoView()")
+                        if page == "console" and args.xy:
+                            patch_movers(base)
+                            pg.reload()
+                            pg.wait_for_timeout(2000)
+                            pg.locator("#xy").scroll_into_view_if_needed()
+                            hold_xy(pg)
                         wide = pg.evaluate("document.documentElement.scrollWidth")
                         path = args.out / f"{page}-{size}.png"
                         capture(pg, path)
