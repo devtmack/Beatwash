@@ -4,6 +4,7 @@ import socket
 import threading
 import time
 import uuid
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -19,6 +20,8 @@ from beatwash.render import LightState
 from beatwash.server import create_app
 from beatwash.show import Show, Source
 from beatwash.venues import VenueStore
+
+RIG = Path(__file__).resolve().parent.parent / "shows" / "tmack-rig.json"
 
 CID = uuid.UUID("00112233-4455-6677-8899-aabbccddeeff")
 ROUTES = {"routes": [
@@ -171,17 +174,22 @@ def test_routing_loopback_blackout_kill_and_shutdown():
             assert not any(packet[126:])
 
 
-def test_unhandled_live_engine_error_zeros_the_published_frame():
+def test_unhandled_live_engine_error_falls_back_to_the_calm_wash():
     class BrokenLive(LiveEngine):
         def states(self, show, now):
             raise RuntimeError("broken music input")
 
+    # An unattended room must not go dark (or freeze on a strobe) because of a bug: the
+    # show falls back to SAFE_LOOK, a calm warm wash with no strobe, fog or laser.
     fake = FakeOutput()
-    show = Show(Patch(), ProfileLibrary(), [fake])
+    show = Show(Patch.load(RIG), ProfileLibrary(), [fake])
     show.set_source(BrokenLive({}))
     show.tick()
-    assert fake.last == {1: bytes(512)}
+    assert any(fake.last[1]), "the wash should be lit"
     assert show.source_errors == 1
+    show.killed = True
+    show.tick()
+    assert not any(fake.last[1]), "Kill still wins over the fallback"
 
 
 def test_kill_clears_nonzero_profile_defaults_before_output(tmp_path):
