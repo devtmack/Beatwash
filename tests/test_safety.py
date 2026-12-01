@@ -113,3 +113,15 @@ def test_port_in_use():
         assert port_in_use("127.0.0.1", s.getsockname()[1])
     finally:
         s.close()
+
+
+def test_short_soak_is_clean():
+    """Ten simulated minutes through the real engine: no errors, strobes well inside budget."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("soak", Path(__file__).resolve().parent.parent / "tools" / "soak.py")
+    soak = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(soak)
+    r = soak.soak(10 / 60, fps=20)
+    assert r["scenes"] >= 10
+    assert r["worst_dark_s"] < 4.0
+    assert r["max_strobe_s_in_window"] < 35      # normal shows shouldn't lean on the safety budget
