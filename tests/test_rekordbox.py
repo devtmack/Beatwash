@@ -257,6 +257,74 @@ def test_reader_survives_rekordbox_quitting(tmp_path, tracks):
     assert r.state == "waiting_for_rekordbox" and r.readings() == []
 
 
+def test_buffered_playhead_does_not_cause_a_relearn(tmp_path, tracks):
+    """rekordbox moves the playhead once per audio buffer, so a 20 ms look often sees no
+    movement and the next one a jump. Speed must come from a window, not one look."""
+    clock = SimClock()
+    sim = SimRekordbox(build=2, clock=clock, buffer=2048)
+    sim.load(0, tracks[0]); sim.set_pitch(0, 0.04); sim.play(0)
+    clock.sleep(10)
+    r = RekordboxReader(tmp_path, enabled=True, opener=lambda: sim, now=clock.now, sleep=clock.sleep)
+    run(r, clock, 4)
+    assert r.state == "reading"
+    table = r.table
+    flips = 0
+    was = None
+    for _ in range(40 * 50):
+        r.step()
+        clock.sleep(0.02)
+        d = r.readings()[0]
+        flips += was is not None and d.playing != was
+        was = d.playing
+    assert r.table is table and r.state == "reading" and r.table.confirmed
+    assert flips == 0 and was
+    assert r._track[0].speed == pytest.approx(1.04, abs=0.01)
+    sim.play(0, False)
+    run(r, clock, 1)
+    assert not r.readings()[0].playing
+
+
+def test_a_deck_slot_that_aliases_another_is_ignored(tmp_path, tracks):
+    clock = SimClock()
+    sim = SimRekordbox(build=2, clock=clock)
+    sim.load(0, tracks[0]); sim.play(0)
+    sim.load(1, tracks[1])
+    clock.sleep(10)
+    r = RekordboxReader(tmp_path, enabled=True, opener=lambda: sim, now=clock.now, sleep=clock.sleep)
+    run(r, clock, 4)
+    assert r.state == "reading" and len(r.table.decks) == 4
+    sim.alias_slot(2, 0)
+    run(r, clock, 2)
+    decks = {d.deck: d for d in r.readings()}
+    assert decks[1].loaded and decks[1].title == "Alpha"
+    assert not decks[3].loaded
+    assert any("deck 3 reads the same memory as deck 1" in n for n in r.notes)
+
+
+def test_a_track_on_deck_4_alone_shows_as_deck_4(tmp_path, tracks):
+    clock = SimClock()
+    sim = SimRekordbox(build=4, clock=clock)
+    sim.load(3, tracks[2]); sim.play(3)
+    clock.sleep(10)
+    r = RekordboxReader(tmp_path, enabled=True, opener=lambda: sim, now=clock.now, sleep=clock.sleep)
+    run(r, clock, 4)
+    assert r.state == "reading"
+    loaded = [d.deck for d in r.readings() if d.loaded]
+    assert loaded == [4]
+    assert r.readings()[3].title == "Charlie"
+
+
+def test_bars_keep_counting_past_the_end_of_the_grid(tmp_path):
+    f = tmp_path / "ANLZ0000.DAT"
+    f.write_bytes(build_anlz([build_ppth("C:/Music/A - B.mp3"),
+                              build_pqtz([(n % 4 + 1, 120.0, 0.5 * n) for n in range(8)])]))
+    facts = TrackLibrary().get(str(f))
+    beat, in_bar = facts.beat_at(3.5 + 0.5 * 5 + 0.25)      # 5.5 beats past the last one
+    assert beat == pytest.approx(7 + 5.5) and in_bar == (3 + 5) % 4
+    beats = [facts.beat_at(3.5 + 0.5 * k)[1] for k in range(8)]
+    assert beats == [3, 0, 1, 2, 3, 0, 1, 2]
+
+
 # ------------------------------------------------------------------ the music source
 def test_music_source_is_opt_in_and_saved(tmp_path, tracks):
     clock = SimClock()
