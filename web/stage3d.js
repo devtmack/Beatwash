@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 // Beatwash Stage view: the rig in 3D, lit by the exact DMX frames the cable receives.
 //
 // Every fixture is drawn as a model of its kind (PAR, LED bar, moving head, laser, fog...)

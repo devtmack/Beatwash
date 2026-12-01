@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """A pretend XDJ-XZ: two decks, real rekordbox-style phrase data, and a DJ who mixes.
 
 It writes masked PSSI analysis files like an exported USB stick and reads them back

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Entry point of the Windows build (Beatwash.exe).
 
 ``Beatwash.exe`` runs the show and starts it again by itself if it ever crashes, the way

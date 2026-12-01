@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Running DMX lasers, carefully.
 
 Beatwash never aims or draws with a laser. Most club lasers have a mode channel with an

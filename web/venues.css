@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Venues page: layout only. Every colour, face and type style comes from tokens.css. */
 body{margin:0;min-height:100vh}
 .v-top{display:flex;align-items:center;gap:var(--bw-3);padding:var(--bw-3) var(--bw-4)}

@@ -1,0 +1,41 @@
+# Third-party notices
+
+Beatwash is free software under the GNU General Public License, version 3 or (at your
+option) any later version. See `LICENSE`. It will always be free and open source.
+
+It includes, adapts or learned from the work below. Each keeps its own licence, and
+where a licence asks for its text to travel with the code, that text is next to the
+files it covers.
+
+## Code and data shipped with Beatwash
+
+| What | Where | Licence | Notes |
+| --- | --- | --- | --- |
+| [python-prodj-link](https://github.com/flesniak/python-prodj-link) (Florian Esser) | `beatwash/xdj/vendor/prodj` | Apache-2.0 (`beatwash/xdj/vendor/LICENSE`) | Vendored and modified. Changes listed in `beatwash/xdj/vendor/MODIFICATIONS.md`. |
+| [Open Fixture Library](https://github.com/OpenLightingProject/open-fixture-library) (Florian & Felix Edelmann and contributors) | `beatwash/catalog/fixtures.json.gz` | MIT (`beatwash/catalog/LICENSE-OFL.txt`) | Fixture data converted to Beatwash's profile format. See `beatwash/catalog/NOTICE.md`. |
+| [QLC+ fixture definitions](https://github.com/mcallegari/qlcplus) (Massimo Callegari, Heikki Junnila and contributors) | `beatwash/catalog/fixtures.json.gz` | Apache-2.0 (`beatwash/catalog/LICENSE-QLCPLUS.txt`) | Converted (modified) from the `.qxf` files. |
+| [three.js](https://github.com/mrdoob/three.js) r170 (three.js authors) | `web/vendor/three` | MIT (`web/vendor/three/LICENSE`) | Stage view. Unmodified subset. |
+| [Ubuntu font](https://design.ubuntu.com/font) (Canonical) | `web/fonts/ubuntu-*.woff2` | Ubuntu Font Licence 1.0 (`web/fonts/UFL.txt`) | Unmodified, converted to WOFF2. |
+
+## Projects Beatwash's own code builds on
+
+| Project | Licence | What came from it |
+| --- | --- | --- |
+| [foursight](https://github.com/devtmack/foursight) (Tyler Mack) | MIT | The Pro DJ Link reader behind `beatwash/xdj/link.py`, beat-window playhead smoothing, ANLZ reading. Same author. |
+| [rkbx_wave](https://github.com/mrmilbe/rkbx_wave) (mrmilbe) | MIT | foursight is a fork of it. Its rekordbox memory reader and ANLZ code are the basis for reading rekordbox desktop. |
+| [rkbx_link](https://github.com/grufkork/rkbx_link) (grufkork) | GPL-3.0 | The offsets-file format and memory approach rkbx_wave follows. Its licensed per-version offsets are **not** included and must never be (their licence forbids redistribution). |
+| [freedj-3000](https://github.com/audiodestrukt/freedj-3000) (audiodestrukt) | GPL-2.0 | The design system's colours, sizes and key shapes were measured from its touch skin. No code is copied. |
+| [Pabst-DJ-Lighting](https://github.com/houseworthe/Pabst-DJ-Lighting) (houseworthe) | MIT | Ideas only, including answering the XDJ's "rekordbox hello" pings. |
+| [Deep Symmetry's Pro DJ Link and ANLZ research](https://djl-analysis.deepsymmetry.org/) | (documentation) | Packet and analysis-file formats. |
+
+## Python packages in the Windows installer
+
+The installer bundles Python (PSF License) and these packages, each under its own licence:
+fastapi (MIT), starlette (BSD-3-Clause), pydantic and pydantic-core (MIT), uvicorn
+(BSD-3-Clause), websockets (BSD-3-Clause), h11 (MIT), anyio (MIT), sniffio (MIT or
+Apache-2.0), idna (BSD-3-Clause), click (BSD-3-Clause), typing-extensions (PSF-2.0),
+annotated-types (MIT), pyserial (BSD-3-Clause), numpy (BSD-3-Clause and others, see its
+wheel), sounddevice (MIT, with PortAudio, MIT), cffi (MIT-0), pycparser (BSD-3-Clause),
+construct (MIT), psutil (BSD-3-Clause), segno (BSD-3-Clause), zeroconf (LGPL-2.1-or-later),
+ifaddr (MIT), mido (MIT), python-rtmidi (MIT, with RtMidi), packaging (Apache-2.0 or
+BSD-2-Clause). Their licence files ship inside the installed `_internal` folder.

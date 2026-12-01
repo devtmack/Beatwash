@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Turn per-fixture light states into DMX channel values."""
 
 from __future__ import annotations

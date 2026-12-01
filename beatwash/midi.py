@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """MIDI controllers: any USB pad or fader box (APC mini, Launchpad, a DJ controller...).
 
 Plug it into the laptop, open the Live page, pick an action and press "Learn", then

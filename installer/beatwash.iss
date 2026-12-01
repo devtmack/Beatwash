@@ -12,6 +12,8 @@ AppId={{6B3E1F0A-4C2D-4E8B-9B57-2F1C9D0B7A31}
 AppName=Beatwash
 AppVersion={#AppVersion}
 AppPublisher=Beatwash
+AppPublisherURL=https://github.com/devtmack/Beatwash
+AppCopyright=Free software under the GNU GPL v3 or later
 DefaultDirName={autopf}\Beatwash
 DefaultGroupName=Beatwash
 DisableProgramGroupPage=yes
@@ -19,6 +21,7 @@ PrivilegesRequired=lowest
 OutputDir=..\dist
 OutputBaseFilename=Beatwash-Setup-{#AppVersion}
 SetupIconFile=beatwash.ico
+LicenseFile=..\LICENSE
 UninstallDisplayIcon={app}\Beatwash.exe
 Compression=lzma2
 SolidCompression=yes
@@ -33,11 +36,14 @@ Name: "autostart"; Description: "Start Beatwash when I sign in to Windows"; Grou
 
 [Files]
 Source: "..\dist\Beatwash\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"
+Source: "..\THIRD_PARTY.md"; DestDir: "{app}"; DestName: "THIRD_PARTY.txt"
 
 [Icons]
 Name: "{group}\Beatwash"; Filename: "{app}\Beatwash.exe"
 Name: "{group}\Beatwash (simulator, no cable)"; Filename: "{app}\Beatwash.exe"; Parameters: "--sim"
 Name: "{group}\Beatwash hardware check"; Filename: "{app}\Beatwash.exe"; Parameters: "--check"
+Name: "{group}\Beatwash licence"; Filename: "{app}\LICENSE.txt"
 Name: "{group}\Uninstall Beatwash"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\Beatwash"; Filename: "{app}\Beatwash.exe"; Tasks: desktopicon
 Name: "{userstartup}\Beatwash"; Filename: "{app}\Beatwash.exe"; Tasks: autostart

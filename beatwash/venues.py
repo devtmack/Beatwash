@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Venue profiles: the whole rig for one gig, saved under a name and loaded in one go.
 
 A venue holds the patch (fixtures, addresses, groups, 3D stage positions and room), the

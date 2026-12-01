@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The effect library.
 
 Every effect is a small function of (context, params) that returns one value per

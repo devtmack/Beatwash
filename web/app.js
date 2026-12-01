@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 // Beatwash control page. Plain JS, no build step.
 (function () {
   "use strict";

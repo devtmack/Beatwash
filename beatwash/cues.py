@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Manual cue mode: cues, playbacks (cue stacks) and the auto/manual blend per group.
 
 Beatwash builds the show itself. Manual mode is for gigs where someone is at the desk:

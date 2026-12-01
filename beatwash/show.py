@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The show loop: ask the active source for light states, render, send to outputs."""
 
 from __future__ import annotations

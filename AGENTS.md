@@ -163,6 +163,21 @@ Keep Beatwash's own name, logo and branding; never use Pioneer names or logos.
 - Tyler judges the UI by eye and has rejected "vibe-coded" looks twice. Pages should read
   as a charcoal faceplate with a black screen inset, like freedj, not as a dashboard.
 
+## Licence (GPL-3.0-or-later)
+
+Beatwash is free and always open source, never sold (Tyler, Dec 1, 2026). It is licensed
+GPL-3.0-or-later (`LICENSE`).
+
+- New first-party source files start with `SPDX-License-Identifier: GPL-3.0-or-later`
+  (`#` comment in Python, `/* */` in JS and CSS). Leave vendored files' headers alone.
+- GPL-3.0-compatible dependencies and code are allowed, GPL-3.0 included (rkbx_link's
+  code, for example). Keep each one's licence text with it and add it to
+  `THIRD_PARTY.md`. Apache-2.0 code needs its changes listed, as in
+  `beatwash/xdj/vendor/MODIFICATIONS.md`. GPL-2.0-only code is not compatible; don't copy it.
+- **Licensed rkbx_link offsets are never allowed**, in the repo, the installer or a
+  release, whatever the code licence. Their licence forbids redistribution. Ship only the
+  free offsets (7.2.2, 7.2.14) and load anything else from the user's data folder.
+
 ## Coding conventions
 
 - Python 3.12, standard library first, type hints, small modules. Plain HTML, CSS and JS
@@ -224,8 +239,8 @@ When the hardware is in hand:
   feedback and setup sysex), mDNS `beatwash.local` on
   Windows.
 
-In review: manual cue mode at `/cues` (`claude/manual-cues`, #35), including the per-track
-cue timeline on the beat grid against rekordbox phrases.
+Done: manual cue mode at `/cues` (#35), including the per-track cue timeline on the beat
+grid against rekordbox phrases.
 
 Later: phrase-color overview, more fixture types (movers are supported),
 pixel effects on bars, laser pattern control.

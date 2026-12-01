@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Things the laptop has to get right for an unattended gig: a log file, not sleeping,
 and not starting twice."""
 

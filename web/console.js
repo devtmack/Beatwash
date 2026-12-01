@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Beatwash iPad console.
  *
  * Talks to the laptop over one WebSocket (/ws/console): it sends intents (a look, a group

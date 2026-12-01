@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """rekordbox analysis files: read the song structure (phrases) out of ANLZ0000.EXT.
 
 rekordbox's phrase analysis lives in the ``PSSI`` tag. Layout per Deep Symmetry's

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Run Beatwash: ``python -m beatwash`` (real cable) or ``python -m beatwash --sim``."""
 
 from __future__ import annotations

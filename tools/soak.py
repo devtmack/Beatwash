@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Run the whole show offline for hours of simulated time and look for trouble.
 
     python tools/soak.py --hours 3

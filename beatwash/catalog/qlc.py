@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Convert a QLC+ fixture definition (.qxf, Apache-2.0) into Beatwash's profile format.
 
 QLC+ describes channels by group (Intensity, Colour, Shutter, ...) and optional

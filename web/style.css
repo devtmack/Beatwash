@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Beatwash control page. Built only from tokens.css (see DESIGN.md): this file maps the
    page's markup onto the design system's tokens and components and adds layout. No
    colour, font or radius here that isn't a --bw-* token. */

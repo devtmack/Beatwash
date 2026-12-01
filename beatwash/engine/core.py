@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The live engine: reads the music, picks scenes, outputs light states.
 
 It is a show ``Source``, so the show loop calls ``states()`` 40 times a second.

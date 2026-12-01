@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Tablets and phones: letting other devices on the network run the control page.
 
 The server always listens on the network, but answers only this laptop until someone

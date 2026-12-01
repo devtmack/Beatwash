@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Changes to the live engine's settings, shared by the web page and MIDI controllers."""
 
 from __future__ import annotations

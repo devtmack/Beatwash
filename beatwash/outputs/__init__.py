@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """DMX outputs. Each one takes finished 512-channel frames and sends them somewhere."""
 
 from .base import Output, FrameStats

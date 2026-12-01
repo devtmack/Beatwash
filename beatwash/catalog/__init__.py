@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The built-in fixture catalog: every fixture from Open Fixture Library and QLC+.
 
 The catalog ships as one gzipped JSON file (``fixtures.json.gz``) built by

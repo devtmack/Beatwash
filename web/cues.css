@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Cues page: layout only. Every colour, face and type style comes from tokens.css. */
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh}
@@ -8,7 +9,7 @@ p{margin:0}
 .c-main{max-width:90rem;margin:0 auto var(--bw-6);padding-bottom:var(--bw-4)}
 .c-main h1{margin:0}
 .c-main>.bw-banner{margin:var(--bw-3) var(--bw-4) 0}
-.c-block{display:grid;gap:var(--bw-2);align-content:start;padding:var(--bw-4) var(--bw-4) 0;min-width:0}
+.c-block{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--bw-2);align-content:start;padding:var(--bw-4) var(--bw-4) 0;min-width:0}
 .c-block>.bw-bracket{margin-top:var(--bw-2)}
 .c-block>.bw-bracket:first-child{margin-top:0}
 .c-hint{margin-top:var(--bw-1)}
@@ -86,7 +87,7 @@ p{margin:0}
 }
 /* iPad portrait and phones: one column */
 @media (max-width:900px){
-  .c-cols{grid-template-columns:1fr}
+  .c-cols{grid-template-columns:minmax(0,1fr)}
   .c-tl-head{grid-template-columns:minmax(0,1fr) auto auto}
   .c-tl-head .bw-key{grid-column:1/-1}
   .c-tl-form{grid-template-columns:repeat(3,minmax(0,1fr))}

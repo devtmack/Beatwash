@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """How hard a track should be lit: one score per track, 0 (soft) to 1 (harsh).
 
 It comes from what is known before the track plays:

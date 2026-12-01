@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """sACN data packets for zero-start-code DMX512."""
 
 from __future__ import annotations

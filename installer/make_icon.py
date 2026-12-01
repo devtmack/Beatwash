@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Build installer/beatwash.ico from the app icon (needs Pillow). Run by the release workflow."""
 from pathlib import Path
 

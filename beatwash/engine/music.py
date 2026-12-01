@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """What the engine knows about the music right now, whatever it came from."""
 
 from __future__ import annotations
