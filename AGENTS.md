@@ -16,9 +16,11 @@ direction: look, energy, speed, master, overrides and Kill.
 The goal is QLC+-level power, but the show builds itself. It should have a distinctive,
 professional UI that looks like real DJ and lighting hardware, not a generated web app.
 
-**Hard deadline: the first gig is Friday, December 4, 2026.** The USB-DMX cable arrives
-Thursday, December 3. Until then everything is developed against the simulator. Do not
-merge anything that puts Friday at risk. When in doubt, choose a smaller, safer change.
+**No deadline (Tyler, Dec 1, 2026).** The Friday gig no longer depends on Beatwash, so the
+goal is to develop the app as far as it can go: effects and transitions, engine smarts, UX
+within the design system, and performance. Bigger changes are welcome. The safety
+invariants below still hold for every change. Hardware isn't in hand yet (the USB-DMX
+cable was due Dec 3), so develop against the simulator.
 
 ## Hardware (real facts, keep them right)
 
@@ -205,14 +207,14 @@ Notes on what's merged:
   under `presets`. Learned mappings take priority except preset Kill and Shift. Live's
   Controllers panel links to `/midi`.
 
-Before Friday:
+When the hardware is in hand:
 
-- Thursday, with the cable: run `check_hardware.bat` and verify DMX timing on the real
+- With the cable: run the hardware check and verify DMX timing on the real
   SHRS09B, fixture channel maps, and the XDJ-XZ link (hello packets, PSSI phrase mask,
   PWV3 waveform calibration). Fix whatever that turns up.
 - Not yet verified on hardware: MIDI on a real controller (including preset LED
   feedback and setup sysex), mDNS `beatwash.local` on
   Windows.
 
-Later: manual cue mode, phrase-color overview, more fixture types (movers are supported),
+Later: phrase-color overview, more fixture types (movers are supported),
 pixel effects on bars, laser pattern control.
