@@ -8,6 +8,7 @@ import time
 from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
+from .engine.moves import PREFIX, SHAPES
 from .engine.user_effects import (BASES, CHASE_DIRECTIONS, COLOR_MODES, COLOR_SOURCES, CURVES, DEFAULT_LAYER,
                                   DIRECTIONS, MAX_LAYERS, SECTIONS, clean_effect, compile_layers)
 
@@ -32,7 +33,8 @@ def add_routes(app: FastAPI, show, engine) -> None:
                 "sections": list(SECTIONS), "directions": list(DIRECTIONS),
                 "chase_directions": list(CHASE_DIRECTIONS), "curves": list(CURVES),
                 "color_sources": list(COLOR_SOURCES), "color_modes": list(COLOR_MODES),
-                "max_layers": MAX_LAYERS, "default_layer": DEFAULT_LAYER}
+                "max_layers": MAX_LAYERS, "default_layer": DEFAULT_LAYER,
+                "shapes": [{"key": PREFIX + k, "name": v} for k, v in SHAPES.items()]}
 
     @app.post("/api/my-effects")
     def save_effect(data: dict = Body(...)):

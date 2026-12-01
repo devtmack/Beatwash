@@ -157,6 +157,14 @@
     if (!heads) return [];
     return ["DJ", "Dance floor", "Crowd", "Ceiling"].concat((st.show.positions || []).map(function (q) { return q.name; }));
   }
+  // Whether the show has any fixture that pans (moving heads, and the GigBAR's heads too).
+  function anyMovers() {
+    var BW = window.Beatwash, st = BW && BW.state();
+    return !!st && st.show.fixtures.some(function (f) {
+      var m = BW.modeOf(f);
+      return m && m.channels.some(function (c) { return c.role === "pan"; });
+    });
+  }
   function changed() {
     E.dirty = true;
     var d = document.getElementById("fxe-dirty");
@@ -217,16 +225,18 @@
 
     // Moving heads: follow the music, or point at a place while this effect runs (beatwash/aim.py)
     var places = moverPlaces();
-    if (places.length || d.movers) {
+    var shapes = anyMovers() ? (E.meta.shapes || []) : [];
+    if (places.length || shapes.length || d.movers) {
       var mv = el("div", {"class": "fxe-grid"});
-      var opts = [["", "Follow the music"]].concat(places.map(function (n) { return [n, n]; }));
-      if (d.movers && places.indexOf(d.movers) < 0) opts.push([d.movers, d.movers + " (not in this show)"]);
+      var opts = [["", "Follow the music"]].concat(shapes.map(function (s) { return [s.key, "Shape: " + s.name]; }),
+                                                   places.map(function (n) { return [n, "Point at " + n]; }));
+      if (d.movers && !opts.some(function (o) { return o[0] === d.movers; })) opts.push([d.movers, d.movers + " (not in this show)"]);
       mv.appendChild(field("Moving heads", select(opts, d.movers || "", function (v) {
         if (v) d.movers = v; else delete d.movers;
         changed();
       })));
       box.appendChild(mv);
-      box.appendChild(el("p", {"class": "bw-caption"}, "Heads you pointed somewhere on the Stage view stay there. A saved position with two spots sweeps slowly between them."));
+      box.appendChild(el("p", {"class": "bw-caption"}, "A shape moves every head through it, fanned out across the row. Heads you pointed somewhere on the Stage view stay there. A saved position with two spots sweeps slowly between them."));
     }
 
     // Tags
