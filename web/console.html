@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#2b2e33">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,88 +12,99 @@
 <link rel="manifest" href="/web/console.webmanifest">
 <link rel="icon" href="/web/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/web/apple-touch-icon.png">
+<link rel="preload" href="/web/fonts/ubuntu-300.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/web/tokens.css">
 <link rel="stylesheet" href="/web/console.css">
 </head>
-<body>
+<body class="bw">
 <div class="desk" id="desk">
 
-  <header class="hd">
-    <a class="logo" href="/#live" title="Full control page"><img src="/web/icon.svg" alt="" width="22" height="22"><span>Beatwash</span></a>
+  <!-- the deck screen: what's playing and what the lights are doing -->
+  <header class="bw-screen deck">
     <div class="trk">
       <div class="ttl" id="ttl">Waiting for music</div>
       <div class="art" id="art"></div>
     </div>
-    <div class="rd sec"><small>Section</small><b id="sec">–</b></div>
-    <div class="rd bar"><small>Bar</small><b id="bar">–</b><span class="beats" id="beats"><i></i><i></i><i></i><i></i></span></div>
-    <div class="rd drop"><small id="droplbl">Drop in</small><b id="drop">–</b></div>
-    <div class="rd bpm"><small>BPM</small><b id="bpm">–</b></div>
-    <div class="rd tkey"><small>Key</small><b id="key">–</b></div>
-    <div class="rd link" id="link"><small>Link</small><b><i class="lamp" id="lamp"></i><span id="rtt">–</span></b><span class="who" id="who"></span></div>
-    <button class="key lockkey" id="lock" data-led="amber"><span class="lg">Lock</span><span class="fill"></span></button>
+    <div class="bw-readout sec"><small>Section</small><b id="sec">–</b></div>
+    <div class="bw-readout barpos"><small>Bar</small><b id="bar">–</b><span class="beats" id="beats"><i></i><i></i><i></i><i></i></span></div>
+    <div class="bw-readout drop"><small class="warn" id="droplbl">Drop in</small><b id="drop">–</b></div>
+    <div class="bw-readout panel bpm"><small>BPM</small><b id="bpm">–</b></div>
+    <div class="bw-readout tkey"><small>Key</small><b id="key">–</b></div>
+    <div class="link"><span class="bw-caption">Link</span><span class="bw-pill" id="rtt">–</span><span class="bw-caption" id="who"></span></div>
+    <div class="phr" id="phr" aria-hidden="true"><i class="ph" id="playhead"></i></div>
+    <div class="out">
+      <div class="fx" id="fixtures"></div>
+      <div class="scene bw-caption"><span id="scene">–</span></div>
+    </div>
   </header>
 
-  <div class="phr" id="phr" aria-hidden="true"><i class="ph" id="playhead"></i></div>
-
-  <div class="out">
-    <small>Output</small>
-    <div class="fx" id="fixtures"></div>
-    <div class="scene"><small>Running</small><span id="scene">–</span></div>
-  </div>
+  <div class="banner bw-banner red" id="killbanner" hidden><b>Killed. Every light is off.</b><span>Hold Kill for a second to bring them back.</span></div>
 
   <main class="wing">
-    <section class="blk looks-blk">
-      <h2>Looks</h2>
+    <section class="bw-screen blk looks-blk">
+      <div class="bw-bracket">Looks</div>
       <div class="looks" id="looks"></div>
-      <h2>Colour override <span class="aside" id="colnote">Off · the look picks colours</span></h2>
+      <div class="bw-bracket">Colour override</div>
       <div class="cols" id="colours"></div>
-      <h2>Energy</h2>
-      <div class="row4" id="energy"></div>
-      <h2>Speed</h2>
-      <div class="row3" id="speed"></div>
+      <div class="pair">
+        <div><div class="bw-bracket">Energy</div><div class="bw-keys row4" id="energy"></div></div>
+        <div><div class="bw-bracket">Speed</div><div class="bw-keys row3" id="speed"></div></div>
+      </div>
     </section>
 
-    <section class="blk faders-blk">
-      <h2>Groups <span class="aside">Fader sets the level, Flash goes full white</span></h2>
+    <section class="bw-screen blk faders-blk">
+      <div class="bw-bracket">Groups</div>
       <div class="faders" id="faders"></div>
     </section>
 
-    <section class="blk perf-blk">
-      <h2>Perform</h2>
-      <div class="perf">
-        <button class="key big" id="flash" data-hold="flash" data-led="white"><span class="lg">Flash</span><span class="sub">Hold</span></button>
-        <button class="key big" id="strobe" data-hold="strobe" data-led="white"><span class="lg">Strobe</span><span class="sub">Hold</span></button>
-        <button class="key big" id="holdlook" data-led="amber"><span class="lg">Hold look</span><span class="sub">Latch</span></button>
-        <button class="key big" id="next" data-led="white"><span class="lg">Next scene</span><span class="sub">Press</span></button>
+    <section class="bw-screen blk perf-blk">
+      <div class="bw-bracket">Perform</div>
+      <div class="bw-keys perf">
+        <button class="bw-key" id="flash">Flash<small>Hold</small></button>
+        <button class="bw-key" id="strobe">Strobe<small id="strobesub">Hold</small></button>
+        <button class="bw-key" id="holdlook">Hold look</button>
+        <button class="bw-key" id="next">Next scene</button>
       </div>
-      <h2>Effects <span class="aside" id="fxnote"></span></h2>
+      <div class="bw-bracket">Fog</div>
       <div class="haz" id="fogrow">
-        <span class="hzn">Fog</span>
-        <button class="key" id="fogarm" data-led="amber"><span class="lg">Arm</span></button>
-        <button class="key" id="fognow" data-led="white"><span class="lg">Burst</span></button>
-        <span class="hzs" id="fogstat">Off</span>
+        <button class="bw-key" id="fogarm">Arm</button>
+        <button class="bw-key" id="fognow">Burst</button>
+        <div class="hzs"><span id="fogstat">Off</span><div class="bw-meter orange" id="fogmeter"><i></i></div></div>
       </div>
+      <div class="bw-bracket">Lasers</div>
       <div class="haz" id="laserrow">
-        <span class="hzn">Laser</span>
-        <button class="key" id="laserarm" data-led="red"><span class="lg">Arm</span></button>
-        <span class="hzs wide" id="laserstat">Off</span>
+        <button class="bw-key" id="laserarm">Arm</button>
+        <div class="hzs wide"><span id="laserstat">Off</span></div>
       </div>
-      <div class="confirm" id="laserconfirm" hidden>
-        <p>Arm only if every laser is mounted above head height and can't reach anyone's eyes.</p>
-        <div class="row2">
-          <button class="key" id="laseryes" data-led="red"><span class="lg">Above heads · Arm</span></button>
-          <button class="key" id="laserno"><span class="lg">Cancel</span></button>
-        </div>
+      <div class="killbox">
+        <button class="bw-key kill" id="kill"><span id="killlg">Kill</span></button>
+        <div class="bw-meter red holdbar" id="killhold"><i></i></div>
       </div>
-      <button class="key kill" id="kill"><span class="lg" id="killlg">Kill all</span><span class="sub" id="killsub">Every light off</span><span class="fill"></span></button>
+      <div class="lockbox">
+        <button class="bw-key lo small" id="lock">Lock</button>
+        <div class="bw-meter holdbar" id="lockhold"><i></i></div>
+      </div>
     </section>
   </main>
 
-  <div class="lockcover" id="lockcover" hidden><span>Locked. Hold Lock to unlock. Kill still works.</span></div>
-  <div class="nolink" id="nolink" hidden>
-    <b>No link to Beatwash</b>
-    <span>The lights keep running on the laptop. Reconnecting…</span>
+  <div class="cover" id="lockcover" hidden><div class="bw-banner"><b>Locked</b><span>Hold Lock for a second to unlock. Kill still works.</span></div></div>
+  <div class="cover dark" id="laserconfirm" hidden>
+    <div class="bw-modal">
+      <h3>Arm the lasers?</h3>
+      <p>They run their own sound show during drops. Arm them only if every laser is mounted above head height and can't reach anyone's eyes, on the floor or a stage.</p>
+      <div class="bw-keys row2">
+        <button class="bw-key is-armed" id="laseryes">Above heads<small>Arm</small></button>
+        <button class="bw-key lo" id="laserno">Cancel</button>
+      </div>
+    </div>
   </div>
-  <div class="toast" id="toast" hidden></div>
+  <div class="cover dark" id="nolink" hidden>
+    <div class="bw-modal">
+      <h3>No link to Beatwash</h3>
+      <p>The lights keep running on the laptop. This page reconnects by itself once the iPad is back on the same Wi-Fi.</p>
+    </div>
+  </div>
+  <div class="toast bw-banner red" id="toast" hidden><b id="toastmsg"></b></div>
 </div>
 <script src="/web/console.js"></script>
 </body>

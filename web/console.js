@@ -55,15 +55,15 @@
   }
   function set(data) { return send({t: "set", data: data}); }
   function renderLink() {
-    var lamp = $("lamp"), ok = sock && sock.readyState === 1 && rtt != null;
-    lamp.className = "lamp " + (!ok ? "bad" : rtt < 150 ? "ok" : rtt < 1000 ? "warn" : "bad");
+    var ok = sock && sock.readyState === 1 && rtt != null;
+    $("rtt").className = "bw-pill " + (!ok ? "red" : rtt < 150 ? "green" : rtt < 1000 ? "orange" : "red");
     $("rtt").textContent = ok ? rtt + " ms" : "None";
     var n = S && S.clients ? S.clients.count : 0;
     $("who").textContent = n > 1 ? n + " consoles" : "";
   }
   var toastT = 0;
   function toast(text) {
-    var t = $("toast"); t.textContent = text; t.hidden = false;
+    var t = $("toast"); $("toastmsg").textContent = text; t.hidden = false;
     clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 3500);
   }
 
@@ -75,11 +75,11 @@
     btn.addEventListener("pointerdown", function (e) {
       if (btn.disabled || locked && btn.id !== "kill" && btn.id !== "lock") return;
       e.preventDefault();
-      btn.classList.add("down");
+      btn.classList.add("is-down");
       fn(e);
     });
     ["pointerup", "pointercancel", "pointerleave"].forEach(function (t) {
-      btn.addEventListener(t, function () { btn.classList.remove("down"); });
+      btn.addEventListener(t, function () { btn.classList.remove("is-down"); });
     });
   }
   function holdKey(btn, key) {
@@ -87,14 +87,14 @@
       if (btn.disabled || locked) return;
       e.preventDefault();
       try { btn.setPointerCapture(e.pointerId); } catch (_) {}
-      btn.classList.add("down");
+      btn.classList.add("is-down");
       holds[key] = btn;
       send({t: "hold", key: key, on: true});
     }
     function off() {
       if (!holds[key]) return;
       delete holds[key];
-      btn.classList.remove("down");
+      btn.classList.remove("is-down");
       send({t: "hold", key: key, on: false});
     }
     btn.addEventListener("pointerdown", on);
@@ -102,7 +102,7 @@
   }
   function releaseAll(tell) {
     Object.keys(holds).forEach(function (k) {
-      holds[k].classList.remove("down");
+      holds[k].classList.remove("is-down");
       if (tell) send({t: "hold", key: k, on: false});
       delete holds[k];
     });
@@ -116,20 +116,21 @@
   document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
 
   // Hold-to-confirm, for unlocking the screen and bringing the lights back after a kill.
-  function holdToConfirm(btn, ms, enabled, done) {
-    var t0 = 0, raf = 0, fill = btn.querySelector(".fill");
+  function holdToConfirm(btn, meter, ms, enabled, done) {
+    var t0 = 0, raf = 0, fill = meter.firstElementChild;
     function tick() {
       var p = Math.min(1, (Date.now() - t0) / ms);
       fill.style.width = (p * 100) + "%";
+      meter.classList.add("is-holding");
       if (p >= 1) { stop(); done(); return; }
       raf = requestAnimationFrame(tick);
     }
-    function stop() { t0 = 0; cancelAnimationFrame(raf); fill.style.width = "0"; btn.classList.remove("down"); }
+    function stop() { t0 = 0; cancelAnimationFrame(raf); fill.style.width = "0"; meter.classList.remove("is-holding"); btn.classList.remove("is-down"); }
     btn.addEventListener("pointerdown", function (e) {
       if (!enabled()) return;
       e.preventDefault();
       try { btn.setPointerCapture(e.pointerId); } catch (_) {}
-      btn.classList.add("down"); t0 = Date.now(); tick();
+      btn.classList.add("is-down"); t0 = Date.now(); tick();
     });
     ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) { btn.addEventListener(t, stop); });
   }
@@ -143,31 +144,34 @@
     var names = Object.keys(H.looks || {});
     if (H.key_look) names.push(H.key_look);
     names.forEach(function (k) {
-      var b = el("button", {"class": "key look", "data-look": k, "data-led": "white"});
-      b.appendChild(el("span", {"class": "lg"}, k));
-      var pal = el("span", {"class": "pal"});
+      var b = el("button", {"class": "bw-pad", "data-look": k});
+      b.appendChild(el("span", null, k));
+      var pal = el("span", {"class": "bar"});
       (H.looks[k] || []).forEach(function (c) { var i = el("i"); i.style.background = c; pal.appendChild(i); });
       b.appendChild(pal);
       press(b, function () { set({look: k}); });
       looks.appendChild(b);
     });
     var cols = $("colours");
-    var auto = el("button", {"class": "col auto", "data-hex": ""}, "Auto");
+    var auto = el("button", {"class": "bw-pad", "data-hex": ""});
+    auto.appendChild(el("span", null, "Auto"));
+    var ab = el("span", {"class": "bar"}); ab.appendChild(el("i")); ab.firstChild.style.background = "var(--bw-faint)"; auto.appendChild(ab);
     press(auto, function () { set({color: ""}); });
     cols.appendChild(auto);
     (H.colours || []).forEach(function (c) {
-      var b = el("button", {"class": "col", "data-hex": c.hex, title: c.name, "aria-label": c.name});
-      var i = el("i"); i.style.background = c.hex; b.appendChild(i);
+      var b = el("button", {"class": "bw-pad", "data-hex": c.hex});
+      b.appendChild(el("span", null, c.name));
+      var bar = el("span", {"class": "bar"}), i = el("i"); i.style.background = c.hex; bar.appendChild(i); b.appendChild(bar);
       press(b, function () { set({color: S && S.engine && S.engine.settings.color === c.hex ? "" : c.hex}); });
       cols.appendChild(b);
     });
     (H.energy_modes || []).forEach(function (m) {
-      var b = el("button", {"class": "key", "data-energy": m, "data-led": m === "peak" ? "red" : m === "auto" ? "green" : "white"}, m);
+      var b = el("button", {"class": "bw-key", "data-energy": m}, m);
       press(b, function () { set({energy: m}); });
       $("energy").appendChild(b);
     });
     (H.speeds || []).forEach(function (s) {
-      var b = el("button", {"class": "key", "data-speed": String(s), "data-led": "amber"}, s === 0.5 ? "Half time" : s === 2 ? "Double time" : "Normal");
+      var b = el("button", {"class": "bw-key", "data-speed": String(s)}, s === 0.5 ? "Half" : s === 2 ? "Double" : "Normal");
       press(b, function () { set({speed: s}); });
       $("speed").appendChild(b);
     });
@@ -185,7 +189,7 @@
   }
   function strip(id, label, kind) {
     var s = el("div", {"class": "strip" + (kind === "gm" ? " gm" : "")});
-    s.appendChild(el("div", {"class": "scrib"}, label));
+    s.appendChild(el("span", {"class": "bw-caption name"}, label));
     var val = el("div", {"class": "val"}, "100");
     s.appendChild(val);
     var tr = el("div", {"class": "track"});
@@ -206,7 +210,7 @@
     });
     tr.addEventListener("pointermove", function (e) {
       if (!f.dragging) return;
-      var h = tr.clientHeight - 30;
+      var h = tr.clientHeight - 40;
       setFader(f, Math.max(0, Math.min(1, v0 + (y0 - e.clientY) / h)));
       sendFader(f);
     });
@@ -217,14 +221,11 @@
     }
     ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) { tr.addEventListener(t, end); });
     if (kind === "gm") {
-      var bo = el("button", {"class": "key", id: "blackout", "data-led": "red"});
-      bo.appendChild(el("span", {"class": "lg"}, "Black"));
-      bo.appendChild(el("span", {"class": "sub"}, "Latch"));
+      var bo = el("button", {"class": "bw-key small", id: "blackout"}, "Black");
       press(bo, function () { set({blackout: !(S && S.engine && S.engine.settings.blackout)}); });
       s.appendChild(bo);
     } else {
-      var fl = el("button", {"class": "key", "data-led": "white"});
-      fl.appendChild(el("span", {"class": "lg"}, "Flash"));
+      var fl = el("button", {"class": "bw-key small"}, "Flash");
       holdKey(fl, "group:" + id);
       f.flash = fl;
       s.appendChild(fl);
@@ -233,11 +234,11 @@
   }
   function setFader(f, v) {
     f.value = v;
-    var h = f.track.clientHeight - 30;
+    var h = f.track.clientHeight - 40;
     f.cap.style.bottom = (v * h) + "px";
     var pct = Math.round(v * 100);
     f.val.textContent = pct;
-    f.val.classList.toggle("park", pct < 100 && f.kind !== "gm" || f.kind === "gm" && pct < 100);
+    f.val.classList.toggle("park", pct < 100);
   }
   // Send at most every 40 ms while dragging, and always the final value.
   function sendFader(f) {
@@ -273,22 +274,22 @@
     e.preventDefault();
     send({t: "kill", on: true});
   });
-  holdToConfirm(killBtn, 1000, function () { return S && S.killed; }, function () { send({t: "kill", on: false}); });
+  holdToConfirm(killBtn, $("killhold"), 1000, function () { return S && S.killed; }, function () { send({t: "kill", on: false}); });
 
   // Lock: one touch locks; a one-second hold unlocks. Kill keeps working while locked.
   var locked = false;
   function setLocked(on) {
     locked = on;
     if (on) releaseAll(true);
-    $("lock").classList.toggle("on", on);
+    $("lock").classList.toggle("is-on", on);
     $("lockcover").hidden = !on;
     $("desk").classList.toggle("locked", on);
   }
   $("lock").addEventListener("pointerdown", function (e) { if (!locked) { e.preventDefault(); setLocked(true); } });
-  holdToConfirm($("lock"), 1000, function () { return locked; }, function () { setLocked(false); });
+  holdToConfirm($("lock"), $("lockhold"), 1000, function () { return locked; }, function () { setLocked(false); });
 
   // ------------------------------------------------------------------ render
-  function on(elm, yes) { if (elm) elm.classList.toggle("on", !!yes); }
+  function on(elm, yes, cls) { if (elm) elm.classList.toggle(cls || "is-on", !!yes); }
   function fmtTime(s) {
     if (s == null) return "–";
     if (s < 1) return "Now";
@@ -296,7 +297,7 @@
     return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
   }
   var phrKey = "";
-  var SECTION_SHADE = {intro: "#1b2a44", build: "#2b4f8c", drop: "#c98a1c", break: "#2a2a2e", groove: "#24406e", outro: "#1b2a44", idle: "#141414"};
+  var SECTION_SHADE = {build: "var(--bw-wave-blue)", drop: "var(--bw-wave-orange)", groove: "var(--bw-key)", intro: "var(--bw-key-lo)", outro: "var(--bw-key-lo)", break: "var(--bw-faint)"};
   function render() {
     if (!built) return;
     renderLink();
@@ -312,7 +313,7 @@
     $("bar").textContent = playing ? (m.bar + 1) + "." + (m.beat_in_bar + 1) : "–";
     var lit = playing ? m.beat_in_bar : -1;
     Array.prototype.forEach.call($("beats").children, function (b, i) {
-      b.classList.toggle("on", i === lit); b.classList.toggle("later", i === lit && i > 0);
+      b.classList.toggle("is-on", i === lit); b.classList.toggle("one", i === 0);
     });
     var toDrop = playing ? m.seconds_to_drop : null;
     $("droplbl").textContent = playing && m.section === "drop" ? "Drop" : "Drop in";
@@ -326,11 +327,11 @@
     var fx = $("fixtures");
     if (fx.children.length !== S.fixtures.length) {
       fx.textContent = "";
-      S.fixtures.forEach(function (f) { var d = el("div"); d.appendChild(el("i")); d.appendChild(el("em", null, f.name)); fx.appendChild(d); });
+      S.fixtures.forEach(function (f) { var d = el("div", {"class": "bw-fixture bar"}); d.appendChild(el("i", {"class": "lamp"})); d.appendChild(el("span", null, f.name)); fx.appendChild(d); });
     }
     S.fixtures.forEach(function (f, i) {
-      var c = fx.children[i].firstChild;
-      c.style.background = f.rgb; c.style.opacity = Math.max(0, Math.min(1, f.level)).toFixed(2);
+      var c = fx.children[i].firstChild, k = Math.max(0, Math.min(1, f.level));
+      c.style.background = k > 0.02 ? "color-mix(in srgb, " + f.rgb + " " + Math.round(k * 100) + "%, var(--bw-screen))" : "";
     });
     var sc = E && E.scene;
     $("scene").textContent = sc ? (sc.section.charAt(0).toUpperCase() + sc.section.slice(1)) + " · " + sc.layers.map(function (l) { return l.name; }).join(", ") + (st.hold ? " · held" : "") : "–";
@@ -341,9 +342,6 @@
       b.disabled = !E;
     });
     Array.prototype.forEach.call($("colours").children, function (b) { on(b, (st.color || "") === b.getAttribute("data-hex")); });
-    var colName = "";
-    (H.colours || []).forEach(function (c) { if (c.hex === st.color) colName = c.name; });
-    $("colnote").textContent = st.color ? colName + " everywhere · Auto to give it back" : "Off · the look picks colours";
     Array.prototype.forEach.call($("energy").children, function (b) { on(b, st.energy === b.getAttribute("data-energy")); });
     Array.prototype.forEach.call($("speed").children, function (b) { on(b, String(st.speed) === b.getAttribute("data-speed") || st.speed === 1 && b.getAttribute("data-speed") === "1"); });
 
@@ -360,40 +358,39 @@
       var all = S.fixtures.reduce(function (a, f) { return Math.max(a, f.level); }, 0);
       gm.meter.style.height = Math.round(all * 100) + "%";
     }
-    on($("blackout"), st.blackout);
+    on($("blackout"), st.blackout, "is-danger");
 
     // perform
     on($("flash"), st.flash); on($("strobe"), st.strobe); on($("holdlook"), st.hold);
     ["flash", "strobe", "holdlook", "next"].forEach(function (id) { $(id).disabled = !E; });
     var safety = E && E.safety;
-    $("strobe").querySelector(".sub").textContent = safety && safety.resting ? "Resting" : "Hold";
+    $("strobesub").textContent = safety && safety.resting ? "Resting" : "Hold";
 
     // fog and lasers
     var fog = E && E.fog, hasFog = S.hazards && S.hazards.fog;
-    $("fogrow").classList.toggle("none", !hasFog);
     $("fogarm").disabled = !hasFog || !E;
-    on($("fogarm"), st.fog);
+    on($("fogarm"), st.fog, "is-armed");
     $("fognow").disabled = !hasFog || !st.fog;
-    on($("fognow"), fog && fog.on);
+    on($("fognow"), fog && fog.on, "is-live");
+    $("fogmeter").hidden = !hasFog || !st.fog;
+    if (fog) $("fogmeter").firstChild.style.width = Math.min(100, fog.used_s / fog.hour_cap_s * 100) + "%";
     $("fogstat").textContent = !hasFog ? "No fogger patched" : !st.fog ? "Off" :
       fog.on ? "Fogging" : fog.cooldown_s > 0 ? "Cooling " + Math.ceil(fog.cooldown_s) + " s" :
       "Armed · bursts on drops · " + Math.round(fog.used_s) + " of " + Math.round(fog.hour_cap_s) + " s this hour";
     $("fogstat").classList.toggle("armed", !!st.fog);
     var las = E && E.laser, hasLaser = S.hazards && S.hazards.laser;
-    $("laserrow").classList.toggle("none", !hasLaser);
     $("laserarm").disabled = !hasLaser || !E;
-    on($("laserarm"), st.laser);
-    $("laserarm").querySelector(".lg").textContent = st.laser ? "Disarm" : "Arm";
+    on($("laserarm"), st.laser, "is-armed");
+    $("laserarm").textContent = st.laser ? "Disarm" : "Arm";
     $("laserstat").textContent = !hasLaser ? "No laser patched" : !st.laser ? "Off" :
       (las.on ? "Running now · " : "Armed · drops only · ") + Math.round(las.left_s / 60) + " min left";
     $("laserstat").classList.toggle("armed", !!st.laser);
     if (!hasLaser || st.laser) $("laserconfirm").hidden = true;
-    $("fxnote").textContent = st.fog || st.laser ? "Armed until restart" : "";
 
     // kill
-    on(killBtn, S.killed);
-    $("killlg").textContent = S.killed ? "Killed" : "Kill all";
-    $("killsub").textContent = S.killed ? "Hold to bring back" : "Every light off";
+    on(killBtn, S.killed, "is-danger"); on(killBtn, S.killed, "is-blink");
+    $("killlg").textContent = S.killed ? "Killed" : "Kill";
+    $("killbanner").hidden = !S.killed;
   }
   function renderPhrases(m) {
     var box = $("phr"), head = $("playhead");
@@ -404,7 +401,7 @@
       Array.prototype.slice.call(box.querySelectorAll("span")).forEach(function (s) { s.remove(); });
       var total = ph.length ? ph[ph.length - 1][1] + ph[ph.length - 1][2] - ph[0][1] : 0;
       ph.forEach(function (p) {
-        var s = el("span"); s.style.flex = "0 0 " + (p[2] / total * 100) + "%"; s.style.background = SECTION_SHADE[p[0]] || "#222";
+        var s = el("span"); s.style.flex = "0 0 " + (p[2] / total * 100) + "%"; s.style.background = SECTION_SHADE[p[0]] || "var(--bw-key-lo)";
         box.insertBefore(s, head);
       });
     }
