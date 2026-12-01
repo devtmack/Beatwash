@@ -408,10 +408,14 @@
     var left = el("div", {"class": "sw-col"}), right = el("div", {"class": "sw-col sw-stage"});
     cols.append(left, right); body.appendChild(cols);
 
+    var st = BW.state();
+    if (st && st.preview_only) {
+      left.appendChild(el("p", {"class": "bw-banner"},
+        "Preview only is on, so the real lights stay dark during these tests. Turn it off on Live to see them."));
+    }
     left.appendChild(el("p", {"class": "bw-bracket"}, "Find each fixture"));
     var list = el("div", {"class": "sw-flash"});
     left.appendChild(list);
-    var st = BW.state();
     (st ? BW.ordered() : []).forEach(function (f) {
       var b = key(f.name, "Flash", "small");
       b.setAttribute("aria-pressed", String(st.identify === f.id));
