@@ -1,0 +1,189 @@
+# AGENTS.md: working on Beatwash
+
+Instructions for any coding agent working in this repository (Codex, Claude Code, others).
+Read this file before changing anything, and update it in the same PR when a change makes
+it wrong.
+
+## What Beatwash is
+
+Beatwash is a Windows app that builds DMX light shows live from the music, so a DJ gig
+can run with no lighting operator. The owner, Tyler, DJs on a Pioneer XDJ-XZ. Beatwash
+listens to the XDJ-XZ over Pro DJ Link (track, beat grid, phrases, waveform) and to an
+audio input. It picks and layers effects itself and drives the fixtures through a USB-DMX
+cable. A web control page (laptop, iPad on a travel router's Wi-Fi, or a phone) gives
+direction: look, energy, speed, master, overrides and Kill.
+
+The goal is QLC+-level power, but the show builds itself. It should have a distinctive,
+professional UI that looks like real DJ and lighting hardware, not a generated web app.
+
+**Hard deadline: the first gig is Friday, December 4, 2026.** The USB-DMX cable arrives
+Thursday, December 3. Until then everything is developed against the simulator. Do not
+merge anything that puts Friday at risk. When in doubt, choose a smaller, safer change.
+
+## Hardware (real facts, keep them right)
+
+- **DMX interface:** DSD Tech SHRS09B USB-DMX cable. It is an FTDI-style serial "Open
+  DMX" interface: 250 kbaud, 8N2, break plus mark-after-break, then 513 bytes. Driven by
+  `beatwash/outputs/opendmx.py`. The COM port is found automatically, or set with `--port COM4`.
+- **Fixtures** (show file `shows/tmack-rig.json`):
+  - 4 SHEHDS flat PARs, 7x18W RGBWA+UV, 10-channel mode, at addresses 1, 11, 21 and 31.
+  - 2 ENDYSHOW LED wash bars, 9x4W RGBW (PL-32M family), 8-channel mode, at 41 and 49.
+  - Universe 1.
+- **DJ gear:** Pioneer XDJ-XZ over Pro DJ Link, with the laptop on ethernet. The code
+  for this is in `beatwash/xdj/` and is based on Tyler's other project, devtmack/foursight.
+- **Laptop:** Windows. Python 3.12.
+- **Coming:** fog machine and lasers (both are already supported, with safety guards),
+  the iPad as the main console, and plug-in MIDI controllers (already supported).
+
+## Run, test, CI
+
+```
+pip install -e .[dev]
+python -m pytest -q                      # all tests; must pass before any merge
+python -m beatwash --sim                 # no cable: simulated XDJ-XZ + simulated output
+python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, for screenshots
+```
+
+- On Windows, `run_sim.bat` and `run_beatwash.bat` set up `.venv` and run the app.
+- The control page is at `http://127.0.0.1:8765` by default.
+- CI (`.github/workflows/tests.yml`) runs on every PR and every push to main, on Windows
+  and Ubuntu. It runs pytest, then starts the app in sim mode and checks `/api/state` and
+  the `/ws` frame stream.
+- `python tools/soak.py --hours 3` runs the real engine and show loop for hours of
+  simulated time (with link drops) and checks every frame against the strobe and safety
+  limits. Run it after any engine or safety change.
+- For screenshots, use Playwright against the sim server. Check desktop at 1440x900,
+  iPad landscape at 1180x820, iPad portrait at 820x1180, and phone at 390x844.
+
+## Architecture map
+
+```
+music in ──> engine ──> light states per fixture ──> profiles ──> DMX frames ──> outputs
+```
+
+| Path | What it is |
+| --- | --- |
+| `beatwash/__main__.py` | CLI entry; wires show, engine, music sources, outputs, server, remote access, MIDI |
+| `beatwash/show.py` | `Show`: the patch, master, kill, rendering light states to DMX frames, hazard (fog/laser) channels |
+| `beatwash/patch.py`, `fixtures.py`, `profiles/` | Patch model; fixture profiles in Open Fixture Library format |
+| `beatwash/catalog/` | 2,267 fixtures (OFL + QLC+), searchable from the Patch page; `build.py` refreshes it |
+| `beatwash/engine/core.py` | `LiveEngine`: scenes, recipe choice, intensity, strobe gating, fills, fog and laser timing, `Settings` |
+| `beatwash/engine/effects.py` | The effect library: color layers, level layers, gates |
+| `beatwash/engine/music.py`, `audio.py` | Music model (`TrackInfo`, sections) and the numpy beat tracker for audio input |
+| `beatwash/engine/intensity.py` | Per-track intensity score (mood, BPM, genre, PWV3 waveform), from 0 (soft) to 1 (hard) |
+| `beatwash/engine/keys.py` | Musical key to color ("From the key" look) |
+| `beatwash/xdj/` | Pro DJ Link: `link.py` (real), `sim.py` (simulator), `anlz.py` (ANLZ: PSSI phrases, PWV3 waveform), `decks.py` |
+| `beatwash/safety.py` | `StrobeGuard`, `FogGuard`, `LaserGuard` and their limits |
+| `beatwash/laser.py` | Laser mode channel only (off vs. sound-active); never drives laser patterns directly |
+| `beatwash/controls.py` | `change_engine()`: the single place settings change; shared by the web API and MIDI |
+| `beatwash/midi.py` | MIDI controllers: hot-plug, learn mode, mappings in `midi.json` |
+| `beatwash/remote.py` | Tablet and phone access: allow-list, QR code, `beatwash.local` mDNS |
+| `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
+| `beatwash/outputs/` | `opendmx.py` (the USB cable), `artnet.py`, `fake.py` (simulator) |
+| `beatwash/check.py` | Hardware check (`check_hardware.bat`) |
+| `web/` | Control page: `index.html`, `app.js`, `style.css`, fonts, PWA manifest and icons |
+| `tests/` | pytest; `audio_synth.py` makes synthetic audio for beat-tracker tests |
+
+User data is stored in `%APPDATA%\beatwash\` (or `~/.config/beatwash` elsewhere):
+`show.json`, `settings.json`, `remote.json`, `midi.json`, and `xdj_sim/`.
+
+## Safety invariants (never break these)
+
+These protect people at a real event. A change that weakens any of them needs Tyler's
+explicit approval in writing.
+
+1. **Kill always works.** Kill (the button, Esc on the control page, and MIDI "Kill all")
+   zeroes every channel at once, whatever the engine is doing, and stays killed until
+   restored. Nothing may bypass `Show.killed`.
+2. **Strobe limits** (`safety.py`): flashes are capped at `MAX_FLASH_HZ` = 10 Hz, with
+   subdivisions kept on the beat grid. A manual strobe hold is capped at `MANUAL_MAX_S` =
+   10 s. Strobing may use at most `BUDGET_S` = 40 s in any `WINDOW_S` = 120 s window.
+   Soft tracks (intensity below 0.4) get no white hits.
+3. **Fog:** arming is never saved, so the app always starts disarmed. Bursts are
+   `FOG_BURST_S` = 4 s (`FOG_MAX_BURST_S` = 10 s maximum), with a `FOG_COOLDOWN_S` = 90 s
+   cooldown and an hourly cap of `FOG_HOUR_CAP_S` = 120 s, at `FOG_LEVEL` = 0.8.
+4. **Lasers:** arming needs an explicit "mounted above head height" confirmation
+   (`confirm_above_heads` in the API). Arming is never saved and lapses after
+   `LASER_ARM_MAX_S` = 6 h. Lasers only switch into their own sound-active mode during
+   drops, and only while the master is at or above 0.05.
+5. **Arming fog or lasers is never mappable to MIDI**; it takes the screen.
+6. **Remote access:** tablets and phones are refused (HTTP 403, WebSocket close 1008)
+   until the laptop allows them.
+7. **Nothing that runs during a show** should raise out of the frame loop. Catch errors,
+   log them, and keep sending frames.
+
+## Design system (mandatory for UI work)
+
+The UI is based on audiodestrukt/freedj-3000, a GPL-2.0 replica of a CDJ-3000 screen and
+faceplate. Use its measured values and visual approach, but **never copy its code**.
+Keep Beatwash's own name, logo and branding; never use Pioneer names or logos.
+
+- `DESIGN.md` and `web/tokens.css` define every color, font, size, spacing, border,
+  radius and component state. They are being written now (see Open work). Once they are
+  on main, every page uses **only** those tokens and components.
+- **Do not invent styles.** No new colors, gradients, glows, shadows, radii, or one-off
+  button styles. If an element is missing from DESIGN.md, add it there first, matched to
+  a freedj reference, then use it.
+- Check every UI change with screenshots at desktop and iPad sizes before merging.
+- Tyler judges the UI by eye and has rejected "vibe-coded" looks twice. Pages should read
+  as a charcoal faceplate with a black screen inset, like freedj, not as a dashboard.
+
+## Coding conventions
+
+- Python 3.12, standard library first, type hints, small modules. Plain HTML, CSS and JS
+  in `web/`: no frameworks, no build step, no CDN. The page must work offline at a venue,
+  so bundle fonts and assets.
+- All settings changes go through `controls.change_engine()`. Don't set engine settings
+  directly from the server or MIDI.
+- UI copy: plain words for a DJ, sentence case in prose, and short labels on controls.
+- Every behavior change gets a test. Keep tests fast (the whole suite runs in about 15 s).
+- When writing files from a shell heredoc, watch out for `\n` and `\\` inside string
+  literals; use the editor for those.
+
+## Branches, PRs, merging
+
+- Work on a branch and open a PR against `main`. Never push to main directly.
+- Agents merge their own PRs once CI is green on the current head and the PR is
+  mergeable. Tyler doesn't approve each PR. The exceptions are UI restyles, which wait
+  for Tyler's approval of the design specimen, and anything that touches the safety
+  invariants.
+- Use merge commits (the repo's history uses "Merge pull request #N").
+- Rebase on the latest `main` before opening a PR. If GitHub shows "dirty" and CI doesn't
+  run, the branch conflicts with main: refetch main and rebase.
+- Several agents work in parallel. Keep PRs focused and say in the PR which files you
+  touched.
+- Never commit secrets, API keys or personal data.
+
+## Roadmap and open work (keep this current)
+
+Done and merged: patch editor and fixture library, live engine with scenes and fills,
+XDJ-XZ link with phrases, per-track intensity score (#18), fog (#19), lasers (#20), iPad
+console access (#21), MIDI controllers (#22), deck-screen UI (#23), and a hardware-look
+control pass (#24, which Tyler rejected; it gets replaced by the design system).
+
+In progress:
+
+1. **Design system (top UI priority).** Write `DESIGN.md` and `web/tokens.css` from
+   freedj-3000 (charcoal faceplate `#2b2e33`, black LCD, faceplate keys `#22252a` with a
+   `#454a52` edge, lit legends in blue `#2f8fff`, orange `#f08a1e`, red `#e83030`, white
+   and green, hot-cue-style pads with a color bar, on-screen tiles that fill blue or
+   orange when active, and the Ubuntu typeface as egui draws it). Then build a visual
+   specimen page for Tyler to approve. **No page restyles until he approves.** Branch:
+   `freedj-tokens`.
+2. **iPad console**: PR #25, a new `/console` page (`web/console.*`) with group levels,
+   a color override and intents over the WebSocket. It is held until it uses the
+   approved tokens.
+3. **3D stage view**: a separate thread is building a Stage tab with three.js (vendored),
+   per-fixture positions in the show JSON, and drag-and-drop placement. Spatial effects
+   order fixtures by x position.
+
+Before Friday:
+
+- Thursday, with the cable: run `check_hardware.bat` and verify DMX timing on the real
+  SHRS09B, fixture channel maps, and the XDJ-XZ link (hello packets, PSSI phrase mask,
+  PWV3 waveform calibration). Fix whatever that turns up.
+- Not yet verified on hardware: MIDI on a real controller, mDNS `beatwash.local` on
+  Windows.
+
+Later: manual cue mode, phrase-color overview, more fixture types (movers are supported),
+pixel effects on bars, laser pattern control.
