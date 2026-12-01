@@ -287,7 +287,7 @@ class LiveEngine(Source):
 
     def _pick_music(self, now: float) -> MusicState:
         want = self.settings.music
-        order = [want] if want != "auto" else ["xdj", "audio", "file", "sim"]
+        order = [want] if want != "auto" else ["xdj", "rekordbox", "audio", "file", "sim"]
         fallback = None
         for name in order:
             src = self.music_sources.get(name)

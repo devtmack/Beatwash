@@ -515,6 +515,23 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         engine.music_sources["audio"] = src
         return {"ok": True, "audio": src.describe()}
 
+    @app.get("/api/rekordbox")
+    def rekordbox_status():
+        src = engine.music_sources.get("rekordbox") if engine is not None else None
+        if src is None:
+            raise HTTPException(404, "The rekordbox source isn't available")
+        return src.describe()
+
+    @app.post("/api/rekordbox")
+    def rekordbox_switch(data: dict = Body(...)):
+        """{"enabled": true|false}: the opt-in switch for reading rekordbox on this computer."""
+        src = engine.music_sources.get("rekordbox") if engine is not None else None
+        if src is None:
+            raise HTTPException(404, "The rekordbox source isn't available")
+        if "enabled" in data:
+            src.set_enabled(bool(data["enabled"]))
+        return src.describe()
+
     @app.websocket("/ws")
     async def ws(sock: WebSocket):
         host = sock.client.host if sock.client else None
