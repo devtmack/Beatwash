@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import random
+import zlib
 import threading
 import time
 from dataclasses import dataclass, field
@@ -36,6 +37,8 @@ LOOKS: Dict[str, List[str]] = {
 }
 KEY_LOOK = "From the key"       # palette follows the playing track's key (Camelot wheel)
 SPEEDS = (0.5, 1.0, 2.0)
+HARD_CUT = ("drop", "build", "break")
+FADE_BEATS = 1.0
 ENERGY_MODES = ("auto", "chill", "groove", "peak")
 
 L = Layer
@@ -157,6 +160,7 @@ class LiveEngine(Source):
         self.guard = StrobeGuard()
         self.strobe_allowed = True
         self._flash_since = 0.0
+        self.fade_from: Optional[Scene] = None
         self.rng = random.Random(seed)
         self.scene: Optional[Scene] = None
         self.music = MusicState()
@@ -215,11 +219,20 @@ class LiveEngine(Source):
         return MusicState()
 
     # ------------------------------------------------------------------ scenes
+    def _scene_rng(self, section: str, beat: float) -> random.Random:
+        """With a known track, scenes come from the track and its position, so a track looks
+        the same every time it's played (like a scripted show) but tracks differ."""
+        t = self.music.track if self.music.playing else None
+        if t and t.title:
+            return random.Random(zlib.crc32(f"{t.title}|{t.artist}|{section}|{int(beat)}".encode()))
+        return self.rng
+
     def _choose(self, section: str, beat: float) -> Scene:
         options = RECIPES.get(section) or RECIPES["groove"]
         last = self._last_recipe.get(section)
         idxs = [i for i in range(len(options)) if i != last] or [0]
-        i = self.rng.choice(idxs)
+        rng = self._scene_rng(section, beat)
+        i = rng.choice(idxs)
         self._last_recipe[section] = i
         layers = list(options[i])
         mode = self.settings.energy
@@ -230,7 +243,7 @@ class LiveEngine(Source):
         if mode == "chill":
             layers = [ly for ly in layers if ly.effect not in ("strobe_ramp", "random_strobe", "strobe")]
         accent = "uv" if section == "break" else ("amber" if section == "intro" else "")
-        return Scene(section, layers, self.rng.randrange(1 << 30), float(int(beat)), accent)
+        return Scene(section, layers, rng.randrange(1 << 30), float(int(beat)), accent)
 
     def _maybe_new_scene(self, m: MusicState, section: str) -> None:
         if self.settings.hold and self.scene:
@@ -238,11 +251,18 @@ class LiveEngine(Source):
         s = self.scene
         if s is None or s.section != section:
             # Start on the bar line so chases line up with the music.
-            self.scene = self._choose(section, m.section_start if m.playing else m.beat)
+            self._set_scene(self._choose(section, m.section_start if m.playing else m.beat))
             return
         # Change every 8 bars inside a section, on a bar line.
         if section not in ("build", "break") and m.beat - s.beat0 >= 32 and m.beat_in_bar == 0:
-            self.scene = self._choose(section, m.beat)
+            self._set_scene(self._choose(section, m.beat))
+
+    def _set_scene(self, new: Scene) -> None:
+        """Hard cut into drops, builds and breaks (that's the moment); crossfade everything
+        else over a beat so a change inside a groove doesn't jump."""
+        old = self.scene
+        self.fade_from = old if old is not None and new.section not in HARD_CUT and old.section != "build" else None
+        self.scene = new
 
     # ------------------------------------------------------------------ output
     def states(self, show, now: float):
@@ -276,6 +296,7 @@ class LiveEngine(Source):
             if not self.strobe_allowed:
                 layers = [ly for ly in layers if ly.effect not in STROBE_EFFECTS]
             colors, levels = apply_layers(ctx, layers)
+            colors, levels = self._crossfade(ctx, m, colors, levels)
 
             # Drop hit: a white flash on the first beat of a drop.
             if section == "drop" and 0 <= m.beat - m.section_start < 1 and not self.settings.hold:
@@ -311,6 +332,21 @@ class LiveEngine(Source):
                 for st in out.values():
                     st.intensity = 0.0
             return out
+
+    def _crossfade(self, ctx: Ctx, m: MusicState, colors, levels):
+        f = self.fade_from
+        if f is None or self.scene is None:
+            return colors, levels
+        t = (m.beat - self.scene.beat0) / FADE_BEATS
+        if t >= 1 or t < 0:
+            self.fade_from = None
+            return colors, levels
+        old_ctx = Ctx(n=ctx.n, xs=ctx.xs, groups=ctx.groups, music=ctx.music, palette=ctx.palette,
+                      seed=f.seed, beat0=f.beat0)
+        oc, ol = apply_layers(old_ctx, [ly for ly in f.layers if ly.effect not in STROBE_EFFECTS])
+        colors = [tuple(a[k] + (b[k] - a[k]) * t for k in range(3)) for a, b in zip(oc, colors)]
+        levels = [a + (b - a) * t for a, b in zip(ol, levels)]
+        return colors, levels
 
     def palette(self, m: MusicState):
         if self.settings.look == KEY_LOOK:
