@@ -360,7 +360,7 @@ def build_patch(planned: List[dict], current: Patch, replace: bool) -> Patch:
     first-run default) or added to it. New fixtures spread evenly left to right in the order
     they were listed, ready to be placed on the Stage step."""
     keep = [] if replace else [PatchedFixture(**vars(f)) for f in current.fixtures]
-    patch = Patch(keep, current.name, current.stage, current.output_routing)
+    patch = Patch(keep, current.name, current.stage, current.output_routing, current.positions)
     n = len(planned)
     rightmost = max((f.x for f in keep), default=None)
     for i, p in enumerate(planned):

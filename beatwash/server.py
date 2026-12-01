@@ -501,6 +501,8 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def put_patch(data: dict = Body(...)):
         if "stage" not in data:          # the Patch table sends fixtures only
             data = {**data, "stage": show.patch.stage}
+        if "positions" not in data:      # nor does the Stage view, unless it saved a position
+            data = {**data, "positions": show.patch.positions}
         try:
             patch = Patch.from_dict(data)
         except (TypeError, ValueError) as e:

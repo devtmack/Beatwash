@@ -98,5 +98,5 @@ def add_routes(app: FastAPI, show, engine) -> None:
             layers = compile_layers(eff)
         except ValueError as e:
             bad(e)
-        engine.set_preview(layers, time.monotonic(), eff["name"])
+        engine.set_preview(layers, time.monotonic(), eff["name"], eff.get("movers", ""))
         return state()

@@ -302,8 +302,12 @@ def clean_effect(data) -> dict:
     eid = str(data.get("id") or "")
     if eid and not _ID.fullmatch(eid):
         raise ValueError("Bad effect id")
-    return {"id": eid, "name": name, "scope": scope, "auto": bool(data.get("auto", True)),
-            "layers": [clean_layer(ly) for ly in layers], "tags": clean_tags(data.get("tags"))}
+    out = {"id": eid, "name": name, "scope": scope, "auto": bool(data.get("auto", True)),
+           "layers": [clean_layer(ly) for ly in layers], "tags": clean_tags(data.get("tags"))}
+    movers = " ".join(str(data.get("movers") or "").split())[:40]
+    if movers:      # a position's name: the moving heads point there while this effect runs
+        out["movers"] = movers
+    return out
 
 
 def _slug(name: str) -> str:

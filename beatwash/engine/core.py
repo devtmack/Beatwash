@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
+from ..aim import aim_point, aims_audience, pan_tilt, resolve_aim
 from ..render import STROBE_GATE, LightState
 from ..show import Source
 from .effects import Ctx, Layer, apply_layers, hex_rgb, order_along, part_names, split_parts, strobe_active
@@ -184,6 +185,7 @@ class Scene:
     transition: str = ""      # how this scene came in: "" cut, "fade", "wipe:<pattern>" or "dip"
     transition_beats: float = 0.0
     name: str = ""            # the user effect this scene runs, if it's one of yours
+    movers: str = ""          # the position your effect points the moving heads at ("" = with the music)
 
 
 @dataclass
@@ -262,6 +264,8 @@ class LiveEngine(Source):
         self.part_names: Dict[str, str] = {}
         self._pos: Dict[str, tuple] = {}
         self._last_move = 0.0
+        self._aim_patch = None
+        self._aim_heads: Dict[str, tuple] = {}     # moving heads: id -> (profile shape, has a laser)
         self.rng = random.Random(seed)
         self.scene: Optional[Scene] = None
         self._pixel_patch = None
@@ -372,11 +376,11 @@ class LiveEngine(Source):
         rng = self._scene_rng(section, beat)
         pick = rng.choice(pool)
         self._last_recipe[section] = pick
-        name = ""
+        name = movers = ""
         if pick[0] == "user":
             assert self.user_effects is not None      # user picks only exist with a store
             eff = self.user_effects.get(pick[1])
-            layers, name = compile_user_effect(eff), eff["name"]
+            layers, name, movers = compile_user_effect(eff), eff["name"], eff.get("movers", "")
         else:
             layers = list(options[pick[1]])
         mode = self.settings.energy
@@ -388,7 +392,8 @@ class LiveEngine(Source):
         if level < build_from:
             layers = [ly for ly in layers if ly.effect not in STROBE_EFFECTS]
         accent = "uv" if section == "break" else ("amber" if section == "intro" else "")
-        return Scene(section, layers, rng.randrange(1 << 30), float(int(beat)), accent, level, name=name)
+        return Scene(section, layers, rng.randrange(1 << 30), float(int(beat)), accent, level, name=name,
+                     movers=movers)
 
     def _user_candidates(self, section: str, level: float) -> List[dict]:
         if self.user_effects is None:
@@ -400,7 +405,7 @@ class LiveEngine(Source):
             return []
 
     # ------------------------------------------------------------------ editor preview
-    def set_preview(self, layers: Optional[List[Layer]], now: float, name: str = "") -> None:
+    def set_preview(self, layers: Optional[List[Layer]], now: float, name: str = "", movers: str = "") -> None:
         """Run ``layers`` instead of the scene for PREVIEW_S seconds (the effect editor
         renews it while open), or stop with None. It goes through the same frame as a
         scene: strobe budget and caps, flash, group levels, fog and laser rules, blackout,
@@ -411,7 +416,7 @@ class LiveEngine(Source):
                 return
             m = self.music
             beat = m.beat if m.playing else now * PREVIEW_BPM / 60
-            self.preview = {"layers": list(layers), "until": now + PREVIEW_S, "name": name,
+            self.preview = {"layers": list(layers), "until": now + PREVIEW_S, "name": name, "movers": movers,
                             "seed": self.rng.randrange(1 << 30), "beat0": float(int(beat))}
 
     def _maybe_new_scene(self, m: MusicState, section: str) -> None:
@@ -517,7 +522,7 @@ class LiveEngine(Source):
                     st.amber = 0.4 * st.intensity
                 out[f.id] = st
 
-            self._move(order, m, section, now, out)
+            self._move(order, m, section, now, out, show, pv["movers"] if pv else self.scene.movers)
             if self._pixel_patch is not show.patch:
                 self._pixel_patch = show.patch
                 self._pixel_points = stage_pixels(show.patch, show.library)
@@ -643,11 +648,31 @@ class LiveEngine(Source):
         blackout zero every frame like they do for fog."""
         return max(0.0, min(1.0, self.settings.haze_level)) if self.settings.haze else 0.0
 
-    def _move(self, order, m: MusicState, section: str, now: float, out) -> None:
+    def _heads(self, show) -> Dict[str, tuple]:
+        """The moving heads in the patch that can be pointed at things (aim.py)."""
+        if self._aim_patch is not show.patch:
+            self._aim_patch, heads = show.patch, {}
+            for f in show.patch.fixtures:
+                try:
+                    prof = show.library.get(f.profile)
+                except KeyError:
+                    continue
+                if prof.kind == "moving_head":
+                    heads[f.id] = (prof.shape(), prof.laser_part or prof.hazard == "laser")
+            self._aim_heads = heads
+        return self._aim_heads
+
+    def _move(self, order, m: MusicState, section: str, now: float, out, show=None, movers: str = "") -> None:
         """Pan and tilt for moving heads (ignored by fixtures without them). Shapes follow the
         section and the beat; each head is offset by its stage position so they fan out.
-        Positions are smoothed so a section change swings the heads instead of snapping."""
+        Positions are smoothed so a section change swings the heads instead of snapping.
+        A head pointed somewhere on the Stage view, or by the effect that's running, aims
+        there instead; one with a laser never aims into the room unless lasers are armed."""
         shape, bars, pw, tw = MOVES.get(section, MOVES["groove"])
+        heads = self._heads(show) if show is not None else {}
+        stage = show.patch.stage if show is not None else {}
+        positions = show.patch.positions if show is not None else []
+        scene_aim = resolve_aim(movers, positions) if heads else None
         t = (m.beat / (bars * 4.0)) * 2 * math.pi
         dt = min(0.2, max(0.0, now - self._last_move)) if self._last_move else 0.0
         self._last_move = now
@@ -665,6 +690,13 @@ class LiveEngine(Source):
                 pan, tilt = 0.5 + x * 2 * pw * spread + 0.05 * math.sin(t), 0.65 + tw * math.sin(t)
             tilt = max(TILT_MIN, min(1.0, tilt))
             pan = max(0.0, min(1.0, pan))
+            head = heads.get(f.id)
+            if head is not None:
+                aim = resolve_aim(f.point_at, positions) or scene_aim
+                if aim is not None and head[1] and not self.settings.laser and aims_audience(aim, f, stage):
+                    aim = None           # a head with a laser: not at the crowd unless lasers are armed
+                if aim is not None:
+                    pan, tilt = pan_tilt(f, head[0], stage, aim_point(aim, f, stage, m.beat), self._pos.get(f.id))
             prev = self._pos.get(f.id, (pan, tilt))
             pan, tilt = prev[0] + (pan - prev[0]) * k, prev[1] + (tilt - prev[1]) * k
             self._pos[f.id] = (pan, tilt)

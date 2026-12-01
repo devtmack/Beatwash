@@ -1548,6 +1548,125 @@ function placeLabels() {
   });
 }
 
+// ---------------------------------------------------------------------------- point at
+// A moving head can follow the music or point at a place: the DJ, the dance floor, over the
+// crowd, the ceiling, a spot clicked on the floor, or a position you saved (beatwash/aim.py
+// works out the pan and tilt). A second place makes it sweep slowly between the two.
+const PLACES = [["DJ", "dj"], ["Dance floor", "floor"], ["Crowd", "crowd"], ["Ceiling", "ceiling"]];
+let spotPick = null;          // {fid, which: "a" or "b"} while waiting for a click on the floor
+let newPositions = null;      // the positions list to save with the next layout save
+function savedPositions() { return newPositions || BW.state().show.positions || []; }
+function placeTarget(name) {  // a place's or saved position's target, or null
+  const p = PLACES.find(([n]) => n === name);
+  if (p) return p[1];
+  const s = savedPositions().find(q => q.name === name);
+  return s ? s.a : null;
+}
+function aimOf(f) {
+  const v = f.point_at;
+  if (v && typeof v === "object") return v;
+  if (!v) return null;
+  const p = PLACES.find(([n]) => n === v);
+  if (p) return {a: p[1]};
+  return savedPositions().find(q => q.name === v) || null;
+}
+// The select's value for a target: "p:<name>" for a place, "spot" for a clicked spot.
+function targetValue(t) {
+  if (t == null) return "";
+  if (typeof t === "string") { const p = PLACES.find(([, k]) => k === t); return p ? "p:" + p[0] : ""; }
+  return "spot";
+}
+function setAim(fx, aim) {
+  // A place with no sweep is saved by its name, so it still finds the DJ in another room.
+  if (aim && aim.b == null && typeof aim.a === "string") aim = PLACES.find(([, k]) => k === aim.a)[0];
+  fx.f.point_at = aim || "";
+  commit(); renderInspector();
+}
+function placeSelect(label, value, withFollow, onPick) {
+  const row = h("label", "s3-sl");
+  row.appendChild(h("span", "bw-caption", label));
+  const s = h("select", "bw-select");
+  s.setAttribute("aria-label", label);
+  const opt = (v, text) => { const o = h("option", "", text); o.value = v; s.appendChild(o); };
+  opt("", withFollow ? "Follow the music" : "Stay on it");
+  PLACES.forEach(([n]) => opt("p:" + n, n));
+  savedPositions().filter(q => !withFollow ? q.b == null : true).forEach(q => opt("p:" + q.name, q.name));
+  opt("spot", "A spot on the floor…");
+  s.value = value;
+  s.onchange = () => onPick(s.value);
+  row.appendChild(s);
+  return row;
+}
+function pointAt(box, fx) {
+  const f = fx.f;
+  const sec = h("div", "s3-is bw-panel");
+  sec.appendChild(h("h3", "", "Point at"));
+  const aim = aimOf(f);
+  const named = typeof f.point_at === "string" && f.point_at && !PLACES.some(([n]) => n === f.point_at);
+  const first = !aim ? "" : named ? "p:" + f.point_at : targetValue(aim.a);
+  sec.appendChild(placeSelect("Point it at", first, true, v => {
+    if (!v) { setAim(fx, null); return; }
+    if (v === "spot") { startSpot(fx, "a"); return; }
+    const name = v.slice(2);
+    const saved = savedPositions().find(q => q.name === name);
+    if (saved) { f.point_at = name; commit(); renderInspector(); return; }
+    setAim(fx, Object.assign({a: placeTarget(name)}, aim && aim.b != null && !named ? {b: aim.b} : {}));
+  }));
+  if (aim && !named) {
+    sec.appendChild(placeSelect("Sweep to", targetValue(aim.b), false, v => {
+      if (v === "spot") { startSpot(fx, "b"); return; }
+      setAim(fx, v ? {a: aim.a, b: placeTarget(v.slice(2))} : {a: aim.a});
+    }));
+  }
+  const laser = (BW.state().lasers || []).some(l => l.id === f.id);
+  sec.appendChild(h("p", "s3-note", !aim ? "It moves with the music. Pick a place to hold it there, or two to sweep between."
+    : laser ? "This head has a laser: it won't point into the crowd until lasers are armed."
+    : aim.b != null ? "It sweeps slowly between the two, whatever the music." : "It holds there, whatever the music."));
+  if (aim && !named && typeof f.point_at === "object") {
+    const row = h("div", "s3-save");
+    const name = h("input", "bw-input"); name.placeholder = "Name, like Floor sweep"; name.maxLength = 40;
+    name.setAttribute("aria-label", "Position name");
+    const save = h("button", "bw-key small", "Save position");
+    save.onclick = () => {
+      const n = name.value.trim().replace(/\s+/g, " ");
+      if (!n) { name.focus(); return; }
+      if (PLACES.some(([p]) => p.toLowerCase() === n.toLowerCase())) { toast("That's a built-in place. Pick another name.", true); return; }
+      const list = savedPositions().filter(q => q.name !== n);
+      list.push(Object.assign({name: n, a: aim.a}, aim.b != null ? {b: aim.b} : {}));
+      newPositions = list;
+      f.point_at = n; commit(); renderInspector();
+    };
+    row.append(name, save);
+    sec.appendChild(row);
+  } else if (named) {
+    const forget = h("button", "bw-key lo small", "Delete position");
+    forget.onclick = () => {
+      newPositions = savedPositions().filter(q => q.name !== f.point_at);
+      fixtures.forEach(o => { if (o.f.point_at === f.point_at) o.f.point_at = ""; });
+      commit(); renderInspector();
+    };
+    sec.appendChild(forget);
+  }
+  box.appendChild(sec);
+}
+function startSpot(fx, which) {
+  spotPick = {fid: fx.f.id, which};
+  ui.canvasBox.style.cursor = "crosshair";
+  toast("Click the floor where it should point.");
+}
+function pickSpot(ev) {
+  const sp = spotPick; spotPick = null;
+  ui.canvasBox.style.cursor = "";
+  aimRay(ev);
+  const p = planeHit(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0));
+  const fx = byId[sp.fid];
+  if (!p || !fx) { renderInspector(); return; }
+  const spot = [+(p.x / stage.width + 0.5).toFixed(3), +(0.5 - p.z / stage.depth).toFixed(3), 0];
+  const aim = aimOf(fx.f);
+  setAim(fx, sp.which === "a" ? Object.assign({a: spot}, aim && aim.b != null ? {b: aim.b} : {})
+    : {a: aim ? aim.a : spot, b: spot});
+}
+
 // ---------------------------------------------------------------------------- picking and dragging
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
@@ -1583,6 +1702,7 @@ function bindPointer() {
   let downAt = null;
   el.addEventListener("pointerdown", ev => {
     if (ev.button !== 0) return;
+    if (spotPick) { pickSpot(ev); return; }
     const fid = pick(ev);
     downAt = {x: ev.clientX, y: ev.clientY, fid, t: performance.now()};
     if (!fid) return;
@@ -1744,9 +1864,11 @@ function save() {
     const m = mine[f.id];
     if (!m) return f;
     return Object.assign({}, f, {x: m.x, y: m.y, mount: m.mount || "", z: m.z == null ? null : m.z,
-      aim_pan: m.aim_pan || 0, aim_tilt: m.aim_tilt == null ? null : m.aim_tilt});
+      aim_pan: m.aim_pan || 0, aim_tilt: m.aim_tilt == null ? null : m.aim_tilt, point_at: m.point_at || ""});
   });
-  BW.saveLayout(list, stage).then(r => {
+  const positions = newPositions;
+  BW.saveLayout(list, stage, positions).then(r => {
+    if (newPositions === positions) newPositions = null;      // the show has them now
     if (r && r.ok === false) toast("Not saved: " + (r.issues || []).map(i => i.message).join("; "), true);
     else toast("Saved. Chases now run in this order.");
   }).catch(() => toast("Couldn't reach Beatwash to save. Your move will be lost if you reload.", true));
@@ -1853,6 +1975,8 @@ function renderInspector(live) {
       if (fx.parts) setPartsTilt(fx, v); else fx.aim.rotation.x = v * DEG;
       if (done) commit();
     }, lock));
+  } else if (kind === "moving_head") {
+    pointAt(box, fx);
   } else if (KIND[kind].mover) {
     aim.appendChild(h("p", "s3-note", "The engine moves this head with the music. Facing turns the whole fixture, the way you'd hang it."));
   }

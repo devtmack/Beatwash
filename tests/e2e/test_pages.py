@@ -261,3 +261,30 @@ def test_stage_draws_a_gigbar_and_nudges_with_keys(page, sim):
         assert page.errors == [], page.errors
     finally:
         sim.call("DELETE", f"/api/fixtures/{fid}")
+
+
+def test_stage_points_a_moving_head_and_saves_a_position(page, sim):
+    """A moving head's Point at panel: pick the DJ, add a sweep to the dance floor, save it
+    as a position. Each step saves to the show."""
+    added = sim.call("POST", "/api/fixtures", {"catalog": "ofl:5star-systems/spica-250m", "name": "E2E Head"})
+    fid = added["added"][0]
+    head = lambda: next(f for f in sim.state()["show"]["fixtures"] if f["id"] == fid)  # noqa: E731
+    try:
+        open_page(page, sim, "stage")
+        page.evaluate("""() => [...document.querySelectorAll('.s3-rig button')]
+            .find(b => b.querySelector('b').textContent === 'E2E Head').click()""")
+        wait_for(page, "select[aria-label='Point it at']")
+        page.select_option("select[aria-label='Point it at']", "p:DJ")
+        sim.wait(lambda: head()["point_at"] == "DJ", what="pointed at the DJ")
+        wait_for(page, "select[aria-label='Sweep to']")
+        page.select_option("select[aria-label='Sweep to']", "p:Dance floor")
+        sim.wait(lambda: head()["point_at"] == {"a": "dj", "b": "floor"}, what="sweep saved")
+        page.fill("input[aria-label='Position name']", "E2E sweep")
+        page.click("text=Save position")
+        sim.wait(lambda: head()["point_at"] == "E2E sweep" and
+                 any(p["name"] == "E2E sweep" for p in sim.state()["show"]["positions"]), what="position saved")
+        assert page.errors == [], page.errors
+    finally:
+        sim.call("DELETE", f"/api/fixtures/{fid}")
+        st = sim.state()["show"]
+        sim.call("PUT", "/api/patch", {"name": st["name"], "fixtures": st["fixtures"], "positions": []})

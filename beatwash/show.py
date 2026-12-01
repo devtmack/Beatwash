@@ -174,7 +174,7 @@ class Show:
 
     def save_routing(self, data: dict | None) -> None:
         with self._patch_edit:
-            patch = Patch(self.patch.fixtures, self.patch.name, self.patch.stage, data)
+            patch = Patch(self.patch.fixtures, self.patch.name, self.patch.stage, data, self.patch.positions)
             self.set_patch(patch)
 
     # ------------------------------------------------------------------ loop

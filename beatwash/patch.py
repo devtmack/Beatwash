@@ -7,8 +7,9 @@ import json
 import re
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Union
 
+from .aim import clean_point_at, clean_positions
 from .fixtures import Mode, ProfileLibrary
 from .render import CURVES
 from .outputs.routing import parse_routing
@@ -34,6 +35,9 @@ class PatchedFixture:
     aim_pan: float = 0.0             # degrees the body is turned, 0 = facing the room
     aim_tilt: Optional[float] = None  # degrees below level for fixed lights (90 = straight down)
     curve: str = "linear"            # brightness curve: linear, soft, medium or deep (render.CURVES)
+    # Moving heads: "" follows the music; a position's name or {"a": spot, "b": spot} points
+    # it there (aim.py). Set on the Stage view.
+    point_at: Union[str, dict] = ""
 
     def channels(self, lib: ProfileLibrary) -> Mode:
         return lib.get(self.profile).mode(self.mode)
@@ -82,15 +86,18 @@ def _fixture_from_dict(d: dict) -> PatchedFixture:
     f.aim_pan = float(f.aim_pan or 0.0) % 360.0
     if f.curve not in CURVES:
         f.curve = "linear"
+    f.point_at = clean_point_at(f.point_at)
     return f
 
 
 class Patch:
     def __init__(self, fixtures: Optional[List[PatchedFixture]] = None, name: str = "Default show",
-                 stage: Optional[dict] = None, output_routing: Optional[dict] = None):
+                 stage: Optional[dict] = None, output_routing: Optional[dict] = None,
+                 positions: Optional[list] = None):
         self.name = name
         self.fixtures: List[PatchedFixture] = list(fixtures or [])
         self.stage = clean_stage(stage)
+        self.positions: List[dict] = clean_positions(positions)    # saved mover positions (aim.py)
         self.output_routing = (None if output_routing is None else
                                {"routes": [route.to_dict() for route in parse_routing(output_routing)]})
 
@@ -182,7 +189,8 @@ class Patch:
 
     # ---------------------------------------------------------------- files
     def to_dict(self) -> dict:
-        out = {"name": self.name, "stage": dict(self.stage), "fixtures": [asdict(f) for f in self.fixtures]}
+        out = {"name": self.name, "stage": dict(self.stage), "fixtures": [asdict(f) for f in self.fixtures],
+               "positions": [dict(p) for p in self.positions]}
         if self.output_routing is not None:
             out["output_routing"] = {"routes": [dict(route) for route in self.output_routing["routes"]]}
         return out
@@ -190,7 +198,8 @@ class Patch:
     @classmethod
     def from_dict(cls, data: dict) -> "Patch":
         fixtures = [_fixture_from_dict(f) for f in data.get("fixtures", [])]
-        return cls(fixtures, data.get("name", "Show"), data.get("stage"), data.get("output_routing"))
+        return cls(fixtures, data.get("name", "Show"), data.get("stage"), data.get("output_routing"),
+                   data.get("positions"))
 
     def save(self, path: Path) -> None:
         save_json(path, self.to_dict())
