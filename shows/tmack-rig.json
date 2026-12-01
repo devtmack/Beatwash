@@ -1,5 +1,5 @@
 {
-  "name": "TMack rig",
+  "name": "Starter rig",
   "fixtures": [
     {"id": "par-1", "name": "PAR 1", "profile": "shehds-par-7x18-rgbwauv", "mode": "10ch", "universe": 1, "address": 1,  "groups": ["PARs"], "x": 0.0, "y": 0.0},
     {"id": "par-2", "name": "PAR 2", "profile": "shehds-par-7x18-rgbwauv", "mode": "10ch", "universe": 1, "address": 11, "groups": ["PARs"], "x": 0.2, "y": 0.0},

@@ -62,8 +62,9 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   desktop shortcuts, optional start at sign-in). Every push to main builds it; when
   `__version__` in `beatwash/__init__.py` has no release yet, it tags `v<version>` and
   publishes a GitHub Release with the installer. **Bump `__version__` to ship a new
-  installer.** PRs that touch `installer/` get the installer as a workflow artifact.
-- **macOS app:** the same workflow's `mac-app` job builds `Beatwash.app` from the same spec
+  installer,** and add a `## <version>` section to `CHANGELOG.md`: it becomes the release
+  notes. PRs that touch `installer/` get the installer as a workflow artifact.
+- **macOS app:** the same workflow's `mac-app` job (main and manual runs only, not PRs) builds `Beatwash.app` from the same spec
   (a `BUNDLE` on macOS, with microphone and local-network prompts in its Info.plist),
   smoke-tests it and wraps it in `Beatwash-<version>-mac.dmg`; `publish-mac` attaches the
   .dmg to the version's release. Apple Silicon only (`macos-latest`), and unsigned, so the
@@ -80,8 +81,8 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   which is the PyInstaller bundle root; the spec copies both there. Any new data folder
   must be added to the spec's `datas`, and any new page to the smoke test.
 - The control page is at `http://127.0.0.1:8765` by default.
-- CI (`.github/workflows/tests.yml`) runs on every PR and every push to main, on Windows,
-  Ubuntu and macOS. It runs pytest, then starts the app in sim mode and checks `/api/state` and
+- CI (`.github/workflows/tests.yml`) runs on every PR (Windows and Ubuntu) and every push to
+  main (Windows, Ubuntu and macOS). It runs pytest, then starts the app in sim mode and checks `/api/state` and
   the `/ws` frame stream. Its `lint` job runs `ruff check .` and `mypy` (settings in
   `pyproject.toml`; both skip `beatwash/rekordbox` and `beatwash/xdj/vendor`).
 - `python tools/soak.py --hours 3` runs the real engine and show loop for hours of
