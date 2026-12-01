@@ -149,7 +149,9 @@
   // ------------------------------------------------------------------ status line
   function renderStatus(msg) {
     var st = $("status"); st.textContent = "";
+    var hasCable = msg.outputs.some(function (o) { return o.kind !== "simulated"; });
     msg.outputs.forEach(function (o) {
+      if (hasCable && o.kind === "simulated") return;   // the preview always runs; only show it when it's all there is
       var s = el("span");
       var cls = o.kind === "simulated" ? "ok" : (o.connected ? "ok" : "bad");
       s.appendChild(el("i", {"class": "led " + cls}));
@@ -159,6 +161,20 @@
       s.appendChild(el("b", null, detail));
       st.appendChild(s);
     });
+    var safety = msg.source.safety;
+    if (safety && safety.resting) {
+      var r = el("span"); r.appendChild(el("i", {"class": "led warn"}));
+      r.appendChild(el("b", {"class": "chip"}, "Strobes resting"));
+      r.title = "Strobes ran " + safety.used_s + " s in the last " + Math.round(safety.window_s / 60) + " min. They come back by themselves.";
+      st.appendChild(r);
+    }
+    var strobeBtnEl = $("strobe");
+    if (strobeBtnEl) {
+      var resting = !!(safety && safety.resting);
+      strobeBtnEl.disabled = resting;
+      strobeBtnEl.textContent = resting ? "Strobe resting" : "Strobe (hold)";
+    }
+    renderAlert(msg);
     $("sourcenote").textContent = msg.source.step ? "Now: " + msg.source.step : "";
     var xs = msg.source.music_sources && msg.source.music_sources.xdj;
     if (xs) {
@@ -169,6 +185,31 @@
       x.title = xs.status || "";
       st.insertBefore(x, st.firstChild);
     }
+  }
+
+  // ------------------------------------------------------------------ alert banner
+  var errSeen = {count: null, at: 0};
+  function setAlert(level, title, detail) {
+    var a = $("alert");
+    if (!level) { a.hidden = true; return; }
+    a.hidden = false; a.className = "alert" + (level === "warn" ? " warn" : "");
+    $("alert-t").textContent = title; $("alert-d").textContent = detail || "";
+  }
+  function renderAlert(msg) {
+    var now = Date.now(), h = msg.health || {errors: 0};
+    if (errSeen.count !== null && h.errors > errSeen.count) errSeen.at = now;
+    errSeen.count = h.errors;
+    var cable = msg.outputs.filter(function (o) { return o.kind === "usb-dmx"; })[0];
+    if (cable && !cable.connected) {
+      setAlert("bad", "The lights aren't getting anything: no USB-DMX cable.",
+        "Plug the cable into the laptop. Beatwash finds it again within a few seconds.");
+    } else if (now - errSeen.at < 10000) {
+      setAlert("warn", "Something went wrong, so the lights are holding a warm wash.",
+        "Beatwash keeps trying and goes back to the show when it can. " + (h.last_error || ""));
+    } else if (msg.killed) {
+      setAlert("warn", "Every light is off (Kill).", "Press Restore at the bottom to bring the show back.");
+    } else setAlert(null);
+    document.title = msg.killed ? "Killed · Beatwash" : "Beatwash";
   }
 
   // ------------------------------------------------------------------ websocket
@@ -189,6 +230,7 @@
     };
     ws.onclose = function () {
       $("status").textContent = "Lost connection to Beatwash. Reconnecting…";
+      setAlert("bad", "This page lost Beatwash.", "If the Beatwash window was closed, start it again. The page reconnects by itself.");
       setTimeout(connect, 1000);
     };
   }
@@ -524,6 +566,12 @@
         row.appendChild(el("em", null, "Color"));
         box.appendChild(row);
       }
+    }
+    // Pick up changes made from another screen (phone and laptop both open).
+    if (S && S.engine) {
+      var mine = S.engine.settings, theirs = src.settings, changed = false;
+      ["look", "energy", "hold", "blackout", "music"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
+      if (changed) renderEngineSettings();
     }
     $("scenesub").textContent = src.settings.hold ? "Held" : (sc ? (SECTION_NAMES[sc.section] || sc.section) + " scene, picked by the engine" : "");
     $("next").textContent = m.next_section && m.seconds_to_next != null ? "Next: " + (SECTION_NAMES[m.next_section] || m.next_section) + " in " + fmt(m.seconds_to_next) : (playing ? "New scene every 8 bars" : "");
