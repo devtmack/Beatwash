@@ -856,6 +856,27 @@
   var SECTION_NAMES = {intro: "Intro", groove: "Groove", build: "Build", drop: "Drop", "break": "Break", outro: "Outro", idle: "Idle"};
   var timelineKey = "";
   function fmt(sec) { if (sec == null) return "–"; sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0"); }
+  // Beat grid above the structure (a tick per bar, red where a phrase starts) and a time
+  // ruler below it, like the grid and ruler around a player's waveform.
+  function drawGrid(m) {
+    var ticks = $("ticks"), ruler = $("ruler");
+    ticks.textContent = ""; ruler.textContent = "";
+    if (!m.phrases.length) return;
+    var last = m.phrases[m.phrases.length - 1], total = last.start_beat + last.beats;
+    var starts = {}; m.phrases.forEach(function (p) { starts[Math.round(p.start_beat)] = true; });
+    var bars = Math.floor(total / 4), every = bars > 240 ? 4 : (bars > 120 ? 2 : 1);
+    for (var b = 0; b <= bars; b++) {
+      var beat = b * 4, phrase = starts[beat];
+      if (!phrase && b % every) continue;
+      var i = el("i", phrase ? {"class": "p"} : null); i.style.left = (100 * beat / total) + "%"; ticks.appendChild(i);
+    }
+    if (m.bpm > 0) {
+      var secs = total * 60 / m.bpm, step = secs > 600 ? 120 : (secs > 240 ? 60 : 30);
+      for (var t = 0; t < secs - step * 0.4; t += step) {
+        var sp = el("span", null, fmt(t)); sp.style.left = (100 * t / secs) + "%"; ruler.appendChild(sp);
+      }
+    }
+  }
   function renderLive(src) {
     if (!src || src.name !== "live" || !src.music) {
       $("t-title").textContent = src && src.name === "test pattern" ? "Test pattern" : "Engine off";
@@ -867,7 +888,11 @@
     renderLaser(src);
     $("t-title").textContent = playing ? (m.track.title || "Unknown track") : "Waiting for music";
     $("t-artist").textContent = playing ? [m.track.artist, m.track.deck ? "deck " + m.track.deck : "", m.track.mood ? m.track.mood + " mood" : ""].filter(Boolean).join(" · ") : "Playing a slow idle look until music starts";
-    $("t-bpm").textContent = m.bpm ? m.bpm.toFixed(1) : "–";
+    var bpmTxt = m.bpm ? m.bpm.toFixed(1).split(".") : null;
+    $("t-bpm").innerHTML = bpmTxt ? bpmTxt[0] + "<span>." + bpmTxt[1] + "</span>" : "–";
+    var tile = $("srctile"), sname = {xdj: "XDJ", audio: "Audio", file: "File", sim: "Sim"}[src.music_source];
+    $("srcname").textContent = sname || "None";
+    tile.classList.toggle("off", !playing);
     $("t-key").textContent = m.track.key || "–";
     var it = src.intensity, fb = $("t-feelbox");
     if (it && playing) {
@@ -875,20 +900,25 @@
       fb.dataset.l = it.label;
       fb.title = "Lighting intensity " + Math.round(it.score * 100) + "/100" + (it.why.length ? " from " + it.why.join(", ") : "") + ". The Energy setting overrides it.";
     } else { $("t-feel").textContent = "–"; fb.title = ""; delete fb.dataset.l; }
-    var strobeNote = it && playing ? (it.drop_strobe ? "Strobes on builds and drops" : (it.strobes ? "Strobes on builds" : "No strobes for this track")) + " · " : "";
+    var st = $("t-strobetag");
+    st.hidden = !(it && playing && it.strobes);
+    st.textContent = it && it.drop_strobe ? "Strobes · drops" : "Strobes · builds";
+    $("t-filltag").hidden = !(m.in_fill && playing);
     $("t-sec").textContent = playing ? (SECTION_NAMES[m.section] || m.section) : "Idle";
-    if (m.section === "drop" && playing) { $("t-droplabel").textContent = "Drop"; $("t-drop").textContent = "Now"; }
+    var dropNow = m.section === "drop" && playing;
+    $("t-drop").parentNode.classList.toggle("now", dropNow);
+    if (dropNow) { $("t-droplabel").textContent = "Drop"; $("t-drop").textContent = "Now"; }
     else { $("t-droplabel").textContent = "Drop in"; $("t-drop").textContent = fmt(m.seconds_to_drop); }
     document.querySelectorAll(".beatrow i").forEach(function (e, i) { e.classList.toggle("on", playing && i === m.beat_in_bar); });
-    $("t-pos").textContent = playing ? "Bar " + (m.bar + 1) + "." + (m.beat_in_bar + 1) : "";
+    $("t-pos").textContent = playing ? (m.bar + 1) + "." + (m.beat_in_bar + 1) : "–";
     var srcName = {xdj: "XDJ-XZ", audio: "sound input", file: "music file", sim: "simulated track", none: "nothing"}[src.music_source] || src.music_source;
-    $("t-src").textContent = (m.in_fill && playing ? "Fill · " : "") + strobeNote + "Following " + srcName + (m.live_audio ? " + sound input" : "") + (m.source === "audio" || m.source === "file" ? (m.confidence > 0.6 ? ", locked" : ", finding the beat") : "");
+    $("t-src").textContent = "Following " + srcName + (m.live_audio ? " + sound input" : "") + (m.source === "audio" || m.source === "file" ? (m.confidence > 0.6 ? ", locked" : ", finding the beat") : "");
     if (src.palette) {
       var kc = document.querySelectorAll("#keylook .chips i");
       src.palette.forEach(function (c, i) { if (kc[i]) kc[i].style.background = c; });
     }
     // timeline
-    var tl = $("timeline"), key = m.phrases.map(function (p) { return p.section + p.start_beat; }).join(",");
+    var tl = $("timeline"), key = m.phrases.map(function (p) { return p.section + p.start_beat; }).join(",") + "|" + Math.round(m.bpm || 0);
     if (key !== timelineKey) {
       timelineKey = key;
       tl.querySelectorAll("div").forEach(function (d) { d.remove(); });
@@ -896,8 +926,10 @@
       m.phrases.forEach(function (p) {
         var d = el("div", {"class": "s-" + p.section}, SECTION_NAMES[p.section] || p.section);
         d.style.flex = String(p.beats);
+        d.dataset.end = String(p.start_beat + p.beats);
         tl.insertBefore(d, head);
       });
+      drawGrid(m);
       if (!m.phrases.length) {
         var d = el("div", {"class": "s-" + (playing ? m.section : "idle")}, playing ? "Sections from audio: " + (SECTION_NAMES[m.section] || m.section) : "No song structure yet");
         d.style.flex = "1"; tl.insertBefore(d, head);
@@ -909,6 +941,7 @@
     if (m.phrases.length) {
       var last = m.phrases[m.phrases.length - 1], total = last.start_beat + last.beats;
       $("head").style.left = (100 * m.beat / total) + "%"; $("head").hidden = false;
+      tl.querySelectorAll("div").forEach(function (d) { d.classList.toggle("done", +d.dataset.end <= m.beat); });
     } else $("head").hidden = true;
     // layers
     var sc = src.scene, box = $("layers"), sig = sc ? sc.since_beat + sc.section : "";
@@ -955,7 +988,7 @@
     });
     box.appendChild(el("h3", {"class": "group"}, "Coming next"));
     var later = el("div", {"class": "fxgrid"});
-    [["MIDI controllers", "Pads and faders on an APC, Launchpad or any MIDI controller"], ["Laser patterns", "Pattern and zoom on the beat, inside a zone kept above head height"],
+    [["Laser patterns", "Pattern and zoom on the beat, inside a zone kept above head height"],
      ["Pixel effects", "Per-lens control on bars that support it"], ["Fake-out", "Tease a drop, then pull back"]].forEach(function (x) {
       var d = el("div", {"class": "fxi"}); d.appendChild(el("b", null, x[0])); d.appendChild(el("small", null, x[1])); d.appendChild(el("span", {"class": "tag"}, "Planned"));
       later.appendChild(d);
