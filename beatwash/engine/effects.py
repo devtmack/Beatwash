@@ -241,6 +241,11 @@ def follow_energy(ctx, p):
     return [p["floor"] + (1 - p["floor"]) * ctx.music.energy] * ctx.n
 
 
+@effect("punch", "Kick punch", "level", "Jumps with the kick drum (from the sound input when there is one)", floor=0.35)
+def punch(ctx, p):
+    return [p["floor"] + (1 - p["floor"]) * max(0.0, min(1.0, ctx.music.kick))] * ctx.n
+
+
 @effect("fade_out", "Fade out", "level", "Dims through the section, for outros")
 def fade_out(ctx, p):
     return [max(0.05, 1 - ctx.music.section_progress)] * ctx.n

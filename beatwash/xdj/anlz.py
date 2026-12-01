@@ -102,10 +102,12 @@ def to_phrases(s: SongStructure, build_bars: int = 8) -> List[Phrase]:
         start = p.beat - 1
         end = (raw[i + 1].beat - 1) if i + 1 < len(raw) else max(start + 4, s.end_beat - 1)
         section = table.get(p.kind, "groove")
+        fill = float(p.fill_beat - 1) if p.fill and start < p.fill_beat - 1 < end else None
         if out and out[-1].section == section:
             out[-1].beats = end - out[-1].start_beat
+            out[-1].fill_start = fill          # only the fill into whatever comes next matters
         else:
-            out.append(Phrase(section, float(start), float(end - start)))
+            out.append(Phrase(section, float(start), float(end - start), fill))
     # carve builds
     result: List[Phrase] = []
     for i, ph in enumerate(out):
@@ -113,7 +115,7 @@ def to_phrases(s: SongStructure, build_bars: int = 8) -> List[Phrase]:
         if nxt and nxt.section == "drop" and ph.section in ("groove", "break", "intro") \
                 and ph.beats > build_bars * 4 + 16:
             head = Phrase(ph.section, ph.start_beat, ph.beats - build_bars * 4)
-            tail = Phrase("build", ph.start_beat + head.beats, build_bars * 4.0)
+            tail = Phrase("build", ph.start_beat + head.beats, build_bars * 4.0, ph.fill_start)
             result += [head, tail]
         else:
             result.append(ph)
@@ -126,14 +128,20 @@ def phrase_names(s: SongStructure) -> List[str]:
 
 
 # ----------------------------------------------------------------------- writing (tests, simulator)
-def build_pssi(mood: str, end_beat: int, phrases: List[Tuple[int, int]], masked: bool = True) -> bytes:
-    """A PSSI tag. ``phrases`` is [(start_beat_1_based, kind), ...]."""
+def build_pssi(mood: str, end_beat: int, phrases: List[tuple], masked: bool = True) -> bytes:
+    """A PSSI tag. ``phrases`` is [(start_beat_1_based, kind), ...] or
+    [(start, kind, fill_beat_1_based), ...] with 0 for no fill."""
     mood_n = {v: k for k, v in MOOD.items()}[mood]
     n = len(phrases)
     body = bytearray(struct.pack(">HHHHHHBB", mood_n, 0, 0, 0, end_beat, 0, 0, 0))   # 14 bytes -> offset 32
-    for i, (beat, kind) in enumerate(phrases, start=1):
+    for i, ph in enumerate(phrases, start=1):
+        beat, kind = ph[0], ph[1]
+        fill_beat = ph[2] if len(ph) > 2 else 0
         e = bytearray(24)
         struct.pack_into(">HHH", e, 0, i, beat, kind)
+        if fill_beat:
+            e[21] = 1
+            struct.pack_into(">H", e, 22, fill_beat)
         body += e
     header = b"PSSI" + struct.pack(">IIIH", 32, 32 + n * 24, 24, n)
     tag = bytearray(header + body)
