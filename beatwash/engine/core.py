@@ -18,7 +18,7 @@ from typing import Dict, List, Optional
 
 from ..render import LightState
 from ..show import Source
-from .effects import Ctx, Layer, apply_layers, hex_rgb, strobe_active
+from .effects import Ctx, Layer, apply_layers, hex_rgb, part_names, split_parts, strobe_active
 from .keys import key_palette
 from .music import MusicSource, MusicState
 from ..safety import StrobeGuard, max_per_beat
@@ -57,6 +57,10 @@ RECIPES: Dict[str, List[List[Layer]]] = {
         [L("split", {"bars": 2}), L("chase", {"pattern": "ping_pong", "beats": 0.5, "floor": 0.25})],
         [L("rainbow", {"bars": 4}), L("pulse", {"depth": 0.5})],
         [L("spread", {"beats": 8}), L("punch", {"floor": 0.4})],
+        # two roles: one part chases while the other holds a slow breathing wash
+        [L("wash", {"bars": 4}), L("cycle", {"beats": 4, "part": "b"}),
+         L("chase", {"pattern": "left_to_right", "beats": 1, "floor": 0.15, "part": "a"}),
+         L("breathe", {"bars": 2, "depth": 0.4, "part": "b"})],
     ],
     "build": [
         [L("cycle", {"beats": 4}), L("chase", {"pattern": "left_to_right", "beats": 1, "floor": 0.1}),
@@ -74,12 +78,18 @@ RECIPES: Dict[str, List[List[Layer]]] = {
         [L("rainbow", {"bars": 1}), L("chase", {"pattern": "ping_pong", "beats": 0.25, "floor": 0.3})],
         [L("split", {"bars": 1}), L("pulse", {"every": 0.5, "depth": 0.6})],
         [L("cycle", {"beats": 4}), L("punch", {"floor": 0.25}), L("odd_even", {"beats": 2, "low": 0.5})],
+        [L("cycle", {"beats": 2}), L("spread", {"beats": 1, "part": "a"}),
+         L("odd_even", {"beats": 0.5, "part": "a"}), L("pulse", {"depth": 0.6, "part": "b"})],
+        [L("split", {"bars": 1}), L("chase", {"pattern": "outside_in", "beats": 0.5, "floor": 0.2, "part": "a"}),
+         L("punch", {"floor": 0.3, "part": "b"})],
     ],
     "break": [
         [L("snap"), L("wash", {"bars": 4}), L("wave", {"pattern": "center_out", "bars": 4}),
          L("energy", {"floor": 0.25})],
         [L("snap"), L("spread", {"beats": 16}), L("breathe", {"bars": 4, "depth": 0.7})],
         [L("wash", {"bars": 8}), L("sparkle", {"rate": 1.0, "density": 0.25, "base": 0.2})],
+        [L("snap"), L("wash", {"bars": 4}), L("sparkle", {"rate": 1.0, "density": 0.3, "base": 0.05, "part": "a"}),
+         L("breathe", {"bars": 4, "depth": 0.5, "part": "b"})],
     ],
     "outro": [
         [L("wash", {"bars": 4}), L("fade_out"), L("breathe", {"bars": 2, "depth": 0.4})],
@@ -161,6 +171,9 @@ class LiveEngine(Source):
         self.strobe_allowed = True
         self._flash_since = 0.0
         self.fade_from: Optional[Scene] = None
+        self._groups_seen: list = []
+        self._parts: dict = {}
+        self.part_names: Dict[str, str] = {}
         self.rng = random.Random(seed)
         self.scene: Optional[Scene] = None
         self.music = MusicState()
@@ -290,8 +303,12 @@ class LiveEngine(Source):
                 # Effects see a faster or slower beat clock; scene boundaries stay on the real one.
                 fx_music = MusicState(**{**vars(m), "beat": self.scene.beat0 + (m.beat - self.scene.beat0) * speed,
                                          "bpm": m.bpm * speed})
-            ctx = Ctx(n=n, xs=[f.x for f in order], groups=[f.groups for f in order], music=fx_music,
-                      palette=palette, seed=self.scene.seed, beat0=self.scene.beat0)
+            groups = [f.groups for f in order]
+            if groups != self._groups_seen:
+                self._groups_seen = groups
+                self._parts, self.part_names = split_parts(groups), part_names(groups)
+            ctx = Ctx(n=n, xs=[f.x for f in order], groups=groups, music=fx_music,
+                      palette=palette, seed=self.scene.seed, beat0=self.scene.beat0, parts=self._parts)
             # Strobe safety: cap how long the room strobes, and let go of a stuck button.
             if self.guard.manual_expired(now, self.settings.strobe):
                 self.settings.strobe = False
@@ -348,11 +365,18 @@ class LiveEngine(Source):
             self.fade_from = None
             return colors, levels
         old_ctx = Ctx(n=ctx.n, xs=ctx.xs, groups=ctx.groups, music=ctx.music, palette=ctx.palette,
-                      seed=f.seed, beat0=f.beat0)
+                      seed=f.seed, beat0=f.beat0, parts=ctx.parts)
         oc, ol = apply_layers(old_ctx, [ly for ly in f.layers if ly.effect not in STROBE_EFFECTS])
         colors = [tuple(a[k] + (b[k] - a[k]) * t for k in range(3)) for a, b in zip(oc, colors)]
         levels = [a + (b - a) * t for a, b in zip(ol, levels)]
         return colors, levels
+
+    def _describe_layer(self, ly: Layer) -> dict:
+        d = ly.describe()
+        part = ly.params.get("part")
+        if part:
+            d["summary"] = f"{d['summary']} · {self.part_names.get(part, part)}"
+        return d
 
     def palette(self, m: MusicState):
         if self.settings.look == KEY_LOOK:
@@ -377,7 +401,7 @@ class LiveEngine(Source):
             "music": m.to_dict(),
             "music_source": self.active_music,
             "music_sources": {k: v.describe() for k, v in self.music_sources.items()},
-            "scene": {"section": s.section, "layers": [ly.describe() for ly in s.layers], "accent": s.accent,
+            "scene": {"section": s.section, "layers": [self._describe_layer(ly) for ly in s.layers], "accent": s.accent,
                       "since_beat": s.beat0} if s else None,
             "palette": ["#%02x%02x%02x" % tuple(int(round(c * 255)) for c in rgb) for rgb in self.palette(m)],
             "settings": vars(self.settings),
