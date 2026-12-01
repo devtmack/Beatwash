@@ -23,7 +23,7 @@ from .effects import Ctx, Layer, apply_layers, hex_rgb, part_names, split_parts,
 from .intensity import SOFT_BELOW, label as intensity_label, score as intensity_score
 from .keys import key_palette
 from .music import MusicSource, MusicState
-from ..safety import StrobeGuard, max_per_beat
+from ..safety import FogGuard, StrobeGuard, max_per_beat
 
 log = logging.getLogger(__name__)
 STROBE_EFFECTS = ("strobe", "strobe_ramp", "random_strobe")
@@ -153,6 +153,7 @@ class Settings:
     speed: float = 1.0        # 0.5 half time, 1 normal, 2 double time
     music: str = "auto"       # auto | audio | xdj | sim | file
     fills: bool = True        # react to rekordbox drum fills
+    fog: bool = False         # fog armed; never saved, so every launch starts disarmed
 
     # Only the choices that should survive a restart. hold/strobe/blackout/flash are momentary.
     SAVED = ("look", "energy", "music", "fills")
@@ -192,6 +193,9 @@ class LiveEngine(Source):
         self.settings_path = settings_path
         self.settings = settings or (Settings.load(settings_path) if settings_path else Settings())
         self.guard = StrobeGuard()
+        self.fog = FogGuard()
+        self._fog_now = False
+        self._fog_drop_seen: Optional[float] = None
         self.strobe_allowed = True
         self._flash_since = 0.0
         self.fade_from: Optional[Scene] = None
@@ -399,10 +403,39 @@ class LiveEngine(Source):
                 on = (m.beat * max_per_beat(m.bpm, 4) if m.bpm else now * 8) % 1.0 < 0.35
                 for st in out.values():
                     st.color, st.intensity, st.uv, st.amber = (1.0, 1.0, 1.0), (1.0 if on else 0.0), 0.0, 0.0
+            fog = self._fog(m, section, now)
+            for st in out.values():
+                st.fog = fog
             if self.settings.blackout:
                 for st in out.values():
                     st.intensity = 0.0
             return out
+
+    def fog_now(self) -> bool:
+        """The Fog button: one burst on the next frame (still needs arming and the hourly cap)."""
+        self._fog_now = True
+        return self.fog.armed
+
+    def _fog(self, m: MusicState, section: str, now: float) -> float:
+        """Fog pump level. Bursts at the start of a drop on tracks hard enough to strobe,
+        never in Chill, never during a blackout. The guard enforces arming, burst length,
+        cooldown and the hourly cap."""
+        if self.fog.armed != self.settings.fog:
+            self.fog.arm(self.settings.fog, now)
+        if self.settings.blackout:
+            self.fog.stop(now)
+            self._fog_now = False
+            return 0.0
+        if self._fog_now:
+            self._fog_now = False
+            self.fog.request(now, manual=True)
+        if m.playing and section == "drop" and 0 <= m.beat - m.section_start < 2:
+            if self._fog_drop_seen != m.section_start:
+                self._fog_drop_seen = m.section_start
+                level = self.scene.intensity if self.scene else self.intensity(m)
+                if self.settings.energy != "chill" and (self.settings.energy == "peak" or level >= BUILD_STROBE_FROM):
+                    self.fog.request(now)
+        return self.fog.level(now)
 
     def _move(self, order, m: MusicState, section: str, now: float, out) -> None:
         """Pan and tilt for moving heads (ignored by fixtures without them). Shapes follow the
@@ -485,6 +518,7 @@ class LiveEngine(Source):
             "palette": ["#%02x%02x%02x" % tuple(int(round(c * 255)) for c in rgb) for rgb in self.palette(m)],
             "settings": vars(self.settings),
             "safety": self.guard.describe(time.monotonic()),
+            "fog": self.fog.describe(time.monotonic()),
             "intensity": self._describe_intensity(m),
         }
 

@@ -207,11 +207,13 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             if float(data["speed"]) not in SPEEDS:
                 raise HTTPException(400, f"Speed must be one of {list(SPEEDS)}")
             st.speed = float(data["speed"])
-        for k in ("hold", "strobe", "blackout", "flash", "fills"):
+        for k in ("hold", "strobe", "blackout", "flash", "fills", "fog"):
             if k in data:
                 setattr(st, k, bool(data[k]))
         if "music" in data:
             st.music = str(data["music"])
+        if data.get("fog_now"):
+            engine.fog_now()
         if data.get("next_scene") and engine.scene:
             engine.scene = None     # the next tick picks a fresh scene
         engine.save_settings()

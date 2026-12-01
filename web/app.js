@@ -485,7 +485,7 @@
   var ROLE_NAME = {intensity: "Dimmer", intensity_fine: "Dimmer fine", red: "Red", green: "Green", blue: "Blue",
     white: "White", amber: "Amber", uv: "UV", cyan: "Cyan", magenta: "Magenta", yellow: "Yellow", lime: "Lime",
     strobe: "Strobe / shutter", program: "Built-in programs (held off)", program_speed: "Program speed",
-    pan: "Pan", pan_fine: "Pan fine", tilt: "Tilt", tilt_fine: "Tilt fine", fog: "Fog output (held off)",
+    pan: "Pan", pan_fine: "Pan fine", tilt: "Tilt", tilt_fine: "Tilt fine", fog: "Fog output (armed on Live)",
     color_wheel: "Color wheel", gobo: "Gobo wheel (held open)"};
   function renderLibDetail() {
     var e = LIB.sel, box = $("libdet"); box.textContent = "";
@@ -503,7 +503,7 @@
     if (e.hazard === "laser") box.appendChild(el("p", {"class": "warnbox"},
       "Lasers stay off. Beatwash holds every channel of a laser at 0 until laser arming and zone limits are built, so you can patch it now safely."));
     if (e.hazard === "fog") box.appendChild(el("p", {"class": "warnbox"},
-      "The fog output stays off. The show engine doesn't run fog yet, so patching this only reserves its channels."));
+      "Fog only runs after you arm it on the Live page. Then it puffs for a few seconds at the start of drops on harder tracks, at most once every 90 seconds and 2 minutes in any hour. Arming never survives a restart."));
 
     var seg = el("div", {"class": "modes", role: "radiogroup", "aria-label": "DMX mode"});
     prof.modes.forEach(function (m) {
@@ -698,9 +698,30 @@
     $("hold").setAttribute("aria-pressed", String(st.hold));
     $("black").setAttribute("aria-pressed", String(st.blackout));
     $("musicsel").value = st.music;
+    $("fogarm").setAttribute("aria-pressed", String(!!st.fog));
+    $("fogarm").textContent = st.fog ? "Fog armed" : "Arm fog";
+    $("fognow").disabled = !st.fog;
+  }
+  function hasFog() {
+    return !!(S && S.show && S.show.fixtures.some(function (f) { var p = profiles[f.profile]; return p && p.hazard === "fog"; }));
+  }
+  function renderFog(src) {
+    var row = $("fogrow"); row.hidden = !hasFog();
+    var f = src && src.fog; if (!f || row.hidden) return;
+    var mins = Math.round(f.hour_cap_s / 60), used = Math.round(f.used_s);
+    var t;
+    if (!f.armed) t = "Off. Arm it to get short bursts on drops. Arming doesn't survive a restart.";
+    else if (f.on) t = "Fogging now. " + used + " of " + f.hour_cap_s + " s used this hour.";
+    else if (f.used_s >= f.hour_cap_s - 0.5) t = "Hourly limit reached (" + mins + " min). Fog comes back by itself.";
+    else if (f.cooldown_s > 0) t = "Armed. Next automatic burst after " + Math.ceil(f.cooldown_s) + " s. " + used + " of " + f.hour_cap_s + " s used this hour.";
+    else t = "Armed. A " + f.burst_s + " s burst on the next drop. " + used + " of " + f.hour_cap_s + " s used this hour.";
+    $("fognote").textContent = t;
+    $("fognow").textContent = f.on ? "Fogging" : "Fog now";
   }
   $("hold").onclick = function () { postEngine({hold: !S.engine.settings.hold}); };
   $("black").onclick = function () { postEngine({blackout: !S.engine.settings.blackout}); };
+  $("fogarm").onclick = function () { postEngine({fog: !S.engine.settings.fog}); };
+  $("fognow").onclick = function () { postEngine({fog_now: true}); };
   $("newscene").onclick = function () { postEngine({next_scene: true}); };
   // Momentary buttons: on while pressed (mouse, touch or keyboard).
   function momentary(btn, key) {
@@ -730,6 +751,7 @@
       return;
     }
     var m = src.music, playing = m.playing;
+    renderFog(src);
     $("t-title").textContent = playing ? (m.track.title || "Unknown track") : "Waiting for music";
     $("t-artist").textContent = playing ? [m.track.artist, m.track.deck ? "deck " + m.track.deck : "", m.track.mood ? m.track.mood + " mood" : ""].filter(Boolean).join(" · ") : "Playing a slow idle look until music starts";
     $("t-bpm").textContent = m.bpm ? m.bpm.toFixed(1) : "–";
@@ -797,7 +819,7 @@
     // Pick up changes made from another screen (phone and laptop both open).
     if (S && S.engine) {
       var mine = S.engine.settings, theirs = src.settings, changed = false;
-      ["look", "energy", "hold", "blackout", "music", "speed"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
+      ["look", "energy", "hold", "blackout", "music", "speed", "fog"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
       if (changed) renderEngineSettings();
     }
     $("scenesub").textContent = src.settings.hold ? "Held" : (sc ? (SECTION_NAMES[sc.section] || sc.section) + " scene, picked by the engine" : "");
