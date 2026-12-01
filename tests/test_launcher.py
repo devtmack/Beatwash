@@ -41,3 +41,15 @@ def test_child_runs_the_app(monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     launcher.main([launcher.CHILD, "--sim"])
     assert seen["argv"] == ["--sim"]
+
+
+def test_mac_app_runs_in_one_process(monkeypatch):
+    """The menu-bar icon and Dock Quit belong to the launched process, so no supervisor on macOS."""
+    seen = {}
+    import beatwash.__main__ as app
+    monkeypatch.setattr(app, "main", lambda argv: seen.setdefault("argv", argv) and 0)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(launcher.subprocess, "Popen", lambda *a, **k: 1 / 0)
+    launcher.main(["--sim"])
+    assert seen["argv"] == ["--sim"]

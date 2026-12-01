@@ -40,6 +40,8 @@ def main(argv=None) -> int:
                          "until tablets are allowed on the Live page; 127.0.0.1 keeps it to this laptop)")
     ap.add_argument("--http-port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--no-tray", action="store_true",
+                    help="no menu-bar / system-tray icon (the packaged app has one, with Quit)")
     ap.add_argument("--audio-device", help="sound input to listen to (name or number; default: system default)")
     ap.add_argument("--no-audio", action="store_true", help="don't open a sound input")
     ap.add_argument("--music-file", help="play a WAV file through the beat tracker instead of a live input")
@@ -151,10 +153,34 @@ def main(argv=None) -> int:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
 
     import uvicorn
+    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.http_port, log_level="warning",
+                                           ws_max_size=WS_MAX_BYTES))
+    from . import tray as tray_mod
+    tray = None if args.no_tray else tray_mod.create(url, lambda: setattr(server, "should_exit", True))
     try:
-        uvicorn.run(app, host=args.host, port=args.http_port, log_level="warning", ws_max_size=WS_MAX_BYTES)
+        if tray is None:
+            server.run()
+        else:
+            # The tray needs this (main) thread on macOS, so the server runs beside it. Quit sets
+            # should_exit; the server's end, however it comes, closes the tray.
+            import signal
+
+            def serve():
+                try:
+                    server.run()
+                finally:
+                    tray.stop()
+            runner = threading.Thread(target=serve, name="server")
+            runner.start()
+            signal.signal(signal.SIGTERM, lambda *_: setattr(server, "should_exit", True))
+            try:
+                tray.run()
+            except KeyboardInterrupt:
+                pass
+            server.should_exit = True
+            runner.join(timeout=10)
     finally:
-        show.stop()
+        show.stop()                                # blacks out the rig, then stops the outputs
         for src in music.values():
             src.stop()
         keep_awake(False)

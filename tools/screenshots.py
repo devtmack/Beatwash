@@ -106,7 +106,7 @@ def main(argv=None) -> int:
     problems = []
     with tempfile.TemporaryDirectory(prefix="beatwash-shots-") as data:
         env = {**os.environ, "APPDATA": data}
-        proc = subprocess.Popen([sys.executable, "-m", "beatwash", "--sim", "--no-browser", "--no-audio",
+        proc = subprocess.Popen([sys.executable, "-m", "beatwash", "--sim", "--no-browser", "--no-tray", "--no-audio",
                                  "--http-port", str(args.port)], env=env,
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
