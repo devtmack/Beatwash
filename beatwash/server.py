@@ -12,7 +12,7 @@ import base64
 import threading
 import time
 from pathlib import Path
-from typing import List, Optional
+from typing import Optional
 
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
@@ -286,7 +286,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         try:
             need_midi().learn(data.get("action"))
         except ValueError as e:
-            raise HTTPException(400, str(e))
+            raise HTTPException(400, str(e)) from e
         return midi.describe()
 
     @app.post("/api/midi/unmap")
@@ -498,7 +498,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         try:
             patch = Patch.from_dict(data)
         except (TypeError, ValueError) as e:
-            raise HTTPException(400, f"Bad fixture data: {e}")
+            raise HTTPException(400, f"Bad fixture data: {e}") from e
         issues = patch.validate(show.library)
         if issues:
             return JSONResponse({"ok": False, "issues": [vars(i) for i in issues]}, status_code=422)
@@ -522,7 +522,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         try:
             entry = catalog.get(id)
         except KeyError:
-            raise HTTPException(404, f"No fixture {id!r} in the library")
+            raise HTTPException(404, f"No fixture {id!r} in the library") from None
         prof = parse_profile(profile_key(id), catalog.profile(id))
         return {**Catalog.summary(entry), "profile": prof.to_summary(),
                 "physical": prof.physical, "links": prof.source}
@@ -534,14 +534,14 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             try:
                 data["profile"] = catalog.install(lib, data["catalog"], user_profile_dir)
             except KeyError:
-                raise HTTPException(400, f"No fixture {data['catalog']!r} in the library")
+                raise HTTPException(400, f"No fixture {data['catalog']!r} in the library") from None
             except Exception as e:
-                raise HTTPException(400, f"That fixture didn't load: {e}")
+                raise HTTPException(400, f"That fixture didn't load: {e}") from e
         try:
             profile = lib.get(data["profile"])
             mode = profile.mode(data.get("mode"))
         except KeyError as e:
-            raise HTTPException(400, f"Unknown fixture type or mode: {e}")
+            raise HTTPException(400, f"Unknown fixture type or mode: {e}") from e
         count = int(data.get("count", 1))
         patch = Patch.from_dict(show.patch.to_dict())
         universe = int(data.get("universe", 1))
@@ -578,7 +578,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         try:
             show.library.add(key, data["profile"], user_profile_dir)
         except Exception as e:
-            raise HTTPException(400, f"That profile didn't load: {e}")
+            raise HTTPException(400, f"That profile didn't load: {e}") from e
         return {"ok": True, **state()}
 
     @app.post("/api/source")
@@ -620,7 +620,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         try:
             settings = change_engine(engine, data)
         except ValueError as e:
-            raise HTTPException(400, str(e))
+            raise HTTPException(400, str(e)) from e
         return {"ok": True, "settings": settings}
 
     @app.post("/api/audio")
@@ -679,7 +679,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             try:
                 engine.music_sources["recording"].open(str(data["play"] or ""))
             except (ValueError, OSError) as e:
-                raise HTTPException(400, str(e))
+                raise HTTPException(400, str(e)) from e
         return recordings_state() if data else st
 
     @app.websocket("/ws")

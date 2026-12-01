@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 _TYPE_TO_CATEGORIES = {
     "Color Changer": ["Color Changer"], "Dimmer": ["Dimmer"], "Effect": ["Effect"], "Fan": ["Fan"],

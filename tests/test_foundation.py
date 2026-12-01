@@ -1,11 +1,10 @@
-import json
 import time
 
 import pytest
 import serial
 
-from beatwash.fixtures import ProfileLibrary, parse_profile
-from beatwash.outputs import ArtNetOutput, FakeOutput, OpenDmxOutput
+from beatwash.fixtures import ProfileLibrary
+from beatwash.outputs import FakeOutput, OpenDmxOutput
 from beatwash.outputs.artnet import artdmx_packet
 from beatwash.patch import Patch, PatchedFixture
 from beatwash.render import LightState, render_mode

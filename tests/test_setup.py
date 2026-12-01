@@ -115,8 +115,8 @@ def test_corrupt_state_file_starts_fresh(tmp_path):
 
 # ============================================================================ addressing
 def test_auto_address_packs_fixtures_from_the_start_address():
-    l = lib()
-    res = plan([{**PAR, "count": 4}, {**BAR, "count": 2}], l, start=1)
+    library = lib()
+    res = plan([{**PAR, "count": 4}, {**BAR, "count": 2}], library, start=1)
     addr = [(f["name"], f["address"], f["universe"]) for f in res["fixtures"]]
     assert [a[1:] for a in addr] == [(1, 1), (11, 1), (21, 1), (31, 1), (41, 1), (49, 1)]
     assert addr[0][0] == "Flat PAR 7x18W RGBWA+UV 1" and addr[5][0] == "LED Wash Bar 9x4W RGBW 2"
@@ -149,15 +149,15 @@ def test_pinned_address_past_512_is_reported():
 
 
 def test_overlap_with_the_existing_rig_when_adding():
-    l = lib()
+    library = lib()
     existing = Patch.load(RIG).fixtures           # PARs 1-40, bars 41-56
-    res = plan([BAR], l, start=50, existing=existing)
+    res = plan([BAR], library, start=50, existing=existing)
     names = {(o["a"], o["b"]) for o in res["overlaps"]}
     assert any("Bar" in b for _, b in names)
-    clean = plan([BAR], l, start=57, existing=existing)
+    clean = plan([BAR], library, start=57, existing=existing)
     assert clean["overlaps"] == []
     # existing fixtures never get reported against each other, only against new ones
-    assert overlaps([], existing, l) == []
+    assert overlaps([], existing, library) == []
 
 
 def test_channel_map_lists_spans_per_universe_in_order():
@@ -169,22 +169,22 @@ def test_channel_map_lists_spans_per_universe_in_order():
 
 
 def test_plan_rejects_bad_input():
-    l = lib()
+    library = lib()
     for items, kw in (([], {}), ([{"profile": "nope"}], {}), ([{**PAR, "count": 0}], {}),
                       ([PAR], {"start": 0}), ([PAR], {"start": 600})):
         with pytest.raises(ValueError):
-            plan(items, l, **kw)
+            plan(items, library, **kw)
 
 
 def test_build_patch_spreads_new_fixtures_left_to_right():
-    l = lib()
-    res = plan([{**PAR, "count": 4}], l)
+    library = lib()
+    res = plan([{**PAR, "count": 4}], library)
     patch = build_patch(res["fixtures"], Patch.load(RIG), replace=True)
     xs = [f.x for f in patch.fixtures]
-    assert xs == sorted(xs) and len(patch.fixtures) == 4 and patch.validate(l) == []
+    assert xs == sorted(xs) and len(patch.fixtures) == 4 and patch.validate(library) == []
     assert all(f.groups == ["PARs"] for f in patch.fixtures)
-    added = build_patch(plan([BAR], l, start=57)["fixtures"], Patch.load(RIG), replace=False)
-    assert len(added.fixtures) == 7 and added.validate(l) == []
+    added = build_patch(plan([BAR], library, start=57)["fixtures"], Patch.load(RIG), replace=False)
+    assert len(added.fixtures) == 7 and added.validate(library) == []
 
 
 def test_output_choices_become_routes():

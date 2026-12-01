@@ -208,7 +208,7 @@ def normalize(data: dict, manufacturer: str, source_path: str = "") -> dict:
 
     # switching channel aliases -> the channel they point at by default
     switch: Dict[str, Optional[str]] = {}
-    for key, spec in raw.items():
+    for spec in raw.values():
         for cap in spec.get("capabilities") or []:
             for alias in (cap.get("switchChannels") or {}):
                 if alias not in switch:
