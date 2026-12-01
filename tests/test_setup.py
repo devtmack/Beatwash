@@ -214,14 +214,23 @@ def test_rekordbox_needs_its_notice_accepted(tmp_path):
     show, eng, flow, venues, client = rig(tmp_path)
 
     class Rb:
-        def describe(self):
-            return {"name": "rekordbox", "running": True}
+        enabled = False
 
-    eng.music_sources["rekordbox"] = Rb()
+        def describe(self):
+            return {"name": "rekordbox", "enabled": self.enabled, "connected": False,
+                    "status": "Off", "notice": "The source's own notice"}
+
+        def set_enabled(self, on):
+            self.enabled = on
+
+    rb = eng.music_sources["rekordbox"] = Rb()
+    m = {x["key"]: x for x in client.get("/api/setup/detect").json()["music"]}["rekordbox"]
+    assert m["present"] and not m["enabled"] and m["notice"] == "The source's own notice"
     r = client.post("/api/setup/music", json={"source": "rekordbox"})
     assert r.status_code == 400 and "notice" in r.json()["detail"]
+    assert not rb.enabled                       # no reading before the notice is accepted
     assert client.post("/api/setup/music", json={"source": "rekordbox", "accept_notice": True}).status_code == 200
-    assert eng.settings.music == "rekordbox"
+    assert eng.settings.music == "rekordbox" and rb.enabled
     # not installed: a clear no rather than a dead source
     assert client.post("/api/setup/music", json={"source": "xdj"}).status_code == 400
 

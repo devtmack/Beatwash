@@ -38,9 +38,11 @@ GROUP_FOR_KIND = {"par": "PARs", "bar": "Bars", "wash": "Washes", "moving_head":
                   "scanner": "Scanners", "strobe": "Strobes", "blinder": "Blinders",
                   "laser": "Lasers", "fog": "Fog", "hazer": "Fog", "effect": "Effects",
                   "matrix": "Matrix", "dimmer": "Dimmers"}
-REKORDBOX_NOTICE = ("Beatwash reads rekordbox's own files on this laptop to learn the track, beat "
-                    "grid and phrases. It only reads them, never changes your library, and nothing "
-                    "leaves this laptop.")
+# The notice the rekordbox source itself gives (``describe()["notice"]``) is the one shown;
+# this copy of its words is only for when the source can't be asked.
+REKORDBOX_NOTICE = ("Reads rekordbox's memory and analysis files on this computer to follow your decks. "
+                    "Read-only: it never changes rekordbox, its files or its library. It's off unless "
+                    "you turn it on.")
 
 
 # ============================================================================ flow
@@ -178,10 +180,12 @@ def detect_music(engine) -> List[dict]:
                 "simulated": bool(xdj and xdj.get("simulated"))})
     rb = info("rekordbox")
     out.append({"key": "rekordbox", "label": "rekordbox on this laptop", "opt_in": True,
-                "notice": REKORDBOX_NOTICE,
-                "detail": "Reads the track and phrases from rekordbox desktop.",
-                "present": rb is not None, "found": bool(rb and (rb.get("connected") or rb.get("running"))),
-                "status": (rb or {}).get("status", "") if rb else "Not in this version yet"})
+                "notice": (rb or {}).get("notice") or REKORDBOX_NOTICE,
+                "detail": "Follows rekordbox desktop's decks: track, beat grid and phrases.",
+                "present": rb is not None, "enabled": bool(rb and rb.get("enabled")),
+                "found": bool(rb and rb.get("connected")),
+                "status": ("Not available" if rb is None else
+                           (rb.get("status") or "") if rb.get("enabled") else "Off. Pick it to turn it on")})
     au = info("audio")
     out.append({"key": "audio", "label": "Sound input",
                 "detail": "A line in or microphone: beats and drops from what the room hears.",

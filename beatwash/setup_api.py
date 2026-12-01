@@ -61,6 +61,9 @@ def add_routes(app: FastAPI, show, *, flow: SetupFlow, catalog, user_profile_dir
             raise HTTPException(400, "Read and accept the rekordbox notice first")
         if not avail[key]["present"]:
             raise HTTPException(400, f"{avail[key]['label']} isn't available on this laptop")
+        src = engine.music_sources.get(key)
+        if avail[key].get("opt_in") and hasattr(src, "set_enabled"):
+            src.set_enabled(True)       # the accepted notice is the opt-in, saved like the Live switch
         from .controls import change_engine
         change_engine(engine, {"music": key})
         return {"ok": True, "music": key}

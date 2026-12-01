@@ -284,9 +284,8 @@ When the hardware is in hand:
   feedback and setup sysex), mDNS `beatwash.local` on
   Windows.
 
-In review: the first-run setup wizard (`duet/setup-wizard`). Its rekordbox-desktop
-choice shows the opt-in notice but stays off until `chatgpt/rekordbox-desktop` lands and
-adds "rekordbox" to the engine's music sources.
+In review: the first-run setup wizard (`duet/setup-wizard`). Picking rekordbox there shows
+the source's own notice, and accepting it is the opt-in (same as the Live switch).
 
 Later: phrase-color overview, more fixture types (movers are supported),
 and laser pattern control.
