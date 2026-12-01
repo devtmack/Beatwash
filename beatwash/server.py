@@ -736,7 +736,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         out = getattr(engine, "last_out", {}) if engine is not None else {}
         fixtures: List[dict] = []
         groups: Dict[str, List[float]] = {}
-        hazards = {"fog": False, "laser": False}
+        hazards = {"fog": False, "haze": False, "laser": False}
         for f in show.patch.ordered():
             try:
                 hz = lib.get(f.profile).hazard
@@ -770,7 +770,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         if engine is not None:
             e = engine.describe()
             d["engine"] = {k: e[k] for k in ("music", "music_source", "scene", "palette", "settings",
-                                             "safety", "fog", "laser", "intensity")}
+                                             "safety", "fog", "haze", "laser", "intensity")}
             mus = d["engine"]["music"] = dict(e["music"])
             mus["phrases"] = [[p["section"], p["start_beat"], p["beats"]] for p in mus.get("phrases", [])]
         return d

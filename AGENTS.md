@@ -39,6 +39,7 @@ cable was due Dec 3), so develop against the simulator.
   for this is in `beatwash/xdj/` and is based on Tyler's other project, devtmack/foursight.
   It also takes 2 to 6 players (CDJ-2000NXS2, CDJ-3000, XDJ-1000MK2) on a DJM mixer.
 - **Laptop:** Windows. Python 3.12. macOS is supported too, for other DJs (see below).
+- **Foggers and hazers are different.** A fogger (hazard `fog`) makes thick bursts: armed each session, short rationed bursts, cooldown and an hourly cap (`FogGuard`). A hazer (hazard `haze`, category Hazer) makes a thin steady haze: its own on/off and level on Live (`Settings.haze`, `haze_level`), no bursts, off at every launch, zeroed by Kill and blackout. A fixture filed as both is a fogger.
 - **Coming:** fog machine and lasers (both are already supported, with safety guards),
   the iPad as the main console, and plug-in MIDI controllers (already supported).
 
@@ -111,7 +112,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/show.py` | `Show`: the patch, master, kill, rendering light states to DMX frames, hazard (fog/laser) channels |
 | `beatwash/patch.py`, `fixtures.py`, `profiles/` | Patch model; fixture profiles in Open Fixture Library format |
 | `beatwash/catalog/` | 2,267 fixtures (OFL + QLC+), searchable from the Patch page; `build.py` refreshes it. `extra/<maker>/<model>.json` are Beatwash's own profiles, written from the maker's manual (every Chauvet DJ GigBAR), listed as `beatwash:<maker>/<model>`; `source.replaces` hides a library entry they fix. They load with the catalog, so a library refresh keeps them |
-| `beatwash/engine/core.py` | `LiveEngine`: scenes, recipe choice, intensity, strobe gating, fills, fog and laser timing, `Settings` |
+| `beatwash/engine/core.py` | `LiveEngine`: scenes, recipe choice, intensity, strobe gating, fills, fog and laser timing, hazer level (`_haze`), `Settings` |
 | `beatwash/engine/effects.py`, `pixels.py` | Color, level and gate layers, plus spatial pixel effects. Pixel gain uses the same fixture-level gates and master. A layer's `group` param limits it to one fixture group |
 | `beatwash/engine/user_effects.py`, `beatwash/effects_api.py` | Effects you make: a stack of base types (fill, colour cycle, chase, comet, wave, bounce, pulse, breathe, sparkle, strobe) with speed in beats, direction, colours, group, width, fade, curve, level and floor, plus section and intensity tags. `UserEffectStore` keeps them in `<data dir>/effects.json` (global) and in venue files (venue scope); `LiveEngine._choose` picks tagged ones alongside its recipes; `compile_layers` turns one into ordinary engine layers; `LiveEngine.set_preview` runs one for `PREVIEW_S`. Routes `/api/my-effects*`; editor is "Your effects" on the Effects tab (`web/editor.*`), with the 3D stage borrowed for preview |
 | `beatwash/engine/music.py`, `audio.py` | Music model (`TrackInfo`, sections) and the numpy beat tracker for audio input. With no phrase data, `BeatTracker` guesses sections once a bar from loudness, bass, highs and kick density (a kick roll or bright risers is a build, the kick and bass coming back is a drop), changes only on the 4-bar grid or after two bars, and sets `section_confidence`. Below `UNSURE_SECTION`, `LiveEngine._choose` caps the look at `UNSURE_LEVEL` (no Auto strobes), so a wrong guess stays soft |

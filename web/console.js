@@ -262,6 +262,10 @@
   press($("next"), function () { set({next_scene: true}); });
   press($("fogarm"), function () { set({fog: !(S && S.engine && S.engine.settings.fog)}); });
   press($("fognow"), function () { set({fog_now: true}); });
+  press($("hazeon"), function () { set({haze: !(S && S.engine && S.engine.settings.haze)}); });
+  function hazeStep(d) { var l = (S && S.engine && S.engine.settings.haze_level) || 0; set({haze_level: Math.max(0, Math.min(1, Math.round((l + d) * 100) / 100))}); }
+  press($("hazedn"), function () { hazeStep(-0.1); });
+  press($("hazeup"), function () { hazeStep(0.1); });
   press($("laserarm"), function () {
     if (S && S.engine && S.engine.settings.laser) { set({laser: false}); return; }
     $("laserconfirm").hidden = false;
@@ -417,6 +421,12 @@
       fog.on ? "Fogging" : fog.cooldown_s > 0 ? "Cooling " + Math.ceil(fog.cooldown_s) + " s" :
       "Armed · bursts on drops · " + Math.round(fog.used_s) + " of " + Math.round(fog.hour_cap_s) + " s this hour";
     $("fogstat").classList.toggle("armed", !!st.fog);
+    var hasHaze = S.hazards && S.hazards.haze;
+    ["hazeon", "hazedn", "hazeup"].forEach(function (id) { $(id).disabled = !hasHaze || !E; });
+    on($("hazeon"), st.haze, "is-armed");
+    $("hazestat").textContent = !hasHaze ? "No hazer patched" : !st.haze ? "Off · level " + Math.round(st.haze_level * 100) + "%" :
+      "Steady haze · level " + Math.round(st.haze_level * 100) + "%";
+    $("hazestat").classList.toggle("armed", !!st.haze);
     var las = E && E.laser, hasLaser = S.hazards && S.hazards.laser;
     $("laserarm").disabled = !hasLaser || !E;
     on($("laserarm"), st.laser, "is-armed");
