@@ -21,6 +21,22 @@ Beatwash when I sign in" for a gig laptop that should come up by itself.
 - Your show, venues and settings live in `%APPDATA%\beatwash` and survive updates and
   uninstalling. To update, run the newer installer over the old one.
 
+## Install it (Mac)
+
+Download **`Beatwash-<version>.dmg`** from the
+[latest release](https://github.com/devtmack/Beatwash/releases/latest), open it and drag
+Beatwash to Applications. It needs a Mac with Apple Silicon (M1 or newer); Intel Macs aren't
+supported.
+
+- The app is unsigned, because Beatwash is free and signing needs a paid Apple account, so
+  macOS warns the first time. Right-click Beatwash and choose **Open**, then **Open**
+  again. If that doesn't offer it, open System Settings, then Privacy & Security, and
+  click **Open Anyway**.
+- Allow the microphone and local network prompts so Beatwash can hear the music and reach
+  the XDJ-XZ and the iPad.
+- The rekordbox desktop reader is Windows only and is hidden on a Mac.
+- Your show, venues and settings live in `~/Library/Application Support/beatwash`.
+
 ## Run it from source (Windows)
 
 1. Install Python 3.12 from python.org and tick "Add Python to PATH".
