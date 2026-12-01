@@ -90,6 +90,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/engine/effects.py`, `pixels.py` | Color, level and gate layers, plus spatial pixel effects. Pixel gain uses the same fixture-level gates and master. A layer's `group` param limits it to one fixture group |
 | `beatwash/engine/user_effects.py`, `beatwash/effects_api.py` | Effects you make: a stack of base types (fill, colour cycle, chase, comet, wave, bounce, pulse, breathe, sparkle, strobe) with speed in beats, direction, colours, group, width, fade, curve, level and floor, plus section and intensity tags. `UserEffectStore` keeps them in `<data dir>/effects.json` (global) and in venue files (venue scope); `LiveEngine._choose` picks tagged ones alongside its recipes; `compile_layers` turns one into ordinary engine layers; `LiveEngine.set_preview` runs one for `PREVIEW_S`. Routes `/api/my-effects*`; editor is "Your effects" on the Effects tab (`web/editor.*`), with the 3D stage borrowed for preview |
 | `beatwash/engine/music.py`, `audio.py` | Music model (`TrackInfo`, sections) and the numpy beat tracker for audio input |
+| `beatwash/engine/recorder.py` | Show recorder and replay. `ShowRecorder` (off by default; "Record this set" on Live > Inputs and mode, `POST /api/recordings {"record": true}`) writes `<data dir>/recordings/set-*.jsonl`: the music state once a beat and on changes, the track text and phrases on track changes, and every scene the engine picks. Never audio or file paths (`safe_text` cuts paths off titles). `RecordingMusic` is music source `"recording"` ("Music from: Recording", `{"play": name}` picks the file) and replays in real time, looping; it is never saved as the music choice, so the next start hears real music. Golden tests: `tests/data/recordings/` (made by `tests/recording_synth.py`), `golden.json` updated with `BEATWASH_UPDATE_GOLDEN=1` |
 | `beatwash/engine/intensity.py` | Per-track intensity score (mood, BPM, genre, PWV3 waveform), from 0 (soft) to 1 (hard) |
 | `beatwash/engine/keys.py` | Musical key to color ("From the key" look) |
 | `beatwash/xdj/` | Pro DJ Link: `link.py` (real), `sim.py` (simulator), `anlz.py` (ANLZ: PSSI phrases, PWV3 waveform, PQTZ beat grid, PPTH song path), `decks.py` |
@@ -144,7 +145,7 @@ the real lights like Pro DJ Link (and Preview only, like any source).
 
 User data is stored in `%APPDATA%\beatwash\` (or `~/.config/beatwash` elsewhere):
 `show.json`, `settings.json`, `remote.json`, `midi.json`, `cues.json`, `rekordbox.json`,
-`setup.json`, `offsets/` (learned rekordbox offsets) and `xdj_sim/`.
+`setup.json`, `offsets/` (learned rekordbox offsets), `recordings/` (show recordings) and `xdj_sim/`.
 
 ## Safety invariants (never break these)
 
