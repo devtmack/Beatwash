@@ -209,3 +209,35 @@ def test_part_layer_only_touches_its_part():
     # a part colour layer leaves the other part's colour alone
     colors, _ = apply_layers(ctx, [Layer("cycle"), Layer("white", {"part": "b"})])
     assert colors[0] == (1, 0, 0) and colors[2] == (1.0, 1.0, 1.0)
+def test_moving_heads_move_and_stay_out_of_faces(tmp_path):
+    from beatwash.patch import PatchedFixture
+    lib = ProfileLibrary()
+    lib.add("test-mover", {
+        "name": "Test mover", "categories": ["Moving Head"],
+        "availableChannels": {"Pan": {"capability": {"type": "Pan"}}, "Tilt": {"capability": {"type": "Tilt"}},
+                              "Dimmer": {"capability": {"type": "Intensity"}},
+                              "Red": {"capability": {"type": "ColorIntensity", "color": "Red"}},
+                              "Green": {"capability": {"type": "ColorIntensity", "color": "Green"}},
+                              "Blue": {"capability": {"type": "ColorIntensity", "color": "Blue"}}},
+        "modes": [{"name": "6ch", "channels": ["Pan", "Tilt", "Dimmer", "Red", "Green", "Blue"]}]}, tmp_path)
+    patch = Patch.load(RIG)
+    for i, x in enumerate((0.3, 0.7)):
+        patch.fixtures.append(PatchedFixture(id=f"mh{i}", name=f"Mover {i}", profile="test-mover", mode="6ch",
+                                             address=100 + i * 6, x=x))
+    eng = LiveEngine({"sim": SimMusic(bpm=120, t0=0.0)}, seed=1)
+    show = Show(patch, lib, [FakeOutput()])
+    show.set_source(eng)
+    pans, tilts, worst_step = [], [], 0
+    prev = None
+    for k in range(int(240 * 25)):                    # four minutes, through every section
+        show.compute(now=1.0 + k / 25)
+        fr = show.frames[1]
+        p0, t0 = fr[99], fr[100]
+        pans.append(p0)
+        tilts.append(t0)
+        if prev is not None:
+            worst_step = max(worst_step, abs(p0 - prev))
+        prev = p0
+    assert max(pans) - min(pans) > 60                 # they really move
+    assert min(tilts) >= int(0.35 * 255)              # never pointed down at the crowd
+    assert worst_step < 40                            # section changes swing, they don't snap
