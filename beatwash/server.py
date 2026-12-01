@@ -1,0 +1,156 @@
+"""Local web server: the control page, a JSON API, and a WebSocket stream of DMX frames.
+
+The page draws the stage by decoding the exact frames the cable gets, using the same
+profiles, so what you see in the simulator is what the lights receive.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import base64
+from pathlib import Path
+from typing import List, Optional
+
+from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from .outputs import list_serial_ports
+from .patch import Patch, PatchedFixture
+from .show import Idle, Show, TestPattern
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+
+def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict] = None) -> FastAPI:
+    app = FastAPI(title="Beatwash", docs_url=None, redoc_url=None)
+    sources = {"idle": Idle, "test": TestPattern}
+    sources.update(extra_sources or {})
+
+    def state() -> dict:
+        lib = show.library
+        return {
+            "show": show.patch.to_dict(),
+            "order": [f.id for f in show.patch.ordered()],
+            "issues": [vars(i) for i in show.patch.validate(lib)],
+            "profiles": [p.to_summary() for p in sorted(lib.profiles.values(), key=lambda p: p.name)],
+            "profile_errors": lib.errors,
+            "outputs": [o.describe() for o in show.outputs],
+            "source": show.source.describe(),
+            "sources": list(sources),
+            "killed": show.killed,
+            "master": show.master,
+            "identify": show.identify,
+            "ports": list_serial_ports(),
+        }
+
+    @app.get("/")
+    def index():
+        return FileResponse(WEB_DIR / "index.html")
+
+    app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
+
+    @app.get("/api/state")
+    def get_state():
+        return state()
+
+    @app.put("/api/patch")
+    def put_patch(data: dict = Body(...)):
+        try:
+            patch = Patch.from_dict(data)
+        except TypeError as e:
+            raise HTTPException(400, f"Bad fixture data: {e}")
+        issues = patch.validate(show.library)
+        if issues:
+            return JSONResponse({"ok": False, "issues": [vars(i) for i in issues]}, status_code=422)
+        show.set_patch(patch)
+        return {"ok": True, **state()}
+
+    @app.post("/api/fixtures")
+    def add_fixture(data: dict = Body(...)):
+        lib = show.library
+        try:
+            profile = lib.get(data["profile"])
+            mode = profile.mode(data.get("mode"))
+        except KeyError as e:
+            raise HTTPException(400, f"Unknown fixture type or mode: {e}")
+        count = int(data.get("count", 1))
+        patch = Patch.from_dict(show.patch.to_dict())
+        universe = int(data.get("universe", 1))
+        rightmost = max((f.x for f in patch.fixtures), default=-0.2)
+        added = []
+        for i in range(count):
+            base = data.get("name") or profile.name.split("(")[0].strip()
+            name = base if count == 1 else f"{base} {i + 1}"
+            address = int(data["address"]) + i * mode.footprint if data.get("address") else \
+                patch.next_free_address(lib, mode.footprint, universe)
+            f = PatchedFixture(id=patch.new_id(name), name=name, profile=profile.key, mode=mode.name,
+                               universe=universe, address=address,
+                               groups=list(data.get("groups") or []), x=round(rightmost + 0.2 * (i + 1), 3))
+            patch.fixtures.append(f)
+            added.append(f.id)
+        issues = patch.validate(lib)
+        if issues:
+            return JSONResponse({"ok": False, "issues": [vars(i) for i in issues]}, status_code=422)
+        show.set_patch(patch)
+        return {"ok": True, "added": added, **state()}
+
+    @app.delete("/api/fixtures/{fid}")
+    def remove_fixture(fid: str):
+        patch = Patch.from_dict(show.patch.to_dict())
+        patch.fixtures = [f for f in patch.fixtures if f.id != fid]
+        show.set_patch(patch)
+        return {"ok": True, **state()}
+
+    @app.post("/api/profiles")
+    def add_profile(data: dict = Body(...)):
+        key = (data.get("key") or "").strip().lower().replace(" ", "-")
+        if not key or "profile" not in data:
+            raise HTTPException(400, "Send a key and an Open Fixture Library style profile")
+        try:
+            show.library.add(key, data["profile"], user_profile_dir)
+        except Exception as e:
+            raise HTTPException(400, f"That profile didn't load: {e}")
+        return {"ok": True, **state()}
+
+    @app.post("/api/source")
+    def set_source(data: dict = Body(...)):
+        name = data.get("name")
+        if name not in sources:
+            raise HTTPException(400, f"Unknown source {name!r}")
+        show.set_source(sources[name]())
+        return {"ok": True, **state()}
+
+    @app.post("/api/kill")
+    def kill(data: dict = Body(...)):
+        show.killed = bool(data.get("on", True))
+        return {"ok": True, "killed": show.killed}
+
+    @app.post("/api/master")
+    def master(data: dict = Body(...)):
+        show.master = max(0.0, min(1.0, float(data.get("value", 1.0))))
+        return {"ok": True, "master": show.master}
+
+    @app.post("/api/identify")
+    def identify(data: dict = Body(...)):
+        show.identify = data.get("id") or None
+        return {"ok": True, "identify": show.identify}
+
+    @app.websocket("/ws")
+    async def ws(sock: WebSocket):
+        await sock.accept()
+        try:
+            while True:
+                frames = show.frames
+                await sock.send_json({
+                    "t": "frame",
+                    "frames": {str(u): base64.b64encode(f).decode() for u, f in frames.items()},
+                    "source": show.source.describe(),
+                    "killed": show.killed,
+                    "outputs": [o.describe() for o in show.outputs],
+                })
+                await asyncio.sleep(1 / 25)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+
+    return app

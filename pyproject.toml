@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "beatwash"
+dynamic = ["version"]
+description = "Live DMX light shows that build themselves from the music"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "pyserial>=3.5",
+  "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27"]
+
+[project.scripts]
+beatwash = "beatwash.__main__:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "beatwash.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["beatwash*"]
+
+[tool.setuptools.package-data]
+beatwash = ["profiles/*.json"]

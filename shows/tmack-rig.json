@@ -1,0 +1,11 @@
+{
+  "name": "TMack rig",
+  "fixtures": [
+    {"id": "par-1", "name": "PAR 1", "profile": "shehds-par-7x18-rgbwauv", "mode": "10ch", "universe": 1, "address": 1,  "groups": ["PARs"], "x": 0.0, "y": 0.0},
+    {"id": "par-2", "name": "PAR 2", "profile": "shehds-par-7x18-rgbwauv", "mode": "10ch", "universe": 1, "address": 11, "groups": ["PARs"], "x": 0.2, "y": 0.0},
+    {"id": "bar-1", "name": "Bar 1", "profile": "endyshow-bar-9x4-rgbw",   "mode": "8ch",  "universe": 1, "address": 41, "groups": ["Bars"], "x": 0.4, "y": 0.0},
+    {"id": "bar-2", "name": "Bar 2", "profile": "endyshow-bar-9x4-rgbw",   "mode": "8ch",  "universe": 1, "address": 49, "groups": ["Bars"], "x": 0.6, "y": 0.0},
+    {"id": "par-3", "name": "PAR 3", "profile": "shehds-par-7x18-rgbwauv", "mode": "10ch", "universe": 1, "address": 21, "groups": ["PARs"], "x": 0.8, "y": 0.0},
+    {"id": "par-4", "name": "PAR 4", "profile": "shehds-par-7x18-rgbwauv", "mode": "10ch", "universe": 1, "address": 31, "groups": ["PARs"], "x": 1.0, "y": 0.0}
+  ]
+}

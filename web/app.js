@@ -1,0 +1,400 @@
+// Beatwash control page. Plain JS, no build step.
+(function () {
+  "use strict";
+  var S = null;              // last /api/state
+  var profiles = {};         // key -> summary
+  var lastFrames = {};       // universe -> Uint8Array
+  var curUni = 1;
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, attrs, text) {
+    var e = document.createElement(tag);
+    if (attrs) Object.keys(attrs).forEach(function (k) {
+      if (k === "class") e.className = attrs[k]; else e.setAttribute(k, attrs[k]);
+    });
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function api(method, path, body) {
+    return fetch(path, {method: method, headers: {"Content-Type": "application/json"},
+      body: body ? JSON.stringify(body) : undefined})
+      .then(function (r) { return r.json().then(function (j) { j._status = r.status; return j; }); });
+  }
+
+  // ------------------------------------------------------------------ views
+  function show() {
+    var v = (location.hash || "#live").slice(1);
+    if (["live", "patch"].indexOf(v) < 0) v = "live";
+    ["live", "patch"].forEach(function (n) { $("v-" + n).hidden = n !== v; });
+    document.querySelectorAll(".tabs a").forEach(function (a) {
+      if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+    });
+  }
+  addEventListener("hashchange", show); show();
+
+  // ------------------------------------------------------------------ state
+  function load(st) {
+    S = st;
+    profiles = {};
+    st.profiles.forEach(function (p) { profiles[p.key] = p; });
+    renderStage(); renderSources(); renderPatch(); renderUni(); renderAdd();
+    $("master").value = Math.round(st.master * 100); $("mval").textContent = $("master").value;
+    setKill(st.killed);
+  }
+  function refresh() { return api("GET", "/api/state").then(load); }
+
+  function modeOf(f) {
+    var p = profiles[f.profile]; if (!p) return null;
+    for (var i = 0; i < p.modes.length; i++) if (p.modes[i].name === f.mode) return p.modes[i];
+    return null;
+  }
+  function orderedFixtures() {
+    var byId = {}; S.show.fixtures.forEach(function (f) { byId[f.id] = f; });
+    return S.order.map(function (id) { return byId[id]; });
+  }
+
+  // ------------------------------------------------------------------ stage
+  function renderStage() {
+    var st = $("stage"); st.textContent = "";
+    orderedFixtures().forEach(function (f) {
+      var m = modeOf(f);
+      var isBar = /bar/i.test(f.profile) || /bar/i.test(f.name);
+      var d = el("div", {"class": "fx" + (isBar ? " bar" : ""), "data-id": f.id, "title": "Click to flash " + f.name});
+      d.appendChild(el("div", {"class": "beam"}));
+      d.appendChild(el("div", {"class": "lamp"}));
+      d.appendChild(el("label", null, f.name));
+      d.appendChild(el("span", {"class": "addr"}, f.universe + "." + String(f.address).padStart(3, "0") + (m ? "" : " ?")));
+      d.appendChild(el("span", {"class": "prog"}, ""));
+      d.onclick = function () {
+        var on = S.identify === f.id ? null : f.id;
+        api("POST", "/api/identify", {id: on}).then(function (r) { S.identify = r.identify; markIdent(); });
+      };
+      st.appendChild(d);
+    });
+    markIdent();
+  }
+  function markIdent() {
+    document.querySelectorAll(".fx").forEach(function (d) { d.classList.toggle("ident", d.dataset.id === S.identify); });
+  }
+
+  // Decode one fixture's channels into a display color. Mirrors render.py.
+  function decode(f, frame) {
+    var m = modeOf(f); if (!m || !frame) return null;
+    var base = f.address - 1, v = {}, prog = 0, strobe = 0;
+    m.channels.forEach(function (c, i) {
+      var x = frame[base + i] / 255;
+      if (c.role === "program") prog = frame[base + i];
+      if (c.role === "strobe") strobe = frame[base + i];
+      v[c.role] = Math.max(v[c.role] || 0, x);
+    });
+    var level = ("intensity" in v) ? v.intensity : 1;
+    var r = (v.red || 0) + (v.white || 0) + (v.amber || 0) + (v.uv || 0) * 0.45;
+    var g = (v.green || 0) + (v.white || 0) + (v.amber || 0) * 0.62;
+    var b = (v.blue || 0) + (v.white || 0) + (v.uv || 0);
+    var mx = Math.max(r, g, b, 1);
+    var strength = Math.min(1, Math.max(r, g, b)) * level;
+    return {r: r / mx, g: g / mx, b: b / mx, a: strength, prog: prog, strobe: strobe, m: m};
+  }
+  function paint() {
+    if (!S) return;
+    var byId = {}; S.show.fixtures.forEach(function (f) { byId[f.id] = f; });
+    document.querySelectorAll(".fx").forEach(function (d) {
+      var f = byId[d.dataset.id]; if (!f) return;
+      var c = decode(f, lastFrames[f.universe]);
+      var lamp = d.querySelector(".lamp"), beam = d.querySelector(".beam");
+      if (!c) { lamp.style.background = "#000"; beam.style.background = "none"; return; }
+      var rgb = Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255);
+      lamp.style.background = "rgba(" + rgb + "," + c.a.toFixed(2) + ")";
+      lamp.style.boxShadow = c.a > 0.05 ? "0 0 " + Math.round(18 * c.a) + "px rgba(" + rgb + "," + (c.a * 0.8).toFixed(2) + ")" : "none";
+      beam.style.background = c.a > 0.05 ? "linear-gradient(rgba(" + rgb + "," + (c.a * 0.5).toFixed(2) + "),transparent)" : "none";
+      var notes = [];
+      if (c.prog && isProgramActive(c.m, c.prog)) notes.push("built-in program " + c.prog);
+      if (c.strobe) notes.push("strobe " + c.strobe);
+      d.querySelector(".prog").textContent = notes.join(", ");
+    });
+  }
+  // A non-zero program value is only "active" outside a direct-control range.
+  function isProgramActive(m, val) { return !(m && m.channels.some(function (c) { return c.role === "program"; }) && val <= 0); }
+
+  // ------------------------------------------------------------------ sources, master, kill
+  var SOURCE_LABELS = {idle: "Off", test: "Test pattern", live: "Live engine"};
+  function renderSources() {
+    var box = $("sources"); box.textContent = "";
+    S.sources.forEach(function (name) {
+      var b = el("button", {"class": "btn", "aria-pressed": String(S.source.name === (sourceName(name) || name))},
+        SOURCE_LABELS[name] || name);
+      b.onclick = function () { api("POST", "/api/source", {name: name}).then(load); };
+      box.appendChild(b);
+    });
+  }
+  function sourceName(key) { return {idle: "idle", test: "test pattern", live: "live"}[key]; }
+  $("master").oninput = function () {
+    $("mval").textContent = this.value;
+    api("POST", "/api/master", {value: this.value / 100});
+  };
+  function setKill(on) {
+    $("kill").classList.toggle("on", on);
+    $("kill").textContent = on ? "Restore" : "Kill all";
+    $("killnote").textContent = on ? "Every light is off. Restore picks up where it left off." : "Kill turns every light off at once.";
+  }
+  $("kill").onclick = function () {
+    var on = !$("kill").classList.contains("on");
+    setKill(on);
+    api("POST", "/api/kill", {on: on});
+  };
+  addEventListener("keydown", function (e) {
+    if (e.key === "Escape") { setKill(true); api("POST", "/api/kill", {on: true}); }
+  });
+
+  // ------------------------------------------------------------------ status line
+  function renderStatus(msg) {
+    var st = $("status"); st.textContent = "";
+    msg.outputs.forEach(function (o) {
+      var s = el("span");
+      var cls = o.kind === "simulated" ? "ok" : (o.connected ? "ok" : "bad");
+      s.appendChild(el("i", {"class": "led " + cls}));
+      var label = o.kind === "simulated" ? "Simulator" : o.kind === "usb-dmx" ? "USB-DMX" : "Art-Net";
+      s.appendChild(document.createTextNode(label + " "));
+      var detail = o.kind === "usb-dmx" ? (o.connected ? (o.port + ", " + o.fps + " fps") : (o.last_error || "not connected")) : (o.fps + " fps");
+      s.appendChild(el("b", null, detail));
+      st.appendChild(s);
+    });
+    $("sourcenote").textContent = msg.source.step ? "Now: " + msg.source.step : "";
+  }
+
+  // ------------------------------------------------------------------ websocket
+  function connect() {
+    var ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    ws.onmessage = function (ev) {
+      var msg = JSON.parse(ev.data);
+      if (msg.t !== "frame") return;
+      Object.keys(msg.frames).forEach(function (u) {
+        var bin = atob(msg.frames[u]), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        lastFrames[u] = arr;
+      });
+      renderStatus(msg);
+      if (S && msg.killed !== S.killed) { S.killed = msg.killed; setKill(msg.killed); }
+      paint();
+    };
+    ws.onclose = function () {
+      $("status").textContent = "Lost connection to Beatwash. Reconnecting…";
+      setTimeout(connect, 1000);
+    };
+  }
+
+  // ------------------------------------------------------------------ patch table
+  function savePatch(fixtures) {
+    var body = {name: S.show.name, fixtures: fixtures};
+    return api("PUT", "/api/patch", body).then(function (r) {
+      if (r._status === 422) {
+        $("patchmsg").textContent = "Not saved: " + r.issues.map(function (i) { return i.message; }).join("; ");
+        $("patchmsg").className = "pb note err";
+        refresh();
+        return;
+      }
+      $("patchmsg").textContent = "Saved.";
+      $("patchmsg").className = "pb note";
+      load(r);
+    });
+  }
+  function clone() { return JSON.parse(JSON.stringify(S.show.fixtures)); }
+
+  function renderPatch() {
+    var tb = $("patchrows"); tb.textContent = "";
+    var bad = {}; S.issues.forEach(function (i) { bad[i.fixture_id] = i.message; });
+    var ord = orderedFixtures();
+    ord.forEach(function (f, idx) {
+      var m = modeOf(f), p = profiles[f.profile];
+      var tr = el("tr", bad[f.id] ? {"class": "bad", "title": bad[f.id]} : null);
+      var tdO = el("td");
+      var up = el("button", {"class": "btn small", "aria-label": "Move " + f.name + " left"}, "←");
+      var dn = el("button", {"class": "btn small", "aria-label": "Move " + f.name + " right"}, "→");
+      up.disabled = idx === 0; dn.disabled = idx === ord.length - 1;
+      up.onclick = function () { swap(ord, idx, idx - 1); };
+      dn.onclick = function () { swap(ord, idx, idx + 1); };
+      tdO.appendChild(up); tdO.appendChild(document.createTextNode(" ")); tdO.appendChild(dn);
+      tr.appendChild(tdO);
+
+      var name = el("input", {type: "text", value: f.name, "aria-label": "Name"});
+      name.onchange = function () { edit(f.id, {name: name.value.trim() || f.name}); };
+      tr.appendChild(wrap(name));
+      tr.appendChild(el("td", null, p ? p.name : f.profile + " (missing)"));
+
+      var modeSel = el("select", {"aria-label": f.name + " mode"});
+      (p ? p.modes : []).forEach(function (md) {
+        var o = el("option", {value: md.name}, md.name + " (" + md.channels.length + ")");
+        if (md.name === f.mode) o.selected = true;
+        modeSel.appendChild(o);
+      });
+      modeSel.onchange = function () { edit(f.id, {mode: modeSel.value}); };
+      tr.appendChild(wrap(modeSel));
+
+      var uni = el("input", {type: "number", min: "1", max: "64", value: f.universe, "aria-label": f.name + " universe"});
+      uni.onchange = function () { edit(f.id, {universe: parseInt(uni.value, 10) || 1}); };
+      tr.appendChild(wrap(uni));
+      var addr = el("input", {type: "number", min: "1", max: "512", value: f.address, "aria-label": f.name + " address"});
+      addr.onchange = function () { edit(f.id, {address: parseInt(addr.value, 10) || 1}); };
+      tr.appendChild(wrap(addr));
+      var n = m ? m.channels.length : 0;
+      tr.appendChild(el("td", null, n ? f.address + "–" + (f.address + n - 1) + "  (menu: A" + String(f.address).padStart(3, "0") + ")" : "–"));
+      var groups = el("input", {type: "text", value: f.groups.join(", "), "aria-label": f.name + " groups"});
+      groups.onchange = function () {
+        edit(f.id, {groups: groups.value.split(",").map(function (s) { return s.trim(); }).filter(Boolean)});
+      };
+      tr.appendChild(wrap(groups));
+      var tdA = el("td");
+      var flash = el("button", {"class": "btn small"}, "Flash");
+      flash.onclick = function () { api("POST", "/api/identify", {id: S.identify === f.id ? null : f.id}).then(function (r) { S.identify = r.identify; markIdent(); }); };
+      var rm = el("button", {"class": "btn small"}, "Remove");
+      rm.onclick = function () {
+        if (rm.dataset.confirm) { api("DELETE", "/api/fixtures/" + encodeURIComponent(f.id)).then(load); }
+        else { rm.dataset.confirm = "1"; rm.textContent = "Confirm remove"; setTimeout(function () { rm.dataset.confirm = ""; rm.textContent = "Remove"; }, 3000); }
+      };
+      tdA.appendChild(flash); tdA.appendChild(document.createTextNode(" ")); tdA.appendChild(rm);
+      tr.appendChild(tdA);
+      tb.appendChild(tr);
+    });
+    if (!ord.length) {
+      var tr = el("tr"); var td = el("td", {colspan: "9", "class": "note"}, "No fixtures yet. Add some below.");
+      tr.appendChild(td); tb.appendChild(tr);
+    }
+  }
+  function wrap(x) { var td = el("td"); td.appendChild(x); return td; }
+  function edit(id, changes) {
+    var fs = clone();
+    fs.forEach(function (f) { if (f.id === id) Object.assign(f, changes); });
+    savePatch(fs);
+  }
+  function swap(ord, a, b) {
+    var ids = ord.map(function (f) { return f.id; });
+    var t = ids[a]; ids[a] = ids[b]; ids[b] = t;
+    var fs = clone(), pos = {};
+    ids.forEach(function (id, i) { pos[id] = ids.length > 1 ? +(i / (ids.length - 1)).toFixed(3) : 0; });
+    fs.forEach(function (f) { f.x = pos[f.id]; });
+    savePatch(fs);
+  }
+
+  // ------------------------------------------------------------------ universe map
+  var GROUP_COLORS = ["#8f8a80", "#5f6f7d", "#7d6a5f", "#5f7d68", "#7a5f7d", "#7d7a5f"];
+  function renderUni() {
+    var unis = {}; S.show.fixtures.forEach(function (f) { unis[f.universe] = true; });
+    var list = Object.keys(unis).map(Number).sort(function (a, b) { return a - b; });
+    if (!list.length) list = [1];
+    if (list.indexOf(curUni) < 0) curUni = list[0];
+    var tabs = $("unitabs"); tabs.textContent = "";
+    if (list.length > 1) list.forEach(function (u) {
+      var b = el("button", {"class": "btn small", "aria-pressed": String(u === curUni)}, "Universe " + u);
+      b.onclick = function () { curUni = u; renderUni(); };
+      tabs.appendChild(b);
+    });
+    var owner = new Array(513), color = {}, ci = 0, used = 0;
+    S.show.fixtures.forEach(function (f) {
+      if (f.universe !== curUni) return;
+      var m = modeOf(f); if (!m) return;
+      var key = f.groups[0] || f.profile;
+      if (!(key in color)) color[key] = GROUP_COLORS[ci++ % GROUP_COLORS.length];
+      for (var c = f.address; c < f.address + m.channels.length && c <= 512; c++) {
+        owner[c] = owner[c] ? "clash" : {f: f, key: key}; used++;
+      }
+    });
+    var uni = $("uni"); uni.textContent = "";
+    for (var c = 1; c <= 512; c++) {
+      var i = el("i"); var o = owner[c];
+      if (o === "clash") { i.style.background = "var(--kill)"; i.title = "Channel " + c + ": overlap"; }
+      else if (o) { i.style.background = color[o.key]; i.title = "Channel " + c + ": " + o.f.name; }
+      else i.title = "Channel " + c + ": free";
+      uni.appendChild(i);
+    }
+    $("unititle").textContent = "Universe " + curUni;
+    $("unisub").textContent = used + " of 512 channels used";
+    var lg = $("legend"); lg.textContent = "";
+    Object.keys(color).forEach(function (k) { var s = el("span", null, k); s.style.setProperty("--c", color[k]); lg.appendChild(s); });
+    var fr = el("span", null, "Free"); fr.style.setProperty("--c", "var(--raised)"); lg.appendChild(fr);
+    var ov = el("span", null, "Overlap"); ov.style.setProperty("--c", "var(--kill)"); lg.appendChild(ov);
+  }
+
+  // ------------------------------------------------------------------ add fixtures
+  function renderAdd() {
+    var sel = $("addprofile"), keep = sel.value; sel.textContent = "";
+    S.profiles.forEach(function (p) {
+      sel.appendChild(el("option", {value: p.key}, (p.manufacturer ? p.manufacturer + " " : "") + p.name));
+    });
+    if (keep && profiles[keep]) sel.value = keep;
+    fillModes();
+  }
+  function fillModes() {
+    var p = profiles[$("addprofile").value], ms = $("addmode"); ms.textContent = "";
+    if (!p) return;
+    p.modes.forEach(function (m) { ms.appendChild(el("option", {value: m.name}, m.name + " (" + m.channels.length + " ch)")); });
+  }
+  $("addprofile").onchange = fillModes;
+  $("addbtn").onclick = function () {
+    var body = {profile: $("addprofile").value, mode: $("addmode").value,
+      count: parseInt($("addcount").value, 10) || 1, universe: parseInt($("adduni").value, 10) || 1,
+      groups: $("addgroup").value.trim() ? [$("addgroup").value.trim()] : []};
+    api("POST", "/api/fixtures", body).then(function (r) {
+      if (r.ok) { $("addmsg").textContent = "Added " + r.added.length + "."; load(r); }
+      else $("addmsg").textContent = r.detail || (r.issues || []).map(function (i) { return i.message; }).join("; ");
+    });
+  };
+
+  // ------------------------------------------------------------------ custom fixture type
+  var ROLE_OPTIONS = [
+    ["Dimmer", "Intensity", null], ["Red", "ColorIntensity", "Red"], ["Green", "ColorIntensity", "Green"],
+    ["Blue", "ColorIntensity", "Blue"], ["White", "ColorIntensity", "White"], ["Amber", "ColorIntensity", "Amber"],
+    ["UV", "ColorIntensity", "UV"], ["Strobe", "ShutterStrobe", null], ["Built-in program", "Effect", null],
+    ["Program speed", "EffectSpeed", null], ["Pan", "Pan", null], ["Tilt", "Tilt", null],
+    ["Fog output", "Fog", null], ["Other (held at 0)", "Generic", null]
+  ];
+  var channels = ["Dimmer", "Red", "Green", "Blue"];
+  function renderCh() {
+    var box = $("chlist"); box.textContent = "";
+    channels.forEach(function (role, i) {
+      var row = el("div", {"class": "ch"});
+      row.appendChild(el("span", null, String(i + 1)));
+      var s = el("select", {"aria-label": "Channel " + (i + 1)});
+      ROLE_OPTIONS.forEach(function (o) { var op = el("option", {value: o[0]}, o[0]); if (o[0] === role) op.selected = true; s.appendChild(op); });
+      s.onchange = function () { channels[i] = s.value; };
+      row.appendChild(s);
+      var x = el("button", {"class": "btn small", "aria-label": "Remove channel " + (i + 1)}, "Remove");
+      x.onclick = function () { channels.splice(i, 1); renderCh(); };
+      row.appendChild(x);
+      box.appendChild(row);
+    });
+  }
+  renderCh();
+  $("chadd").onclick = function () { channels.push("Other (held at 0)"); renderCh(); };
+  $("csave").onclick = function () {
+    var name = $("cname").value.trim();
+    if (!name) { $("cmsg").textContent = "Give it a name first."; return; }
+    if (!channels.length) { $("cmsg").textContent = "Add at least one channel."; return; }
+    var avail = {}, list = [], seen = {};
+    channels.forEach(function (role) {
+      var o = ROLE_OPTIONS.filter(function (r) { return r[0] === role; })[0];
+      var key = role; seen[role] = (seen[role] || 0) + 1; if (seen[role] > 1) key = role + " " + seen[role];
+      var cap = {type: o[1]}; if (o[2]) cap.color = o[2];
+      if (o[1] === "ShutterStrobe") avail[key] = {capabilities: [{dmxRange: [0, 0], type: "ShutterStrobe", shutterEffect: "Open"},
+        {dmxRange: [1, 255], type: "ShutterStrobe", shutterEffect: "Strobe", comment: "slow to fast"}]};
+      else avail[key] = {capability: cap};
+      list.push(key);
+    });
+    var data = {name: name, manufacturer: $("cmaker").value.trim(), categories: ["Other"], availableChannels: avail,
+      modes: [{name: list.length + "-channel", shortName: list.length + "ch", channels: list}]};
+    api("POST", "/api/profiles", {key: ($("cmaker").value.trim() + "-" + name), profile: data}).then(function (r) {
+      if (r.ok) { $("cmsg").textContent = "Saved. It's in the fixture list now."; load(r); }
+      else $("cmsg").textContent = r.detail || "Didn't save.";
+    });
+  };
+  $("oflbtn").onclick = function () {
+    var data;
+    try { data = JSON.parse($("ofl").value); } catch (e) { $("oflmsg").textContent = "That isn't valid JSON."; return; }
+    var key = ((data.manufacturer || "") + "-" + (data.name || "fixture")).toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    api("POST", "/api/profiles", {key: key, profile: data}).then(function (r) {
+      if (r.ok) { $("oflmsg").textContent = "Imported " + (data.name || key) + "."; load(r); }
+      else $("oflmsg").textContent = r.detail || "Didn't import.";
+    });
+  };
+
+  refresh().then(connect);
+})();
