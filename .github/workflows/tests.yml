@@ -86,8 +86,6 @@ jobs:
         run: python -m pytest -q tests/e2e
       - name: Screenshots
         run: python tools/screenshots.py --docs
-      - name: Console XY pad (for the PR)
-        run: python tools/screenshots.py --pages console --xy --sizes desktop,ipad-landscape,ipad-portrait,phone --scale 1 --out docs/screenshots/xy
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
