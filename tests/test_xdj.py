@@ -43,12 +43,12 @@ def test_follower_stays_on_outgoing_deck_during_mix():
     f = DeckFollower()
     a = Deck(1, playing=True, on_air=True, master=True)
     b = Deck(2, playing=False)
-    assert f.pick({1: a, 2: b}).player == 1
-    b = Deck(2, playing=True, on_air=True, master=True)     # both up mid-mix: stay on deck 1
-    a = Deck(1, playing=True, on_air=True, master=False)
-    assert f.pick({1: a, 2: b}).player == 1
+    assert f.pick({1: a, 2: b}, now=0.0).player == 1
+    b = Deck(2, playing=True, on_air=True, master=False)    # both up mid-mix: stay on deck 1
+    assert f.pick({1: a, 2: b}, now=1.0).player == 1
     a = Deck(1, playing=True, on_air=False)                 # fader down on 1: hand over
-    assert f.pick({1: a, 2: b}).player == 2
+    assert f.pick({1: a, 2: b}, now=2.0).player == 1        # (after riding out a flicker)
+    assert f.pick({1: a, 2: b}, now=3.5).player == 2
 
 
 def test_deck_to_music_countdown():
