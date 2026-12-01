@@ -74,6 +74,25 @@ def show_pairing(base: str, on: bool) -> None:
     post(base, "/api/remote/pairing", {"on": True})
 
 
+def swap_shots(pg, size: str, out: Path) -> list:
+    """Swap the first fixture on the Patch page for a 10-channel PAR: the swap bar and the
+    library ready to swap, then what pressing Swap says (done, or the overlap warning)."""
+    shots = []
+    pg.locator("#patchrows button", has_text="Swap").first.click()
+    pg.fill("#libq", "7x18")
+    pg.wait_for_timeout(1500)
+    pg.locator("#libres button.lr").first.click()
+    pg.wait_for_timeout(1500)
+    for step in ("ready", "done"):
+        if step == "done":
+            pg.locator("#libdet button", has_text="to this").first.click()
+            pg.wait_for_timeout(1500)
+        path = out / f"patch-swap-{step}-{size}.png"
+        capture(pg, path)
+        shots.append(path)
+    return shots
+
+
 def capture(pg, path: Path) -> None:
     """Save a full-page shot. Headless Chromium sometimes can't capture while software GL is
     busy with the 3D stage, so try a few times, then settle for the visible window."""
@@ -148,6 +167,8 @@ def preview_shots(base: str, pg, bases: list, size: str, out: Path) -> list:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=Path("screenshots"))
+    ap.add_argument("--swap", action="store_true",
+                    help="also shoot swapping a fixture's model on the Patch page")
     ap.add_argument("--port", type=int, default=8790)
     ap.add_argument("--pages", default=",".join(PAGES), help="comma-separated, from: " + ", ".join(PAGES))
     ap.add_argument("--sizes", default=",".join(SIZES), help="comma-separated, from: " + ", ".join(SIZES))
@@ -202,6 +223,9 @@ def main(argv=None) -> int:
                         if wide > w:
                             problems.append(f"{page} at {size}: scrolls sideways ({wide}px wide)")
                         problems += [f"{page} at {size}: {e}" for e in errors]
+                        if page == "patch" and args.swap:
+                            for shot in swap_shots(pg, size, args.out):
+                                print(shot)
                         print(path)
                         if page == "stage" and args.aim:
                             print(aim_shot(base, pg, size, args.out))

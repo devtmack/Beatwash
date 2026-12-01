@@ -577,6 +577,55 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         show.set_patch(patch, preserve_routing=True)
         return {"ok": True, "added": added, **state()}
 
+    @app.post("/api/fixtures/{fid}/swap")
+    def swap_fixture(fid: str, data: dict = Body(...)):
+        """Put another model (or mode) in a fixture's place. Its id, name, address, place on
+        the stage, groups and aim stay, and cues keep working (they store looks, not channels).
+        A bigger footprint that would run into the next fixture is refused with a warning."""
+        lib = show.library
+        patch = Patch.from_dict(show.patch.to_dict())
+        f = next((x for x in patch.fixtures if x.id == fid), None)
+        if f is None:
+            raise HTTPException(404, "No such fixture")
+        if data.get("catalog"):
+            try:
+                data["profile"] = catalog.install(lib, data["catalog"], user_profile_dir)
+            except KeyError:
+                raise HTTPException(400, f"No fixture {data['catalog']!r} in the library") from None
+            except Exception as e:
+                raise HTTPException(400, f"That fixture didn't load: {e}") from e
+        try:
+            profile = lib.get(data["profile"])
+            mode = profile.mode(data.get("mode"))
+        except (KeyError, TypeError) as e:
+            raise HTTPException(400, f"Unknown fixture type or mode: {e}") from e
+        f.profile, f.mode = profile.key, mode.name
+        issues = swap_issues(patch, f, mode.footprint)
+        if issues:
+            return JSONResponse({"ok": False, "issues": issues}, status_code=422)
+        show.set_patch(patch, preserve_routing=True)
+        return {"ok": True, **state()}
+
+    def swap_issues(patch: Patch, f: PatchedFixture, footprint: int) -> List[dict]:
+        end = f.address + footprint - 1
+        if end > 512:
+            return [{"fixture_id": f.id, "message": f"{f.name} would need channels {f.address}-{end}, past 512. "
+                     "Pick a smaller mode or move it first."}]
+        hit = []
+        for other in patch.fixtures:
+            if other.id == f.id or other.universe != f.universe:
+                continue
+            try:
+                n = other.channels(show.library).footprint
+            except KeyError:
+                continue
+            if other.address <= end and f.address <= other.address + n - 1:
+                hit.append(other.name)
+        if hit:
+            return [{"fixture_id": f.id, "message": f"{f.name} would need channels {f.address}-{end}, which overlaps "
+                     f"{', '.join(hit)}. Move {'it' if len(hit) == 1 else 'them'} or pick a smaller mode first."}]
+        return [vars(i) for i in patch.validate(show.library)]
+
     @app.delete("/api/fixtures/{fid}")
     def remove_fixture(fid: str):
         patch = Patch.from_dict(show.patch.to_dict())
