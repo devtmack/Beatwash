@@ -339,7 +339,9 @@
       changed();
       renderEditor();
     })));
-    if (ly.colors.source !== "white") {
+    if (meta.own_colors) {
+      c.appendChild(el("p", {"class": "bw-caption"}, meta.own_colors));
+    } else if (ly.colors.source !== "white") {
       c.appendChild(field("Colour mode", select(E.meta.color_modes.map(function (x) { return [x, MODE_NAMES[x] || x]; }), ly.colors.mode, function (v) {
         ly.colors.mode = v; changed();
       })));

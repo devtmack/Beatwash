@@ -1,4 +1,4 @@
-{"t":"hello","v":1,"started":"2026-12-01T07:43:05"}
+{"t":"hello","v":1,"started":"2026-12-01T19:40:45"}
 {"t":"track","at":0.0,"track":{"title":"Synthetic deep track","artist":"Beatwash tests","key":"9B","deck":"sim","mood":"low","genre":"","bpm":0.0,"intensity":null,"track_id":""},"phrases":[["intro",0.0,32.0,28.0],["groove",32.0,48.0,76.0],["break",80.0,16.0,92.0],["drop",96.0,48.0,140.0],["outro",144.0,16.0,null]]}
 {"t":"m","at":0.0,"src":"sim","deck":"sim","playing":true,"bpm":118.0,"beat":0.0,"bpb":4,"energy":0.35,"kick":0.35,"section":"intro","section_start":0.0,"section_beats":32.0,"conf":1.0,"fill":false,"live_audio":false}
 {"t":"scene","at":0.0,"section":"intro","layers":["wash","chase"],"name":"","intensity":0.3,"transition":""}
