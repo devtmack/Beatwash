@@ -20,6 +20,7 @@ from typing import Dict, List, Optional
 from ..render import LightState
 from ..show import Source
 from .effects import Ctx, Layer, apply_layers, hex_rgb, part_names, split_parts, strobe_active
+from .intensity import SOFT_BELOW, label as intensity_label, score as intensity_score
 from .keys import key_palette
 from .music import MusicSource, MusicState
 from ..safety import StrobeGuard, max_per_beat
@@ -91,6 +92,9 @@ RECIPES: Dict[str, List[List[Layer]]] = {
          L("odd_even", {"beats": 0.5, "part": "a"}), L("pulse", {"depth": 0.6, "part": "b"})],
         [L("split", {"bars": 1}), L("chase", {"pattern": "outside_in", "beats": 0.5, "floor": 0.2, "part": "a"}),
          L("punch", {"floor": 0.3, "part": "b"})],
+        # gentler drops, for soft tracks (vocal, deep, slow)
+        [L("wash", {"bars": 2}), L("wave", {"pattern": "center_out", "bars": 1}), L("pulse", {"depth": 0.35})],
+        [L("spread", {"beats": 4}), L("pulse", {"depth": 0.3}), L("breathe", {"bars": 2, "depth": 0.3, "part": "b"})],
     ],
     "break": [
         [L("snap"), L("wash", {"bars": 4}), L("wave", {"pattern": "center_out", "bars": 4}),
@@ -108,6 +112,16 @@ RECIPES: Dict[str, List[List[Layer]]] = {
         [L("wash", {"bars": 8}), L("breathe", {"bars": 4, "depth": 0.5})],
     ],
 }
+# How harsh each recipe is (0 soft .. 1 harsh), in RECIPES order. Scene choice prefers
+# recipes near the track's intensity; sections not listed pick from all of theirs.
+HARDNESS: Dict[str, List[float]] = {
+    "groove": [0.45, 0.6, 0.5, 0.35, 0.7, 0.5, 0.55, 0.4],
+    "drop": [0.6, 0.75, 0.8, 0.7, 0.9, 0.7, 0.65, 0.75, 0.8, 0.25, 0.3],
+}
+NEAR = 0.3                  # how far from the track's intensity a recipe may be
+# Intensity a track needs (in Auto) before builds strobe, and before drops get the extra strobe.
+BUILD_STROBE_FROM = 0.45
+PEAK_FROM = 0.65
 # Laid over the running scene during a rekordbox drum fill. Into a drop it gets harder.
 FILL = [L("chase", {"pattern": "random", "beats": 0.25, "floor": 0.3, "tail": 0.0})]
 FILL_INTO_DROP = [L("chase", {"pattern": "left_to_right", "beats": 0.25, "floor": 0.2}),
@@ -125,6 +139,7 @@ class Scene:
     seed: int
     beat0: float
     accent: str = ""          # "uv" or "amber" accent for fixtures that have it
+    intensity: float = 0.5    # the track's intensity when the scene was chosen
 
 
 @dataclass
@@ -257,23 +272,42 @@ class LiveEngine(Source):
             return random.Random(zlib.crc32(f"{t.title}|{t.artist}|{section}|{int(beat)}".encode()))
         return self.rng
 
+    def intensity(self, m: Optional[MusicState] = None) -> float:
+        """How hard the playing track should be lit, 0..1 (see engine.intensity). Tracks
+        from the XDJ come scored from their analysis; anything else is scored from what is
+        known (mood, BPM)."""
+        m = m or self.music
+        if not m.playing:
+            return 0.5
+        t = m.track
+        if t.intensity is not None:
+            return t.intensity
+        return intensity_score(t.mood, t.bpm or m.bpm, t.genre).score
+
     def _choose(self, section: str, beat: float) -> Scene:
         options = RECIPES.get(section) or RECIPES["groove"]
+        level = self.intensity()
+        hard = HARDNESS.get(section)
+        idxs = list(range(len(options)))
+        if hard and len(hard) == len(options):
+            near = [i for i in idxs if abs(hard[i] - level) <= NEAR]
+            idxs = near if len(near) >= 2 else sorted(idxs, key=lambda i: abs(hard[i] - level))[:2]
         last = self._last_recipe.get(section)
-        idxs = [i for i in range(len(options)) if i != last] or [0]
+        idxs = [i for i in idxs if i != last] or idxs
         rng = self._scene_rng(section, beat)
         i = rng.choice(idxs)
         self._last_recipe[section] = i
         layers = list(options[i])
         mode = self.settings.energy
-        mood = self.music.track.mood if self.music.playing else ""
-        # rekordbox's mid/low mood tracks (vocal, deeper) don't get the peak extras in auto.
-        if mode == "peak" or (mode == "auto" and self.music.energy > 0.85 and mood in ("", "high")):
+        # Strobes follow the energy knob first, then the track: Peak always, Chill never,
+        # Auto (and Groove, a notch stricter) only for tracks hard enough to take them.
+        if mode == "peak" or (mode == "auto" and level >= PEAK_FROM):
             layers += PEAK_EXTRAS.get(section, [])
-        if mode == "chill":
-            layers = [ly for ly in layers if ly.effect not in ("strobe_ramp", "random_strobe", "strobe")]
+        build_from = {"auto": BUILD_STROBE_FROM, "groove": 0.6, "peak": 0.0}.get(mode, 2.0)
+        if level < build_from:
+            layers = [ly for ly in layers if ly.effect not in STROBE_EFFECTS]
         accent = "uv" if section == "break" else ("amber" if section == "intro" else "")
-        return Scene(section, layers, rng.randrange(1 << 30), float(int(beat)), accent)
+        return Scene(section, layers, rng.randrange(1 << 30), float(int(beat)), accent, level)
 
     def _maybe_new_scene(self, m: MusicState, section: str) -> None:
         if self.settings.hold and self.scene:
@@ -332,14 +366,15 @@ class LiveEngine(Source):
             colors, levels = apply_layers(ctx, layers)
             colors, levels = self._crossfade(ctx, m, colors, levels)
 
-            # Drop hit: a white flash on the first beat of a drop.
+            # Drop hit: a white flash on the first beat of a drop (a colour hit on soft tracks).
             if section == "drop" and 0 <= m.beat - m.section_start < 1 and not self.settings.hold:
                 k = 1 - (m.beat - m.section_start)
-                colors = [(1.0, 1.0, 1.0)] * n
-                levels = [max(lv, k) for lv in levels]
+                soft = self.scene.intensity < SOFT_BELOW
+                colors = [palette[0] if soft else (1.0, 1.0, 1.0)] * n
+                levels = [max(lv, k * (0.8 if soft else 1.0)) for lv in levels]
 
             mode = self.settings.energy
-            scale = {"chill": 0.6, "groove": 0.85, "peak": 1.0, "auto": 1.0}[mode]
+            scale = {"chill": 0.6, "groove": 0.85, "peak": 1.0, "auto": 0.8 + 0.2 * self.scene.intensity}[mode]
             out = {}
             for f, c, lv in zip(order, colors, levels):
                 st = LightState(intensity=max(0.0, min(1.0, lv * scale)), color=c)
@@ -433,7 +468,9 @@ class LiveEngine(Source):
             return []
         if section == "build" or self.settings.energy == "chill":
             return []           # builds already climb; chill stays calm
-        return FILL_INTO_DROP if m.next_section == "drop" else FILL
+        level = self.scene.intensity if self.scene is not None else self.intensity(m)
+        hard = self.settings.energy == "peak" or level >= BUILD_STROBE_FROM
+        return FILL_INTO_DROP if m.next_section == "drop" and hard else FILL
 
     def describe(self) -> dict:
         m = self.music
@@ -448,4 +485,16 @@ class LiveEngine(Source):
             "palette": ["#%02x%02x%02x" % tuple(int(round(c * 255)) for c in rgb) for rgb in self.palette(m)],
             "settings": vars(self.settings),
             "safety": self.guard.describe(time.monotonic()),
+            "intensity": self._describe_intensity(m),
         }
+
+    def _describe_intensity(self, m: MusicState) -> dict:
+        level = self.intensity(m)
+        why = list(m.track.intensity_why) if m.playing and m.track.intensity is not None else []
+        if m.playing and not why:
+            why = [w for w in (f"rekordbox mood {m.track.mood}" if m.track.mood else "",
+                               f"{(m.track.bpm or m.bpm):.0f} BPM" if (m.track.bpm or m.bpm) else "") if w]
+        mode = self.settings.energy
+        strobes = mode == "peak" or (mode == "auto" and level >= BUILD_STROBE_FROM) or (mode == "groove" and level >= 0.6)
+        return {"score": round(level, 2), "label": intensity_label(level), "why": why,
+                "strobes": strobes, "drop_strobe": mode == "peak" or (mode == "auto" and level >= PEAK_FROM)}

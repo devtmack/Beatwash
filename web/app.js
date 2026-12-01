@@ -734,13 +734,20 @@
     $("t-artist").textContent = playing ? [m.track.artist, m.track.deck ? "deck " + m.track.deck : "", m.track.mood ? m.track.mood + " mood" : ""].filter(Boolean).join(" · ") : "Playing a slow idle look until music starts";
     $("t-bpm").textContent = m.bpm ? m.bpm.toFixed(1) : "–";
     $("t-key").textContent = m.track.key || "–";
+    var it = src.intensity, fb = $("t-feelbox");
+    if (it && playing) {
+      $("t-feel").textContent = it.label;
+      fb.dataset.l = it.label;
+      fb.title = "Lighting intensity " + Math.round(it.score * 100) + "/100" + (it.why.length ? " from " + it.why.join(", ") : "") + ". The Energy setting overrides it.";
+    } else { $("t-feel").textContent = "–"; fb.title = ""; delete fb.dataset.l; }
+    var strobeNote = it && playing ? (it.drop_strobe ? "Strobes on builds and drops" : (it.strobes ? "Strobes on builds" : "No strobes for this track")) + " · " : "";
     $("t-sec").textContent = playing ? (SECTION_NAMES[m.section] || m.section) : "Idle";
     if (m.section === "drop" && playing) { $("t-droplabel").textContent = "Drop"; $("t-drop").textContent = "Now"; }
     else { $("t-droplabel").textContent = "Drop in"; $("t-drop").textContent = fmt(m.seconds_to_drop); }
     document.querySelectorAll(".beatrow i").forEach(function (e, i) { e.classList.toggle("on", playing && i === m.beat_in_bar); });
     $("t-pos").textContent = playing ? "Bar " + (m.bar + 1) + "." + (m.beat_in_bar + 1) : "";
     var srcName = {xdj: "XDJ-XZ", audio: "sound input", file: "music file", sim: "simulated track", none: "nothing"}[src.music_source] || src.music_source;
-    $("t-src").textContent = (m.in_fill && playing ? "Fill · " : "") + "Following " + srcName + (m.live_audio ? " + sound input" : "") + (m.source === "audio" || m.source === "file" ? (m.confidence > 0.6 ? ", locked" : ", finding the beat") : "");
+    $("t-src").textContent = (m.in_fill && playing ? "Fill · " : "") + strobeNote + "Following " + srcName + (m.live_audio ? " + sound input" : "") + (m.source === "audio" || m.source === "file" ? (m.confidence > 0.6 ? ", locked" : ", finding the beat") : "");
     if (src.palette) {
       var kc = document.querySelectorAll("#keylook .chips i");
       src.palette.forEach(function (c, i) { if (kc[i]) kc[i].style.background = c; });
