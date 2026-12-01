@@ -265,7 +265,7 @@ def convert(xml_text: str, source_path: str = "") -> dict:
             base_of[name] = {"Pan": "PositionPan", "Tilt": "PositionTilt"}.get(gt) or \
                 ("Intensity" + colour if colour in _COLORS else "IntensityDimmer")
 
-    modes = []
+    modes: List[Dict[str, Any]] = []
     used = set()
     for m in root.findall("Mode"):
         slots = sorted(m.findall("Channel"), key=lambda e: int(e.get("Number", 0)))
@@ -288,7 +288,11 @@ def convert(xml_text: str, source_path: str = "") -> dict:
             idx = [i for i in idx if i < len(names)]
             if idx:
                 heads.append(idx)
-        mode = {"name": m.get("Name") or f"{len(names)}ch", "channels": names}
+        name = m.get("Name") or f"{len(names)}ch"
+        taken = {md["name"] for md in modes}
+        if name in taken:       # a second mode with the same name could never be picked
+            name = next(f"{name} ({i})" for i in range(2, 99) if f"{name} ({i})" not in taken)
+        mode = {"name": name, "channels": names}
         mode["shortName"] = mode["name"]
         if len(heads) > 1:
             mode["heads"] = heads
@@ -331,6 +335,18 @@ def convert(xml_text: str, source_path: str = "") -> dict:
         b = phys.find("Bulb")
         if b is not None and b.get("Type"):
             physical["bulb"] = {"type": b.get("Type")}
+        f = phys.find("Focus")
+        if f is not None:       # how far a moving head or scanner turns: aiming needs it
+            focus: Dict[str, Any] = {}
+            for attr, key in (("PanMax", "panMax"), ("TiltMax", "tiltMax")):
+                try:
+                    v = float(f.get(attr, 0))
+                except ValueError:
+                    continue
+                if v > 0:
+                    focus[key] = int(v) if v.is_integer() else v
+            if focus:
+                physical["focus"] = focus
 
     return {
         "name": model,
