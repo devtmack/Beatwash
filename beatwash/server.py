@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Local web server: the control page, a JSON API, and a WebSocket stream of DMX frames.
 
 The page draws the stage by decoding the exact frames the cable gets, using the same

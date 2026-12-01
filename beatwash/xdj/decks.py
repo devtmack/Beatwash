@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Deck state shared by the real XDJ link and the XDJ simulator, and the logic that
 decides which deck the lights follow."""
 

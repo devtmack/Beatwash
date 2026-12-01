@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Beatwash iPad console: layout only. Every colour, size, face and state comes from
    tokens.css (the design system, DESIGN.md). The one composite not in tokens.css yet is
    the vertical group fader, built here from the same tokens as .bw-fader. */

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Latest-frame transport for network DMX. Socket I/O stays off the show thread."""
 
 import socket

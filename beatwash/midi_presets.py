@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Built-in MIDI layouts and their controller-specific feedback messages."""
 
 from __future__ import annotations

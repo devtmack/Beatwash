@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The XDJ-XZ over Pro DJ Link, built on foursight's reader (same author, MIT).
 
 What it does, per player on the network:

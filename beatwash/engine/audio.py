@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Beat, energy and section tracking from live audio.
 
 Plain numpy, no GPL or non-commercial models, cheap enough to run inside the audio

@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 // Fixture icons: one drawn body per kind of fixture (PAR, LED bar, moving head, laser, ...),
 // used by the Live stage strip, the Patch list and the fixture library. The lit part of each
 // icon has class "lens" and takes its color from the CSS variable --lens, so the Live page

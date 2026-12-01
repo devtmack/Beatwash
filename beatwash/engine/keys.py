@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Colors from the track's musical key.
 
 Keys go round the Camelot wheel (1A..12A minor, 1B..12B major), where neighbours mix

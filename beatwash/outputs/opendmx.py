@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Open DMX style output for plain FTDI USB-DMX cables (DSD Tech SH-RS09B, Enttec Open DMX).
 
 These cables have no processor of their own: the computer has to produce the DMX

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The patch: which fixtures are in the show, where they sit, and their DMX addresses."""
 
 from __future__ import annotations

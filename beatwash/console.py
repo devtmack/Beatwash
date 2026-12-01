@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The iPad console's link to the engine: one WebSocket per tablet, intents in, state out.
 
 How it works, and why:

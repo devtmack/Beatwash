@@ -124,4 +124,9 @@ python -m pytest
 python -m beatwash --sim
 ```
 
-MIT licensed. See LICENSE.
+## Licence
+
+Beatwash is free software: you can use, study, share and change it under the GNU General
+Public License, version 3 or (at your option) any later version. See `LICENSE`. It is not
+for sale and will always be open source. Third-party code, data and fonts keep their own
+licences; see `THIRD_PARTY.md`.

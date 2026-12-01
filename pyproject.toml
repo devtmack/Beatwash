@@ -7,7 +7,7 @@ name = "beatwash"
 dynamic = ["version"]
 description = "Live DMX light shows that build themselves from the music"
 readme = "README.md"
-license = "MIT"
+license = "GPL-3.0-or-later"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.110",
@@ -38,3 +38,6 @@ include = ["beatwash*", "prodj*"]
 
 [tool.setuptools.package-data]
 beatwash = ["profiles/*.json", "presets/midi/*.json", "catalog/fixtures.json.gz", "catalog/NOTICE.md", "catalog/LICENSE-*.txt", "xdj/vendor/LICENSE", "xdj/vendor/*.md"]
+
+[tool.setuptools]
+license-files = ["LICENSE", "THIRD_PARTY.md"]

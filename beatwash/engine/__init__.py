@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The live engine (music in, light states out)."""
 
 from __future__ import annotations

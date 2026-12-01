@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Art-Net 4 ArtDmx and ArtPoll. Art-Net™ Designed by and Copyright Artistic Licence."""
 
 from __future__ import annotations

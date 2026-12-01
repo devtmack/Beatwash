@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Hardware check for the first time the rig is plugged in: ``python -m beatwash.check``.
 
 Walks through the USB-DMX cable, every fixture, the channel assumptions in the fixture

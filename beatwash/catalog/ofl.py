@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Flatten an Open Fixture Library fixture into the plain profile format Beatwash reads.
 
 OFL fixtures can use features the runtime parser doesn't need to know about: fine

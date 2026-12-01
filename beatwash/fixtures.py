@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Fixture profiles: what each DMX channel of a fixture does.
 
 Profiles are stored in a subset of the Open Fixture Library (OFL) JSON format, so

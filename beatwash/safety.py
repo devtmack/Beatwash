@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Guardrails for running with nobody at the desk.
 
 - Flashes never go faster than ``MAX_FLASH_HZ``, whatever the tempo or effect asks for.
