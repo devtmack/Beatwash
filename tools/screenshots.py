@@ -85,12 +85,16 @@ def capture(pg, path: Path) -> None:
 
 def preview_shots(base: str, pg, bases: list, size: str, out: Path) -> list:
     """Open an effect of each base in the editor, preview it on the stage and shoot it."""
+    names = {key: f"{key.replace('_', ' ').capitalize()} preview" for key in bases}
+    with urllib.request.urlopen(base + "/api/my-effects", timeout=5) as r:
+        have = {e["name"] for e in json.loads(r.read())["effects"]}
+    for key, name in names.items():
+        if name not in have:
+            post(base, "/api/my-effects", {"name": name, "layers": [{"base": key}]})
+    pg.reload()                          # the page is already on #effects; reload picks up the list
+    pg.wait_for_timeout(1500)
     shots = []
-    for key in bases:
-        name = f"{key.replace('_', ' ').capitalize()} preview"
-        post(base, "/api/my-effects", {"id": f"shot-{key}", "name": name, "layers": [{"base": key}]})
-        pg.goto(base + PAGES["effects"])
-        pg.wait_for_timeout(1500)
+    for key, name in names.items():
         pg.locator("#fxe-list li", has_text=name).first.click()
         if pg.get_attribute("#fxe-preview", "aria-pressed") != "true":
             pg.click("#fxe-preview")
