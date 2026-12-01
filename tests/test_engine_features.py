@@ -176,3 +176,13 @@ def test_groove_changes_crossfade_but_drops_cut():
     assert 0.3 < c[0] < 0.9                               # between white and the palette color
     eng._set_scene(Scene("drop", [Layer("white"), Layer("full")], 3, 10.0))
     assert eng.fade_from is None
+def test_audio_sections_fill_in_when_track_has_no_phrases():
+    x = MusicState(source="xdj", playing=True, bpm=126, beat=100.5, section="groove")
+    a = MusicState(source="audio", playing=True, bpm=126, beat=40.5, section="drop", section_start=36.0)
+    eng = LiveEngine({"xdj": Fixed(x), "audio": Fixed(a, "audio")}, seed=1)
+    m = eng.pick_music(0.0)
+    assert m.section == "drop" and m.section_start == 96.0
+    x2 = MusicState(source="xdj", playing=True, bpm=126, beat=10, phrases=[Phrase("intro", 0, 64)])
+    place_in_phrases(x2)
+    eng2 = LiveEngine({"xdj": Fixed(x2), "audio": Fixed(a, "audio")}, seed=1)
+    assert eng2.pick_music(0.0).section == "intro"       # rekordbox phrases win when there are some

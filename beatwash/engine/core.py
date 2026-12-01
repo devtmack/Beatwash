@@ -198,6 +198,12 @@ class LiveEngine(Source):
         m.live_audio = True
         m.energy = 0.5 * m.energy + 0.5 * a.energy
         m.kick = a.kick
+        if not m.phrases and a.section in ("build", "drop", "break"):
+            # Track without rekordbox phrase analysis: take breaks, builds and drops from
+            # what the room hears, timed in the XDJ's beats.
+            m.section = a.section
+            m.section_start = float(int(m.beat - (a.beat - a.section_start)))
+            m.section_beats = 0.0
 
     def _pick_music(self, now: float) -> MusicState:
         want = self.settings.music
