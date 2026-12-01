@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .catalog import Catalog, profile_key
+from .console import ConsoleHub
 from .fixtures import parse_profile
 from .outputs import list_serial_ports
 from .patch import Patch, PatchedFixture
@@ -46,6 +47,8 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             return HTMLResponse(NOT_ALLOWED, status_code=403)
         return await call_next(request)
     catalog = catalog or Catalog()
+    hub = ConsoleHub(engine)
+    app.state.console = hub
     sources = {"idle": Idle, "test": TestPattern}
     sources.update(extra_sources or {})
 
@@ -104,6 +107,10 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     @app.get("/")
     def index():
         return FileResponse(WEB_DIR / "index.html")
+
+    @app.get("/console")
+    def console_page():
+        return FileResponse(WEB_DIR / "console.html")
 
     app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
 
@@ -312,5 +319,109 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
                 await asyncio.sleep(1 / 25)
         except (WebSocketDisconnect, RuntimeError):
             pass
+
+    # ------------------------------------------------------------------ iPad console
+    def console_static() -> dict:
+        from .console import COLOURS
+        d = {"t": "hello", "colours": COLOURS, "engine": engine is not None}
+        if engine is not None:
+            from .engine import ENERGY_MODES, KEY_LOOK, LOOKS, SPEEDS
+            d.update(looks=LOOKS, key_look=KEY_LOOK, energy_modes=list(ENERGY_MODES), speeds=list(SPEEDS))
+        return d
+
+    def console_state(cid: int) -> dict:
+        lib = show.library
+        out = getattr(engine, "last_out", {}) if engine is not None else {}
+        fixtures, groups = [], {}
+        hazards = {"fog": False, "laser": False}
+        for f in show.patch.ordered():
+            try:
+                hz = lib.get(f.profile).hazard
+            except KeyError:
+                hz = ""
+            if hz:                      # fog and lasers have their own arm keys, not faders
+                hazards[hz] = True
+                continue
+            st = out.get(f.id)
+            lv = st.intensity if st is not None else 0.0
+            if show.killed:
+                lv = 0.0
+            lv *= show.master
+            rgb = st.color if st is not None else (0.0, 0.0, 0.0)
+            fixtures.append({"id": f.id, "name": f.name, "level": round(lv, 3),
+                             "rgb": "#%02x%02x%02x" % tuple(int(round(max(0.0, min(1.0, c)) * 255)) for c in rgb)})
+            for g in f.groups:
+                groups.setdefault(g, []).append(lv)
+        d = {"t": "state", "killed": show.killed, "master": show.master, "fixtures": fixtures,
+             "groups": [{"name": g, "level": round(sum(v) / len(v), 3)} for g, v in groups.items()],
+             "hazards": hazards, "source": show.source.name, "clients": hub.describe(cid), "engine": None}
+        if engine is not None:
+            e = engine.describe()
+            d["engine"] = {k: e[k] for k in ("music", "music_source", "scene", "palette", "settings",
+                                             "safety", "fog", "laser", "intensity")}
+            mus = d["engine"]["music"] = dict(e["music"])
+            mus["phrases"] = [[p["section"], p["start_beat"], p["beats"]] for p in mus.get("phrases", [])]
+        return d
+
+    def console_command(cid: int, msg: dict) -> dict:
+        t = msg.get("t")
+        if t == "hold":
+            hub.hold(cid, str(msg.get("key", "")), bool(msg.get("on")))
+            return {}
+        if t == "kill":
+            show.killed = bool(msg.get("on", True))
+            return {}
+        if t == "master":
+            show.master = max(0.0, min(1.0, float(msg.get("value", 1.0))))
+            return {}
+        if t == "set":
+            if engine is None:
+                raise ValueError("The live engine isn't running")
+            from .controls import change_engine
+            change_engine(engine, dict(msg.get("data") or {}))
+            return {}
+        raise ValueError(f"Unknown message {t!r}")
+
+    @app.websocket("/ws/console")
+    async def ws_console(sock: WebSocket):
+        host = sock.client.host if sock.client else None
+        if not remote.permits(host):
+            await sock.close(code=1008)
+            return
+        await sock.accept()
+        me = hub.join(host or "")
+        await sock.send_json({**console_static(), "you": me.id})
+
+        async def push():
+            while True:
+                if not remote.permits(host):
+                    await sock.close(code=1008)
+                    return
+                hub.sweep()
+                await sock.send_json(console_state(me.id))
+                await asyncio.sleep(1 / 20)
+
+        pusher = asyncio.create_task(push())
+        try:
+            while True:
+                msg = await sock.receive_json()
+                hub.seen(me.id)
+                if not isinstance(msg, dict):
+                    continue
+                if msg.get("t") == "ping":
+                    await sock.send_json({"t": "pong", "c": msg.get("c")})
+                    continue
+                seq = msg.get("seq")
+                try:
+                    console_command(me.id, msg)
+                    if seq is not None:
+                        await sock.send_json({"t": "ack", "seq": seq, "ok": True})
+                except (ValueError, TypeError) as e:
+                    await sock.send_json({"t": "ack", "seq": seq, "ok": False, "error": str(e)})
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            pusher.cancel()
+            hub.leave(me.id)
 
     return app

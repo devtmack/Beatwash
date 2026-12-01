@@ -28,9 +28,38 @@ def change_engine(engine, data: dict) -> dict:
         if data["laser"] and not data.get("confirm_above_heads"):
             raise ValueError("Confirm the lasers are mounted above head height first")
         st.laser = bool(data["laser"])
+    if "color" in data:
+        st.color = _color(data["color"])
+    if "groups" in data:
+        if not isinstance(data["groups"], dict):
+            raise ValueError("groups must map a group name to a level")
+        levels = dict(st.groups)
+        for g, v in data["groups"].items():
+            v = max(0.0, min(1.0, float(v)))
+            if v >= 1.0:
+                levels.pop(str(g), None)
+            else:
+                levels[str(g)] = round(v, 3)
+        st.groups = levels
+    if "flash_groups" in data:
+        st.flash_groups = [str(g) for g in (data["flash_groups"] or [])]
     if data.get("fog_now"):
         engine.fog_now()
     if data.get("next_scene") and engine.scene:
         engine.scene = None     # the next tick picks a fresh scene
     engine.save_settings()
     return vars(st)
+
+
+def _color(v) -> str:
+    """A colour override: "" (follow the look) or #rrggbb."""
+    v = (v or "").strip().lower()
+    if not v:
+        return ""
+    if len(v) == 7 and v[0] == "#":
+        try:
+            int(v[1:], 16)
+            return v
+        except ValueError:
+            pass
+    raise ValueError(f"Colour must look like #ff2200, not {v!r}")

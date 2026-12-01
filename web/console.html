@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Beatwash">
+<title>Beatwash Console</title>
+<link rel="manifest" href="/web/console.webmanifest">
+<link rel="icon" href="/web/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/web/apple-touch-icon.png">
+<link rel="stylesheet" href="/web/console.css">
+</head>
+<body>
+<div class="desk" id="desk">
+
+  <header class="hd">
+    <a class="logo" href="/#live" title="Full control page"><img src="/web/icon.svg" alt="" width="22" height="22"><span>Beatwash</span></a>
+    <div class="trk">
+      <div class="ttl" id="ttl">Waiting for music</div>
+      <div class="art" id="art"></div>
+    </div>
+    <div class="rd sec"><small>Section</small><b id="sec">–</b></div>
+    <div class="rd bar"><small>Bar</small><b id="bar">–</b><span class="beats" id="beats"><i></i><i></i><i></i><i></i></span></div>
+    <div class="rd drop"><small id="droplbl">Drop in</small><b id="drop">–</b></div>
+    <div class="rd bpm"><small>BPM</small><b id="bpm">–</b></div>
+    <div class="rd tkey"><small>Key</small><b id="key">–</b></div>
+    <div class="rd link" id="link"><small>Link</small><b><i class="lamp" id="lamp"></i><span id="rtt">–</span></b><span class="who" id="who"></span></div>
+    <button class="key lockkey" id="lock" data-led="amber"><span class="lg">Lock</span><span class="fill"></span></button>
+  </header>
+
+  <div class="phr" id="phr" aria-hidden="true"><i class="ph" id="playhead"></i></div>
+
+  <div class="out">
+    <small>Output</small>
+    <div class="fx" id="fixtures"></div>
+    <div class="scene"><small>Running</small><span id="scene">–</span></div>
+  </div>
+
+  <main class="wing">
+    <section class="blk looks-blk">
+      <h2>Looks</h2>
+      <div class="looks" id="looks"></div>
+      <h2>Colour override <span class="aside" id="colnote">Off · the look picks colours</span></h2>
+      <div class="cols" id="colours"></div>
+      <h2>Energy</h2>
+      <div class="row4" id="energy"></div>
+      <h2>Speed</h2>
+      <div class="row3" id="speed"></div>
+    </section>
+
+    <section class="blk faders-blk">
+      <h2>Groups <span class="aside">Fader sets the level, Flash goes full white</span></h2>
+      <div class="faders" id="faders"></div>
+    </section>
+
+    <section class="blk perf-blk">
+      <h2>Perform</h2>
+      <div class="perf">
+        <button class="key big" id="flash" data-hold="flash" data-led="white"><span class="lg">Flash</span><span class="sub">Hold</span></button>
+        <button class="key big" id="strobe" data-hold="strobe" data-led="white"><span class="lg">Strobe</span><span class="sub">Hold</span></button>
+        <button class="key big" id="holdlook" data-led="amber"><span class="lg">Hold look</span><span class="sub">Latch</span></button>
+        <button class="key big" id="next" data-led="white"><span class="lg">Next scene</span><span class="sub">Press</span></button>
+      </div>
+      <h2>Effects <span class="aside" id="fxnote"></span></h2>
+      <div class="haz" id="fogrow">
+        <span class="hzn">Fog</span>
+        <button class="key" id="fogarm" data-led="amber"><span class="lg">Arm</span></button>
+        <button class="key" id="fognow" data-led="white"><span class="lg">Burst</span></button>
+        <span class="hzs" id="fogstat">Off</span>
+      </div>
+      <div class="haz" id="laserrow">
+        <span class="hzn">Laser</span>
+        <button class="key" id="laserarm" data-led="red"><span class="lg">Arm</span></button>
+        <span class="hzs wide" id="laserstat">Off</span>
+      </div>
+      <div class="confirm" id="laserconfirm" hidden>
+        <p>Arm only if every laser is mounted above head height and can't reach anyone's eyes.</p>
+        <div class="row2">
+          <button class="key" id="laseryes" data-led="red"><span class="lg">Above heads · Arm</span></button>
+          <button class="key" id="laserno"><span class="lg">Cancel</span></button>
+        </div>
+      </div>
+      <button class="key kill" id="kill"><span class="lg" id="killlg">Kill all</span><span class="sub" id="killsub">Every light off</span><span class="fill"></span></button>
+    </section>
+  </main>
+
+  <div class="lockcover" id="lockcover" hidden><span>Locked. Hold Lock to unlock. Kill still works.</span></div>
+  <div class="nolink" id="nolink" hidden>
+    <b>No link to Beatwash</b>
+    <span>The lights keep running on the laptop. Reconnecting…</span>
+  </div>
+  <div class="toast" id="toast" hidden></div>
+</div>
+<script src="/web/console.js"></script>
+</body>
+</html>
