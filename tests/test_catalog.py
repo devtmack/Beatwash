@@ -73,12 +73,18 @@ def test_search_finds_tylers_par(cat):
     assert any(10 in [m["channels"] for m in r["modes"]] for r in res)
 
 
+MULTI_PART_LASER_BARS = {"ofl:chauvet-dj/gigbar-2", "qlc:Eurolite/Eurolite-LED-KLS-Laser-Bar-FX-Light-Set"}
+
+
 def test_search_by_channel_count_and_category(cat):
     res = cat.search("10ch", category="Color Changer", limit=500)["results"]
     assert res and all(any(m["channels"] == 10 for m in r["modes"]) for r in res)
     assert all("Color Changer" in r["categories"] for r in res)
     lasers = cat.search("", category="Laser", limit=500)["results"]
-    assert len(lasers) > 20 and all(r["hazard"] == "laser" for r in lasers)
+    # Every "Laser" fixture is a laser hazard, except multi-part bars (a GigBAR 2) whose
+    # lights Beatwash drives while it holds their built-in laser off.
+    assert len(lasers) > 20 and all(r["hazard"] == "laser" for r in lasers
+                                    if r["id"] not in MULTI_PART_LASER_BARS)
 
 
 def test_search_ignores_punctuation(cat):

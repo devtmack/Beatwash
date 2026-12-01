@@ -168,6 +168,12 @@ explicit approval in writing.
    (`confirm_above_heads` in the API). Arming is never saved and lapses after
    `LASER_ARM_MAX_S` = 6 h. Lasers only switch into their own sound-active mode during
    drops, and only while the master is at or above 0.05.
+4b. **Lasers built into multi-part fixtures stay off.** A GigBAR-style bar (PARs, derbies,
+   strobes and a laser on one fixture, `Profile.laser_part`) is driven like a light only in
+   a mode where its lights have their own colour channels and nothing can start a built-in
+   show (`Profile.part_mode_safe`); its laser channels are always rendered at their off
+   value (`render._render_parts`), and any other mode is held dark in `Show.compute`. Any
+   other fixture with a laser channel is a `laser` hazard.
 5. **Venue files never carry arming or momentary state.** `venues.clean_engine` keeps only
    look, energy, speed, fills and group levels; cues keep cue and playback setup but never
    what's running; loading a venue never clears Kill.

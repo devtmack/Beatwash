@@ -3,10 +3,11 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Dict, Optional
 
-from .fixtures import Channel, Mode, hz_of
+from .fixtures import LASER_KEY, STROBE_PANEL_KEY, Channel, Mode, hz_of
 
 
 def _clamp(x: float) -> float:
@@ -59,7 +60,9 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
         r = g = b = 0.0
         s = LightState(0.0, (0.0, 0.0, 0.0), 0.0, 0.0, 0.0, 0.0, s.pan, s.tilt, s.fog, s.extra)
     w = _clamp(s.white)
-    if pull_white and mode.has("white"):
+    # A strobe panel's white channel isn't the fixture's white emitter (GigBAR-style bars).
+    if pull_white and any(c.role == "white" and not STROBE_PANEL_KEY.search(c.key) and not LASER_KEY.search(c.key)
+                          for c in mode.channels):
         common = min(r, g, b)
         r, g, b = r - common, g - common, b - common
         w = _clamp(w + common)
@@ -106,7 +109,28 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
             out[i] = fine[ch.fine_of] & 0xFF
     if len(mode.pixels) > 1:
         _render_pixels(mode, s, out, pull_white)
+    if len(mode.pixels) > 1 or any(LASER_KEY.search(c.key) for c in mode.channels):
+        _render_parts(mode, s, out)
     return bytes(out)
+
+
+def _off_value(ch) -> int:
+    off = next((r for r in ch.ranges if r.kind == "NoFunction" or
+                re.search(r"\boff\b|blackout|no strobe|stop", f"{r.detail} {r.comment}", re.I)), None)
+    return off.lo if off else 0
+
+
+def _render_parts(mode: Mode, s: LightState, out: bytearray) -> None:
+    """Multi-part fixtures (GigBAR-style bars): a built-in laser is always held off, and a
+    strobe panel lights only with the white (or UV) in the look, at the fixture's level."""
+    level = _clamp(s.intensity)
+    white = _clamp(_clamp(s.white) + min(_clamp(c) for c in s.color)) if level > 0 else 0.0
+    for i, ch in enumerate(mode.channels):
+        if LASER_KEY.search(ch.key):
+            out[i] = _off_value(ch)
+        elif STROBE_PANEL_KEY.search(ch.key) and ch.role in ("intensity", "white", "uv"):
+            v = _clamp(s.uv) if re.search(r"\buv\b", ch.key, re.I) else white
+            out[i] = _byte(v * level)
 
 
 def _render_pixels(mode, state, out, pull_white):
