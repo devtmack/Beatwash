@@ -60,13 +60,12 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
         r = g = b = 0.0
         s = LightState(0.0, (0.0, 0.0, 0.0), 0.0, 0.0, 0.0, 0.0, s.pan, s.tilt, s.fog, s.extra)
     w = _clamp(s.white)
-    # A strobe panel's white channel isn't the fixture's white emitter (GigBAR-style bars).
-    if pull_white and any(c.role == "white" and not STROBE_PANEL_KEY.search(c.key) and not LASER_KEY.search(c.key)
-                          for c in mode.channels):
+    plan = _plan(mode)
+    if pull_white and plan.white_emitter:
         common = min(r, g, b)
         r, g, b = r - common, g - common, b - common
         w = _clamp(w + common)
-    has_master = any(c.role == "intensity" and not _part_dimmer(mode, c) for c in mode.channels)
+    has_master = plan.has_master
     level = _clamp(s.intensity)
     scale = 1.0 if has_master else level
     colors = {"red": r, "green": g, "blue": b, "white": w,
@@ -75,8 +74,8 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
               "cyan": 1 - r, "magenta": 1 - g, "yellow": 1 - b, "lime": 0.0}
     out = bytearray(mode.footprint)
     fine: dict = {}    # coarse channel key -> 16-bit value, for its fine channel
-    has_fine = {c.fine_of for c in mode.channels if c.fine_of}
-    mixes = any(mode.has(c) for c in ("red", "green", "blue", "cyan", "magenta", "yellow"))
+    has_fine = plan.has_fine
+    mixes = plan.mixes
     for i, ch in enumerate(mode.channels):
         role = ch.role
         if role == "intensity":
@@ -88,7 +87,7 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
         elif role in ("intensity_fine", "pan_fine", "tilt_fine"):
             out[i] = 0     # filled in below, once the coarse channel is known
         elif role == "color_wheel":
-            out[i] = ch.default if mixes and not _own_wheel(mode, ch) else _wheel_value(ch, (r, g, b), w)
+            out[i] = ch.default if mixes and i not in plan.own_wheels else _wheel_value(ch, (r, g, b), w)
         elif role in colors:
             v = colors[role]
             if role in ("cyan", "magenta", "yellow"):
@@ -104,15 +103,62 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
             out[i] = _byte(s.extra[ch.key])
         else:
             out[i] = ch.default
-    for i, ch in enumerate(mode.channels):
-        if ch.role.endswith("_fine") and ch.fine_of in fine:
+    for i, ch in plan.fines:
+        if ch.fine_of in fine:
             out[i] = fine[ch.fine_of] & 0xFF
     if len(mode.pixels) > 1:
         _render_pixels(mode, s, out, pull_white)
-    if len(mode.pixels) > 1 or any(LASER_KEY.search(c.key) or DERBY_KEY.search(c.key) or
-                                   STROBE_PATTERN_KEY.search(c.key) for c in mode.channels):
+    if plan.parts:
         _render_parts(mode, s, out)
     return bytes(out)
+
+
+class _Plan:
+    """What render_mode needs to know about a mode's channels that never changes once the
+    profile is loaded, worked out on its first frame instead of on every frame."""
+    __slots__ = ("white_emitter", "has_master", "has_fine", "mixes", "own_wheels", "fines", "parts",
+                 "laser_can_stop_strobing", "part_channels")
+
+    def __init__(self, mode: Mode) -> None:
+        chans = mode.channels
+        # A strobe panel's white channel isn't the fixture's white emitter (GigBAR-style bars).
+        self.white_emitter = any(c.role == "white" and not STROBE_PANEL_KEY.search(c.key)
+                                 and not LASER_KEY.search(c.key) for c in chans)
+        self.has_master = any(c.role == "intensity" and not _part_dimmer(mode, c) for c in chans)
+        self.has_fine = frozenset(c.fine_of for c in chans if c.fine_of)
+        self.mixes = any(mode.has(c) for c in ("red", "green", "blue", "cyan", "magenta", "yellow"))
+        self.own_wheels = frozenset(i for i, c in enumerate(chans) if c.role == "color_wheel" and _own_wheel(mode, c))
+        self.fines = tuple((i, c) for i, c in enumerate(chans) if c.role.endswith("_fine"))
+        self.parts = len(mode.pixels) > 1 or any(LASER_KEY.search(c.key) or DERBY_KEY.search(c.key) or
+                                                 STROBE_PATTERN_KEY.search(c.key) for c in chans)
+        # A laser strobe channel with no "no strobe" range (GigBAR Move+ ILS EU 52/30ch) would
+        # strobe the laser at its slowest: such a laser stays off.
+        self.laser_can_stop_strobing = all(
+            any(r.kind == "NoFunction" or re.search(r"no strobe|\boff\b|blackout", _text(r), re.I) for r in ch.ranges)
+            for ch in chans if LASER_KEY.search(ch.key) and re.search(r"strobe", ch.key, re.I))
+        self.part_channels = tuple((i, c, kind) for i, c in enumerate(chans) if (kind := _part_kind(c)))
+
+
+def _part_kind(ch: Channel) -> str:
+    """Which part of a multi-part fixture a channel drives, for _render_parts."""
+    key = ch.key
+    if LASER_KEY.search(key):
+        return "laser"
+    if STROBE_PATTERN_KEY.search(key):
+        return "pattern"
+    if STROBE_PANEL_KEY.search(key) and not DERBY_KEY.search(key) and ch.role in ("intensity", "white", "uv", "strobe") \
+            and not re.search(r"\bpar|spot|beam|ring|strip|wash", key, re.I):
+        return "uv panel" if re.search(r"\buv\b", key, re.I) else "panel"
+    if DERBY_KEY.search(key) and ch.role in ("program", "generic", "program_speed"):
+        return "derby"
+    return ""
+
+
+def _plan(mode: Mode) -> _Plan:
+    plan = mode.__dict__.get("_render_plan")
+    if plan is None:
+        plan = mode.__dict__["_render_plan"] = _Plan(mode)
+    return plan
 
 
 PART_DIMMER_KEY = re.compile(r"spot|mover|moving head|\bheads?\b|beam|strobe (led|dimmer)|(white|uv) strobe|flash|laser", re.I)
@@ -280,25 +326,18 @@ def _render_parts(mode: Mode, s: LightState, out: bytearray) -> None:
     strobing = s.strobe_hz > 0 or gate
     panel_hz = s.strobe_hz if s.strobe_hz > 0 else (1.0 if gate else 0.0)
     lit = level >= DERBY_ON
-    # A laser strobe channel with no "no strobe" range (GigBAR Move+ ILS EU 52/30ch) would
-    # strobe the laser at its slowest: such a laser stays off.
-    laser_on = s.extra.get(LASER_ON, 0.0) >= 0.5 and all(
-        any(r.kind == "NoFunction" or re.search(r"no strobe|\boff\b|blackout", _text(r), re.I) for r in ch.ranges)
-        for ch in mode.channels if LASER_KEY.search(ch.key) and re.search(r"strobe", ch.key, re.I))
+    plan = _plan(mode)
+    laser_on = s.extra.get(LASER_ON, 0.0) >= 0.5 and plan.laser_can_stop_strobing
     panel_ok = True
-    for i, ch in enumerate(mode.channels):
-        if STROBE_PATTERN_KEY.search(ch.key) and not LASER_KEY.search(ch.key):
+    for i, ch, kind in plan.part_channels:
+        if kind == "pattern":
             out[i], ok = _pattern_value(ch, strobing)
             panel_ok = panel_ok and ok
-    for i, ch in enumerate(mode.channels):
-        key = ch.key
-        if LASER_KEY.search(key):
+    for i, ch, kind in plan.part_channels:
+        if kind == "laser":
             out[i] = _laser_on_value(ch, s.color) if laser_on else _off_value(ch)
-        elif STROBE_PATTERN_KEY.search(key):
-            continue
-        elif STROBE_PANEL_KEY.search(key) and not DERBY_KEY.search(key) and ch.role in ("intensity", "white", "uv", "strobe") \
-                and not re.search(r"\bpar|spot|beam|ring|strip|wash", key, re.I):
-            v = _clamp(s.uv) if re.search(r"\buv\b", key, re.I) else white
+        elif kind in ("panel", "uv panel"):
+            v = _clamp(s.uv) if kind == "uv panel" else white
             v = v * level if panel_ok else 0.0
             dual = _dual_panel_value(ch, v, panel_hz if panel_ok else 0.0)
             if dual is not None:
@@ -307,7 +346,7 @@ def _render_parts(mode: Mode, s: LightState, out: bytearray) -> None:
                 out[i] = _byte(v)
             elif gate and s.strobe_hz <= 0:
                 out[i] = _strobe_value(ch, panel_hz)      # the panel's own speed, slowest
-        elif DERBY_KEY.search(key) and ch.role in ("program", "generic", "program_speed"):
+        elif kind == "derby":
             val = _derby_color_value(ch, s.color, _clamp(s.white), lit)
             if val is None:
                 val = _rotation_value(ch, lit and max(s.color) > 0)

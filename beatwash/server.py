@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import threading
 import time
 from pathlib import Path
@@ -682,6 +683,28 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
                 raise HTTPException(400, str(e))
         return recordings_state() if data else st
 
+    # Every open page gets the same frame message, so it is built once per tick and shared
+    # rather than once per page: a laptop, an iPad and two phones cost one build, not four.
+    frame_cache = {"at": -1.0, "text": ""}
+
+    def frame_text() -> str:
+        now = time.monotonic()
+        if now - frame_cache["at"] >= 1 / 50:
+            frames = show.frames
+            frame_cache["text"] = json.dumps({
+                "t": "frame",
+                "frames": {str(u): base64.b64encode(f).decode() for u, f in frames.items()},
+                "source": show.source.describe(),
+                "killed": show.killed,
+                "preview_only": show.preview_only,
+                "master": show.master,
+                "health": show.health(),
+                "outputs": show.describe_outputs(),
+                "midi": {"learning": midi.learning, "last": midi.last, "ports": len(midi.ports)} if midi else None,
+            }, separators=(",", ":"), ensure_ascii=False)
+            frame_cache["at"] = now
+        return frame_cache["text"]
+
     @app.websocket("/ws")
     async def ws(sock: WebSocket):
         host, token = (sock.client.host if sock.client else None), _token(sock)
@@ -697,18 +720,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
                 if not remote.permits(host, token):        # the device was revoked
                     await sock.close(code=WS_NOT_PAIRED)
                     return
-                frames = show.frames
-                await sock.send_json({
-                    "t": "frame",
-                    "frames": {str(u): base64.b64encode(f).decode() for u, f in frames.items()},
-                    "source": show.source.describe(),
-                    "killed": show.killed,
-                    "preview_only": show.preview_only,
-                    "master": show.master,
-                    "health": show.health(),
-                    "outputs": show.describe_outputs(),
-                    "midi": {"learning": midi.learning, "last": midi.last, "ports": len(midi.ports)} if midi else None,
-                })
+                await sock.send_text(frame_text())
                 await asyncio.sleep(1 / 25)
         except (WebSocketDisconnect, RuntimeError):
             pass

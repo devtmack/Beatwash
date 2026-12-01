@@ -83,6 +83,20 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   simulated time (with link drops) and checks every frame against the strobe and safety
   limits. Its last pass also runs manual cue playbacks (a strobe cue, a moving fader).
   Run it after any engine or safety change.
+- `python tools/bench.py` measures how hard the app works: `Show.compute` time per frame on a
+  48-fixture rig, then the real app (sim, throwaway data folder) with three Live pages and an
+  iPad console open, sampling its CPU, memory, frame-loop rate and DMX rate once a second.
+  Targets: DMX steady at 39 fps or more, under 15% of a 4-core machine, no memory growth.
+  `--check` fails on a miss; CI's `perf` job runs it for two minutes, and
+  `--seconds 7200` is the two-hour soak. Run it before and after any engine, render or
+  `/ws` change and put both numbers in the PR. `health()` carries the loop's own
+  `fps`, `frame_ms` and `worst_ms`.
+- Performance conventions: anything derived only from a loaded profile (a mode's render
+  plan, `Profile.hazard`, `Profile.laser_part`, `Channel.level_range`) is worked out once and
+  cached on the object, because profiles never change after `parse_profile`; build a new
+  profile rather than editing one. `/ws` builds one frame message per tick and shares it
+  between pages. The 3D stage draws at most 60 times a second, stops when hidden, and
+  reuses scratch objects in its frame loop instead of allocating per fixture per frame.
 - `python tools/section_eval.py` measures audio-only section detection (intro, groove,
   build, drop, break, outro) on synthetic tracks with labelled sections, including the
   section maps of the show recordings, and prints per-section accuracy and the tracker's
