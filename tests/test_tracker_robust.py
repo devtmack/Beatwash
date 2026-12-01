@@ -46,3 +46,22 @@ def test_follows_a_new_tempo():
         if t > switch and settled is None and abs(bt.bpm - 128) < 0.3:
             settled = t - switch
     assert settled is not None and settled < 8.0
+
+
+@pytest.mark.parametrize("bpm,noise", [(124, 0.0), (140, 0.1)])
+def test_bar_line_snaps_to_the_drop(bpm, noise):
+    """Start listening mid-bar: the tracker's bar guess is off until the kick comes back
+    after the breakdown, then beat 1 of its bars matches the music's."""
+    audio, labels = synth2(bpm, LAYOUT, noise=noise)
+    skip = 2                                    # join two beats into the track
+    audio = audio[int(skip * 60 / bpm * SR):]
+    bt = BeatTracker()
+    offsets = []
+    for i in range(0, len(audio), HOP):
+        bt.feed(audio[i:i + HOP])
+        t = (i + HOP) / SR
+        true_beat = t * bpm / 60 + skip
+        if i % (HOP * 20) == 0 and labels[min(int(true_beat), len(labels) - 1)] == "drop":
+            offsets.append((round(true_beat) - round(bt.snapshot().beat)) % 4)
+    assert bt.downbeat_known
+    assert offsets.count(0) / len(offsets) > 0.9

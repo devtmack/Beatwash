@@ -75,6 +75,11 @@ class BeatTracker:
         self._bar_energy: List[float] = []
         self._cur_bar = -1
         self._acc = {"low": 0.0, "high": 0.0, "energy": 0.0, "n": 0}
+        self.kick_present = False
+        self._beat_peak = 0.0
+        self._beat_ref = 0.0
+        self._quiet_beats = 0
+        self.downbeat_known = False
         self.lock = threading.Lock()
 
     # ------------------------------------------------------------------ input
@@ -115,7 +120,13 @@ class BeatTracker:
             self.silent_frames = self.silent_frames + 1 if rms < 2e-4 else 0
 
             if self.bpm > 0:
+                # Each beat's window runs from half a beat before it to half a beat after,
+                # so a kick that lands a hair early still counts for its own beat.
+                before = math.floor(self.beat + 0.5)
                 self.beat += self.bpm / 60.0 / FPS
+                self._beat_peak = max(self._beat_peak, low)
+                if math.floor(self.beat + 0.5) != before:
+                    self._end_of_beat(before)
                 self._accumulate_bar(low, high)
             if self.frames - self._last_analysis >= int(FPS / 4):
                 self._last_analysis = self.frames
@@ -206,6 +217,30 @@ class BeatTracker:
             self.bpm += max(-0.2, min(0.2, 2.0 * err))
         else:
             self.beat += 0.25 * err if self.confidence > 0.2 else err
+
+    # ------------------------------------------------------------------ downbeat
+    def _end_of_beat(self, beat: int) -> None:
+        """Called once per beat with that beat's strongest low-band level.
+
+        The tempo tracker knows where beats are but not which one starts the bar. Dance
+        music brings the kick back after a breakdown or build on the first beat of a
+        phrase, so when the kick returns after a gap of a bar or more, that beat becomes
+        beat 1 of a bar. Until the first breakdown the bar line is a guess."""
+        peak, self._beat_peak = self._beat_peak, 0.0
+        self._beat_ref = max(self._beat_ref * 0.995, peak)
+        if self._beat_ref <= 0:
+            return
+        if peak < 0.25 * self._beat_ref:
+            self._quiet_beats += 1
+            return
+        if peak > 0.5 * self._beat_ref and self._quiet_beats >= 4 and self.confidence > 0.3:
+            shift = beat % 4
+            if shift:
+                self.beat -= shift          # whole beats only: the phase stays where it is
+                self._cur_bar = int(math.floor(self.beat)) // 4
+            self.downbeat_known = True
+            self.section_start = float(beat - shift)
+        self._quiet_beats = 0
 
     # ------------------------------------------------------------------ sections
     def _accumulate_bar(self, low: float, high: float) -> None:
