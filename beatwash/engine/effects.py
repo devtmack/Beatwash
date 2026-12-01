@@ -256,6 +256,68 @@ def fade_out(ctx, p):
     return [max(0.05, 1 - ctx.music.section_progress)] * ctx.n
 
 
+@effect("comet", "Comet", "level", "A bright head runs across the rig with a fading tail",
+        pattern="left_to_right", beats=2.0, tail=0.45, floor=0.08)
+def comet(ctx, p):
+    """Continuous, not stepped: the head sits between fixtures as it travels, so it reads
+    as motion on a rig of four as well as forty."""
+    head = (ctx.scene_beat / p["beats"]) % 1.0 * 1.25 - 0.1      # enters and leaves the rig
+    out = []
+    for pos in _order(ctx, p["pattern"]):
+        behind = head - pos
+        if behind < -0.08:
+            v = 0.0
+        elif behind < 0:
+            v = 1 + behind / 0.08                                  # soft leading edge
+        else:
+            v = math.exp(-behind / max(0.01, p["tail"]) * 2.5)
+        out.append(p["floor"] + (1 - p["floor"]) * v)
+    return out
+
+
+@effect("bounce", "Bounce", "level", "A soft spot glides end to end and back, eased at each end",
+        beats=4.0, width=0.3, floor=0.12)
+def bounce(ctx, p):
+    t = (ctx.scene_beat / p["beats"]) % 1.0
+    x = 0.5 - 0.5 * math.cos(2 * math.pi * t)                      # eased ping-pong 0..1..0
+    return [p["floor"] + (1 - p["floor"]) * math.exp(-((pos - x) / p["width"]) ** 2 * 2.5)
+            for pos in _order(ctx, "left_to_right")]
+
+
+@effect("downbeat", "Downbeat accent", "level", "Full on the first beat of each bar, lower on the rest",
+        low=0.55, speed=3.0)
+def downbeat(ctx, p):
+    ph = ctx.music.beat_in_bar + (ctx.beat % 1.0)
+    hit = _decay(ph, p["speed"]) if ph < 1 else 0.0
+    return [p["low"] + (1 - p["low"]) * max(hit, 0.0)] * ctx.n
+
+
+@effect("gradient", "Gradient drift", "color", "Smooth blend of the palette across the rig, drifting slowly",
+        bars=4)
+def gradient(ctx, p):
+    pal = ctx.palette
+    m = len(pal)
+    shift = ctx.scene_beat / (p["bars"] * 4)
+    out = []
+    for pos in _order(ctx, "left_to_right"):
+        u = (pos * (m - 1 if m > 1 else 1) * 0.5 + shift) % m
+        i, f = int(u), u - int(u)
+        f = f * f * (3 - 2 * f)                                    # smoothstep between colours
+        a, b = pal[i % m], pal[(i + 1) % m]
+        out.append(tuple(a[k] + (b[k] - a[k]) * f for k in range(3)))
+    return out
+
+
+@effect("color_chase", "Colour chase", "color", "A second palette colour steps across the rig on the beat",
+        pattern="left_to_right", beats=1.0)
+def color_chase(ctx, p):
+    steps = _steps(ctx, p["pattern"])
+    m = max(steps) + 1 if steps else 1
+    cur = int(ctx.scene_beat / p["beats"]) % m
+    base, hit = ctx.palette[0], ctx.palette[1 % len(ctx.palette)]
+    return [hit if s == cur else base for s in steps]
+
+
 # ============================================================================ gates
 @effect("strobe", "Strobe", "gate", "Fast flashes, in beats", per_beat=4)
 def strobe(ctx, p):
@@ -401,3 +463,9 @@ def apply_layers(ctx: Ctx, layers: Sequence[Layer]):
             gates = [a and b for a, b in zip(gates, vals)]
     levels = [lv if g else 0.0 for lv, g in zip(levels, gates)]
     return colors, levels
+
+
+def order_along(ctx: Ctx, pattern: str) -> List[float]:
+    """Each fixture's place 0..1 along ``pattern`` (left_to_right, right_to_left,
+    center_out, outside_in). Used by scene transitions."""
+    return _order(ctx, pattern)
