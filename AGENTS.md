@@ -322,8 +322,10 @@ effect and fixture files, and Pro DJ Link packets.
 ## Branches, PRs, merging
 
 - Work on a branch and open a PR against `main`. Never push to main directly.
-- Agents merge their own PRs once CI is green on the current head and the PR is
-  mergeable. Tyler doesn't approve each PR. The exceptions are UI restyles, which wait
+- Who merges: outside agents (Duet, ChatGPT, Codex) open PRs and leave them for review;
+  the main Claude reviews and merges them once CI is green on the current head and the PR
+  is mergeable. Claude project threads merge their own PRs once tests pass. Tyler doesn't
+  approve each PR. The exceptions are UI restyles, which wait
   for Tyler's approval of the design specimen, and anything that touches the safety
   invariants.
 - Use merge commits (the repo's history uses "Merge pull request #N").
