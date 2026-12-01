@@ -5,7 +5,9 @@ and not starting twice."""
 from __future__ import annotations
 
 import logging
+import os
 import socket
+import subprocess
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -25,9 +27,36 @@ def setup_logging(folder: Path) -> Path:
     return path
 
 
+def app_data_base() -> Path:
+    """Where Beatwash keeps its settings: %APPDATA% on Windows (or wherever APPDATA points,
+    which tests use), ~/Library/Application Support on macOS, ~/.config elsewhere."""
+    if os.environ.get("APPDATA"):
+        return Path(os.environ["APPDATA"])
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support"
+    return Path.home() / ".config"
+
+
+_caffeinate = None
+
+
 def keep_awake(on: bool = True) -> bool:
-    """Stop Windows from sleeping or blanking the screen while the show runs.
+    """Stop the laptop from sleeping or blanking the screen while the show runs: Windows'
+    execution state, macOS's ``caffeinate`` (tied to this process, so it ends with us).
     Returns False where this isn't supported (other platforms)."""
+    global _caffeinate
+    if sys.platform == "darwin":
+        if _caffeinate is not None:
+            _caffeinate.terminate()
+            _caffeinate = None
+        if not on:
+            return True
+        try:
+            _caffeinate = subprocess.Popen(["caffeinate", "-dimsu", "-w", str(os.getpid())],
+                                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
+        except OSError:
+            return False
     if sys.platform != "win32":
         return False
     try:

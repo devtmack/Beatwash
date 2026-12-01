@@ -6,7 +6,7 @@ it wrong.
 
 ## What Beatwash is
 
-Beatwash is a Windows app that builds DMX light shows live from the music, so a DJ gig
+Beatwash is a Windows and macOS app that builds DMX light shows live from the music, so a DJ gig
 can run with no lighting operator. The owner, Tyler, DJs on a Pioneer XDJ-XZ. Beatwash
 listens to the XDJ-XZ over Pro DJ Link (track, beat grid, phrases, waveform) and to an
 audio input. It picks and layers effects itself and drives the fixtures through a USB-DMX
@@ -33,7 +33,7 @@ cable was due Dec 3), so develop against the simulator.
   - Universe 1.
 - **DJ gear:** Pioneer XDJ-XZ over Pro DJ Link, with the laptop on ethernet. The code
   for this is in `beatwash/xdj/` and is based on Tyler's other project, devtmack/foursight.
-- **Laptop:** Windows. Python 3.12.
+- **Laptop:** Windows. Python 3.12. macOS is supported too, for other DJs (see below).
 - **Coming:** fog machine and lasers (both are already supported, with safety guards),
   the iPad as the main console, and plug-in MIDI controllers (already supported).
 
@@ -55,12 +55,24 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   `__version__` in `beatwash/__init__.py` has no release yet, it tags `v<version>` and
   publishes a GitHub Release with the installer. **Bump `__version__` to ship a new
   installer.** PRs that touch `installer/` get the installer as a workflow artifact.
+- **macOS app:** the same workflow's `mac-app` job builds `Beatwash.app` from the same spec
+  (a `BUNDLE` on macOS, with microphone and local-network prompts in its Info.plist),
+  smoke-tests it and wraps it in `Beatwash-<version>-mac.dmg`; `publish-mac` attaches the
+  .dmg to the version's release. Apple Silicon only (`macos-latest`), and unsigned, so the
+  first launch needs right-click, Open. Signing and notarizing need an Apple Developer
+  account.
+- macOS specifics: settings in `~/Library/Application Support/beatwash`; `caffeinate`
+  keeps the Mac awake; FTDI USB-DMX cables are `/dev/cu.usbserial-*` through Apple's
+  driver (pyserial, `/dev/tty.*` twins skipped); MIDI through python-rtmidi; Pro DJ Link
+  listens on all addresses (macOS and Linux don't deliver broadcasts to a socket bound to
+  one address) and finds the players' card by subnet. The rekordbox reader is Windows-only,
+  so on macOS its music source and its switch on Live are left out.
 - Frozen-build gotcha: code finds `web/` and `shows/` at `Path(__file__).parent.parent`,
   which is the PyInstaller bundle root; the spec copies both there. Any new data folder
   must be added to the spec's `datas`, and any new page to the smoke test.
 - The control page is at `http://127.0.0.1:8765` by default.
-- CI (`.github/workflows/tests.yml`) runs on every PR and every push to main, on Windows
-  and Ubuntu. It runs pytest, then starts the app in sim mode and checks `/api/state` and
+- CI (`.github/workflows/tests.yml`) runs on every PR and every push to main, on Windows,
+  Ubuntu and macOS. It runs pytest, then starts the app in sim mode and checks `/api/state` and
   the `/ws` frame stream.
 - `python tools/soak.py --hours 3` runs the real engine and show loop for hours of
   simulated time (with link drops) and checks every frame against the strobe and safety
@@ -143,7 +155,8 @@ the real lights like Pro DJ Link (and Preview only, like any source).
   `--link` leads Ableton Link (needs `pip install .[link]`), `--sim` uses the simulator.
 - Built against the simulator only. Not yet verified on a real rekordbox install.
 
-User data is stored in `%APPDATA%\beatwash\` (or `~/.config/beatwash` elsewhere):
+User data is stored in `%APPDATA%\beatwash\` (`~/Library/Application Support/beatwash` on
+macOS, `~/.config/beatwash` elsewhere; `system.app_data_base()`):
 `show.json`, `settings.json`, `remote.json`, `midi.json`, `cues.json`, `rekordbox.json`,
 `setup.json`, `offsets/` (learned rekordbox offsets), `recordings/` (show recordings) and `xdj_sim/`.
 
@@ -295,6 +308,8 @@ When the hardware is in hand:
   PWV3 waveform calibration). Fix whatever that turns up.
 - On Tyler's rekordbox laptop: run `check_rekordbox.bat` with a track playing and
   check the learned table and the deck readout. Fix whatever that turns up.
+- Not yet verified on a real Mac with hardware: USB-DMX timing, Pro DJ Link, MIDI, sound
+  input permission, and the .dmg's first launch.
 - Not yet verified on hardware: MIDI on a real controller (including preset LED
   feedback and setup sysex), mDNS `beatwash.local` on
   Windows.

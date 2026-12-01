@@ -5,13 +5,15 @@ These cables have no processor of their own: the computer has to produce the DMX
 signal itself. Each frame is a BREAK (line held low >= 88 us), a MARK AFTER BREAK
 (>= 8 us), then the start code 0 and up to 512 channel bytes at 250 kbaud, 8N2.
 
-The cable shows up on Windows as a COM port through FTDI's VCP driver, so pyserial
-is enough. A background thread resends the newest frame continuously, because DMX
+The cable shows up on Windows as a COM port through FTDI's VCP driver, and on macOS as
+/dev/cu.usbserial-* through Apple's built-in FTDI driver, so pyserial is enough on both
+(it sets macOS's non-standard 250 kbaud with the IOSSIOSPEED call). A background thread resends the newest frame continuously, because DMX
 fixtures expect a steady stream and many black out or freeze when it stops.
 """
 
 from __future__ import annotations
 
+import sys
 import threading
 import time
 from typing import Dict, List, Optional
@@ -28,6 +30,8 @@ def list_serial_ports() -> List[dict]:
         return []
     out = []
     for p in list_ports.comports():
+        if sys.platform == "darwin" and p.device.startswith("/dev/tty."):
+            continue        # macOS lists each port twice; /dev/tty.* waits for carrier on open, use cu.*
         out.append({"device": p.device, "description": p.description or "",
                     "ftdi": p.vid == FTDI_VID, "serial": p.serial_number or ""})
     out.sort(key=lambda p: (not p["ftdi"], p["device"]))
