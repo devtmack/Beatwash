@@ -64,9 +64,11 @@ class TrackFacts:
             return max(0.0, (seconds - g[0].seconds) / first), 0
         if i + 1 < len(g):
             span = max(1e-6, g[i + 1].seconds - g[i].seconds)
-        else:
-            span = 60.0 / max(1.0, g[i].bpm)
-        return i + min(0.999, (seconds - g[i].seconds) / span), (g[i].beat_in_bar - 1) % 4
+            return i + min(0.999, (seconds - g[i].seconds) / span), (g[i].beat_in_bar - 1) % 4
+        # past the last grid beat (rekordbox's grid can stop before the audio does): keep
+        # counting at the last tempo so bars still move
+        extra = (seconds - g[i].seconds) / (60.0 / max(1.0, g[i].bpm))
+        return i + extra, (g[i].beat_in_bar - 1 + int(extra)) % 4
 
 
 def title_artist(song_path: str) -> tuple:

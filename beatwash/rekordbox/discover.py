@@ -38,6 +38,9 @@ from .tracks import TrackFacts, TrackLibrary, looks_like_anlz
 log = logging.getLogger("beatwash.rekordbox")
 
 RATES = (44100.0, 48000.0)
+AUDIO_BUFFER = 2048              # samples: the most a playhead may lag between updates
+TEMPO_TOL = 0.02                 # tempo vs grid x speed while learning (speed is measured
+                                 # over ~1 s of a buffered playhead, so it is a little rough)
 # where an absolute path starts: a drive letter, a UNC share, or a POSIX root
 _PATH_START = re.compile(rb"(?:[A-Za-z]:[\\/]|\\\\|(?<![\x21-\x7e])/)")
 MAX_DECKS = 4
@@ -106,7 +109,8 @@ class Discovery:
             return Outcome(stage="failed", detail="no pointer path to the track path", notes=self.notes)
         playing = next((f for f in matches if f.anlz_path in path_chains), matches[0])
 
-        table = self._assemble(play_chain, bpm_chain, path_chains, playing, sample_rate)
+        table = self._assemble(play_chain, bpm_chain, path_chains, playing, sample_rate,
+                               unique_track=len([f for f in matches if f.anlz_path in path_chains]) == 1)
         if table is None:
             return Outcome(stage="failed", detail="could not line up the decks", notes=self.notes)
         self._track_info(snap, pmap, table)
@@ -148,10 +152,14 @@ class Discovery:
         with np.errstate(divide="ignore", invalid="ignore"):
             r12 = (v2 - v1) / np.maximum(t2 - t1, 1e-6)
             r23 = (v3 - v2) / np.maximum(t3 - t2, 1e-6)
+            r13 = (v3 - v1) / np.maximum(t3 - t1, 1e-6)
         lo, hi = RATES[0] * 0.45, RATES[1] * 1.6
-        ok = (r12 > lo) & (r12 < hi) & (np.abs(r23 - r12) <= np.maximum(r12 * 0.03, 200))
+        # rekordbox moves its playhead once per audio buffer, so each look can be up to a
+        # buffer behind: allow that much jitter, and take the speed over both gaps
+        jitter = 2 * AUDIO_BUFFER / max(self.look_gap, 0.05)
+        ok = (r12 > lo) & (r12 < hi) & (np.abs(r23 - r12) <= np.maximum(r12 * 0.03, jitter))
         idx = np.nonzero(ok)[0][:256]
-        return [_Playhead(int(addrs[i]), float(r23[i]), int(v3[i])) for i in idx]
+        return [_Playhead(int(addrs[i]), float(r13[i]), int(v3[i])) for i in idx]
 
     def _times(self, snap: Snapshot, addrs: np.ndarray) -> np.ndarray:
         starts = np.array([r.base for r in snap.regions], dtype=np.int64)
@@ -258,7 +266,7 @@ class Discovery:
             seconds = h.value / sr
             fits = [f for f in facts if seconds <= f.seconds + 5]
             for k in order:
-                matches = [f for f in fits if bpm_matches(vals[k], f.bpm_at(seconds) * speed)]
+                matches = [f for f in fits if bpm_matches(vals[k], f.bpm_at(seconds) * speed, TEMPO_TOL)]
                 if matches:
                     return addrs[k], sr, matches
         return None
@@ -306,11 +314,15 @@ class Discovery:
         for level in range(1, chain.depth):
             o = chain.derefs[level]
             real, ok = set(), []
+            first = next(iter(fields.values()))
+            own_addr = Chain(chain.derefs, first).resolve(self.pm)
             for k in range(-MAX_DECKS + 1, MAX_DECKS):
                 off = o + 8 * k
                 if off < 0:
                     continue
                 sib = chain.with_offset(level, off)
+                if k != 0 and own_addr is not None and Chain(sib.derefs, first).resolve(self.pm) == own_addr:
+                    continue        # another pointer to the same deck (an alias), not another deck
                 vals = [(n, read_field(self.pm, Chain(sib.derefs, fo), n), Chain(sib.derefs, fo)) for n, fo in fields.items()]
                 if all(plausible(n, v) for n, v, _ in vals) and any(_filled(n, v) for n, v, _ in vals):
                     real.add(off)
@@ -323,19 +335,24 @@ class Discovery:
                 best, best_score = (level, run, score[0]), score
         return best
 
-    def _assemble(self, play: Chain, bpm: Chain, paths: Dict[str, List[Chain]], playing: TrackFacts,
-                  sample_rate: float) -> Optional[OffsetTable]:
-        p_level, p_offs, _ = self._deck_run(play, {"playhead": play.final, "bpm": bpm.final})
-        if p_level < 0:
-            p_offs = [play.derefs[1]] if play.depth > 1 else [0]
-        p_offs = p_offs[:MAX_DECKS]
-        playing_index = p_offs.index(play.derefs[p_level]) if p_level >= 0 and play.derefs[p_level] in p_offs else 0
+    def _slot_base(self, chain: Chain, name: str, level: int) -> Optional[int]:
+        """Offset of deck 1's slot at ``level`` in a known table with the same chain shape
+        (0 for the playhead array, 8 for the path array in rekordbox 7.2: slot 0 there is
+        the preview player)."""
+        for t in self.hints:
+            c = t.decks[0].get(name) if t.decks else None
+            if c is not None and c.depth == chain.depth and level < c.depth:
+                return c.derefs[level]
+        return None
 
+    def _assemble(self, play: Chain, bpm: Chain, paths: Dict[str, List[Chain]], playing: TrackFacts,
+                  sample_rate: float, unique_track: bool = True) -> Optional[OffsetTable]:
+        """Decks are numbered by array slot (deck 1 = the first slot), not by which slots
+        happen to hold something, so deck numbers match rekordbox's."""
         own = paths.get(playing.anlz_path) or []
         candidates = own + [c for t, cs in paths.items() if t != playing.anlz_path for c in cs]
         if not candidates:
             return None
-        # the playing deck's own path chain, unless another track's has a clearer deck array
         path_chain = candidates[0]
         if own:
             run_own = self._deck_run(own[0], {"anlz_path": own[0].final})[2]
@@ -343,82 +360,66 @@ class Discovery:
                 if self._deck_run(c, {"anlz_path": c.final})[2] > run_own:
                     path_chain = c
                     break
-        a_level, a_offs, _ = self._deck_run(path_chain, {"anlz_path": path_chain.final})
-        if a_level < 0:
-            a_offs = [path_chain.derefs[1]] if path_chain.depth > 1 else [0]
-        a_offs = a_offs[:MAX_DECKS]
-        # line the path array up with the playhead array through the playing track
-        a_index = a_offs.index(path_chain.derefs[a_level]) if a_level >= 0 and path_chain.derefs[a_level] in a_offs else 0
-        shift = a_index - playing_index if path_chain in own else 0
-        n = min(len(p_offs), len(a_offs) - max(0, shift)) if a_level >= 0 else len(p_offs)
-        n = max(1, min(MAX_DECKS, n))
-        decks = []
-        for i in range(n):
-            pc = play.with_offset(p_level, p_offs[i]) if p_level >= 0 else play
-            bc = Chain(pc.derefs, bpm.final)
-            j = i + shift
-            if a_level >= 0 and 0 <= j < len(a_offs):
-                ac = path_chain.with_offset(a_level, a_offs[j])
-            else:
-                ac = path_chain if i == playing_index else None
-            deck = {"playhead": pc, "bpm": bc}
-            if ac is not None:
-                deck["anlz_path"] = ac
-            decks.append(deck)
-        assumed = p_level < 0 or len(p_offs) < 2
+        evidence = unique_track and path_chain in own
+        return self._build(play, bpm, path_chain, sample_rate, evidence)
+
+    def _build(self, play: Chain, bpm: Chain, path: Chain, sample_rate: float, evidence: bool) -> OffsetTable:
+        p_level, p_run, _ = self._deck_run(play, {"playhead": play.final, "bpm": bpm.final})
+        assumed = p_level < 0
         if assumed:
-            self.note("only one deck found; its deck number is assumed")
+            p_level = 1 if play.depth > 1 else -1
+        a_level, a_run, _ = self._deck_run(path, {"anlz_path": path.final})
+        if a_level < 0:
+            a_level = 1 if path.depth > 1 else -1
+        if p_level < 0:
+            return OffsetTable(decks=[{"playhead": play, "bpm": bpm, "anlz_path": path}],
+                               sample_rate=sample_rate, deck_numbers_assumed=True)
+        p_off = play.derefs[p_level]
+        p_base = self._slot_base(play, "playhead", p_level)
+        if p_base is None or (p_off - p_base) % 8 or not 0 <= (p_off - p_base) // 8 < MAX_DECKS:
+            p_base = min(p_run) if p_run else p_off
+        playing_i = (p_off - p_base) // 8
+        a_off = path.derefs[a_level] if a_level >= 0 else 0
+        a_base = self._slot_base(path, "anlz_path", a_level) if a_level >= 0 else None
+        if a_base is None or (a_off - a_base) % 8:
+            a_base = min(a_run) if a_run else a_off
+        if evidence and a_level >= 0:
+            # the path of the track that is playing belongs to the playing deck
+            a_base = a_off - 8 * playing_i
+        decks = []
+        for i in range(MAX_DECKS):
+            pc = play.with_offset(p_level, p_base + 8 * i)
+            deck = {"playhead": pc, "bpm": Chain(pc.derefs, bpm.final)}
+            if a_level >= 0 and a_base + 8 * i >= 0:
+                deck["anlz_path"] = path.with_offset(a_level, a_base + 8 * i)
+            decks.append(deck)
+        if assumed:
+            self.note("only one deck loaded; deck numbers follow the known layout until a second deck loads")
         return OffsetTable(decks=decks, sample_rate=sample_rate, deck_numbers_assumed=assumed)
 
     def extend(self, table: OffsetTable) -> bool:
-        """A table learned while one deck was loaded knows one deck. Once two or more are
-        loaded, the per-deck arrays show up: rebuild every deck from them. No snapshot
-        needed, so this is cheap enough to try every few seconds."""
-        d0 = table.decks[0]
-        play, bpm, path = d0.get("playhead"), d0.get("bpm"), d0.get("anlz_path")
-        if play is None or bpm is None or path is None:
+        """A table learned while one deck was loaded can't see the per-deck array. Once a
+        second deck is loaded it shows: confirm it (or rebuild on the level it is really
+        at). No snapshot needed, so this is cheap enough to try every few seconds."""
+        loaded = [d for d in table.decks if read_field(self.pm, d.get("anlz_path"), "anlz_path")]
+        playing = next((d for d in table.decks if (read_field(self.pm, d.get("bpm"), "bpm") or 0) > 0), None)
+        if len(loaded) < 2 or playing is None:
             return False
-        p_level, p_offs, p_real = self._deck_run(play, {"playhead": play.final, "bpm": bpm.final})
-        a_level, a_offs, a_real = self._deck_run(path, {"anlz_path": path.final})
-        if p_level < 0 or a_level < 0:
+        play, bpm = playing["playhead"], playing["bpm"]
+        path = playing.get("anlz_path") or loaded[0]["anlz_path"]
+        p_level, _, _ = self._deck_run(play, {"playhead": play.final, "bpm": bpm.final})
+        if p_level < 0:
             return False
-        p_offs, a_offs = p_offs[:MAX_DECKS], a_offs[:MAX_DECKS + 1]
-        p_chains = [play.with_offset(p_level, o) for o in p_offs]
-        a_chains = [path.with_offset(a_level, o) for o in a_offs]
-        tempo = [read_field(self.pm, Chain(c.derefs, bpm.final), "bpm") or 0.0 for c in p_chains]
-        facts = [self.library.get(read_field(self.pm, c, "anlz_path") or "") for c in a_chains]
-
-        def score(shift: int) -> int:
-            sc = 0
-            for i, t in enumerate(tempo):
-                j = i + shift
-                f = facts[j] if 0 <= j < len(facts) else None
-                if t and f and f.grid:
-                    sc += 3 if bpm_matches(t, f.bpm, tol=0.1) else -1
-                elif bool(t) != bool(f):
-                    sc -= 1
-            return sc
-        shift = max(range(-MAX_DECKS + 1, MAX_DECKS), key=lambda k: (score(k), -abs(k)))
-        decks = []
-        for i, pc in enumerate(p_chains):
-            j = i + shift
-            if not 0 <= j < len(a_chains):
-                continue
-            deck = {"playhead": pc, "bpm": Chain(pc.derefs, bpm.final), "anlz_path": a_chains[j]}
-            decks.append(deck)
-        if len(decks) < 2:
-            return False
-        ti = d0.get("track_info")
-        table.decks = decks
-        table.deck_numbers_assumed = False
-        if ti is not None:
-            # re-place the track info text on its own per-deck array
-            t_level, t_offs, _ = self._deck_run(ti, {"track_info": ti.final})
-            if t_level >= 0:
-                for k, deck in enumerate(decks):
-                    if k < len(t_offs):
-                        deck["track_info"] = ti.with_offset(t_level, t_offs[k])
-        self.note(f"now {len(decks)} decks")
+        ti = [d.get("track_info") for d in table.decks]
+        if p_level == 1 and play.depth > 1:
+            table.deck_numbers_assumed = False
+        else:
+            rebuilt = self._build(play, bpm, path, table.sample_rate, evidence=False)
+            table.decks, table.deck_numbers_assumed = rebuilt.decks, False
+            for d, t in zip(table.decks, ti):
+                if t is not None:
+                    d["track_info"] = t
+        self.note(f"second deck seen; deck layout confirmed ({len(table.decks)} decks)")
         return True
 
     # ------------------------------------------------------------------ extras

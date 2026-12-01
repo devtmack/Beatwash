@@ -41,8 +41,11 @@ NOTICE = ("Reads rekordbox's memory and analysis files on this computer to follo
           "unless you turn it on, and you use it at your own risk.")
 
 CONFIRM_LOOKS = 25        # agreeing looks (tempo = grid x speed) to confirm a table
-DOUBT_LOOKS = 250         # disagreeing looks in a row (about 5 s) before relearning
+DOUBT_S = 10.0            # tempo disagreeing with the grid this long, without a break: relearn
 BROKEN_S = 8.0            # every chain broken this long: relearn
+SPEED_WINDOW_S = 0.25     # playback speed is measured over at least this long
+SPEED_FIT_S = 1.0         # ... and at most this long
+STILL_S = 0.3             # playhead unchanged this long: the deck stopped
 
 
 @dataclass
@@ -78,11 +81,17 @@ class DeckReading:
 
 @dataclass
 class _DeckTrack:
+    """Playback speed from the playhead. rekordbox moves the playhead once per audio
+    buffer, so one 20 ms look often sees no movement and the next a jump. Speed is a line
+    fitted through the moments the playhead changed over the last second: at a change the
+    value is fresh, so only the poll timing adds error, and the fit averages that out."""
     last_pos: Optional[int] = None
     last_t: float = 0.0
+    changes: List[tuple] = field(default_factory=list)    # (time, position) at each change
+    moved_t: float = -1e9
     speed: float = 0.0
+    speed_t: float = -1e9            # when speed was last measured
     playing: bool = False
-    still: int = 0
 
 
 class RekordboxReader:
@@ -104,7 +113,10 @@ class RekordboxReader:
         self.notes: List[str] = []
         self._decks: List[DeckReading] = []
         self._track: Dict[int, _DeckTrack] = {}
-        self._agree = self._doubt = 0
+        self._agree = 0
+        self._doubt_since: Optional[float] = None
+        self._doubt_last = 0.0
+        self._aliased: Dict[int, int] = {}       # deck index -> earlier deck it duplicates
         self._broken_since: Optional[float] = None
         self._next_try = 0.0
         self._learn_wait = 5.0
@@ -170,7 +182,7 @@ class RekordboxReader:
                 return
             self._attach(pm)
         if not self.pm.alive():
-            self._detach("waiting_for_rekordbox")
+            self._detach("waiting_for_rekordbox", "rekordbox closed")
             return
         if self.table is None:
             self._choose_table()
@@ -186,7 +198,10 @@ class RekordboxReader:
         self._learn_wait, self._next_learn = 5.0, 0.0
         log.info("rekordbox %s attached (build %s)", self.version or "?", self.build)
 
-    def _detach(self, state: str) -> None:
+    def _detach(self, state: str, why: str = "") -> None:
+        if why:
+            log.info("rekordbox reader: detached (%s)", why)
+            self.notes.append(f"detached: {why}")
         if self.pm is not None:
             try:
                 self.pm.close()
@@ -236,7 +251,7 @@ class RekordboxReader:
         self.state = "learning"
         out = Discovery(self.pm, self.library, self.now, self.sleep, hints=self.store.hints(self.version)).run()
         self.detail = out.detail
-        self.notes = out.notes[-20:]
+        self.notes = (self.notes + out.notes[-20:])[-100:]
         if out.table is None:
             self._next_learn = self.now() + self._learn_wait
             self._learn_wait = min(60.0, self._learn_wait * 1.5)
@@ -251,7 +266,10 @@ class RekordboxReader:
         table.decks = table.decks[:self.max_decks]
         self.table = table
         self.state, self.detail = "reading", why
-        self._agree = self._doubt = 0
+        self._agree = 0
+        self._doubt_since = None
+        self._aliased = {}
+        self._track = {}
         self._broken_since = None
         self._master_learner = None
         if table.master is None or read_field(self.pm, table.master, "master") is None:
@@ -279,8 +297,14 @@ class RekordboxReader:
         old = {d.deck: d for d in self._decks}
         readings: List[DeckReading] = []
         any_ok = False
+        if slow:
+            self._find_aliases(t)
+            del self.notes[:-100]
         for i, chains in enumerate(t.decks):
             r = DeckReading(deck=i + 1)
+            if i in self._aliased:
+                readings.append(r)       # same memory as an earlier deck: not a deck of its own
+                continue
             prev = old.get(i + 1)
             bpm = read_field(pm, chains.get("bpm"), "bpm")
             pos = read_field(pm, chains.get("playhead"), "playhead")
@@ -333,18 +357,55 @@ class RekordboxReader:
             except Exception:
                 log.exception("rekordbox listener failed")
 
-    def _motion(self, tr: _DeckTrack, pos: int, now: float, sr: float) -> None:
-        if tr.last_pos is not None and now > tr.last_t:
-            dt = now - tr.last_t
-            moved = pos - tr.last_pos
-            speed = moved / dt / sr
-            if moved != 0 and -4.0 < speed < 4.0:
-                tr.speed, tr.still = speed, 0
-                tr.playing = speed > 0.05
+    def _find_aliases(self, t: OffsetTable) -> None:
+        """Decks whose playhead resolves to the same address as an earlier deck's. A table
+        with wrong deck slots can point two decks at one player; showing it twice would
+        make two decks follow one track."""
+        seen: Dict[int, int] = {}
+        aliased: Dict[int, int] = {}
+        for i, chains in enumerate(t.decks):
+            c = chains.get("playhead")
+            addr = c.resolve(self.pm) if c is not None else None
+            if addr is None:
+                continue
+            if addr in seen:
+                aliased[i] = seen[addr]
             else:
-                tr.still += 1
-                if tr.still >= 3 or dt > 0.25:         # a few still looks: it stopped
-                    tr.playing, tr.speed = False, 0.0
+                seen[addr] = i
+        for i, j in aliased.items():
+            if self._aliased.get(i) != j:
+                note = f"deck {i + 1} reads the same memory as deck {j + 1}; ignoring it"
+                log.warning("rekordbox reader: %s", note)
+                self.notes.append(note)
+        self._aliased = aliased
+
+    def _motion(self, tr: _DeckTrack, pos: int, now: float, sr: float) -> None:
+        if tr.last_pos is not None:
+            dt = max(1e-3, now - tr.last_t)
+            moved = pos - tr.last_pos
+            if moved != 0:
+                if moved < 0 or (moved / dt / sr > 8.0 and moved > sr * 0.2):
+                    # a seek, a new track or a reverse: measure speed afresh from here
+                    tr.changes = []
+                    tr.speed, tr.speed_t = 0.0, -1e9
+                tr.moved_t = now
+                tr.changes.append((now, pos))
+                while tr.changes and now - tr.changes[0][0] > SPEED_FIT_S:
+                    tr.changes.pop(0)
+                pts = tr.changes
+                if len(pts) >= 3 and pts[-1][0] - pts[0][0] >= SPEED_WINDOW_S:
+                    n = len(pts)
+                    mt = sum(p[0] for p in pts) / n
+                    mp = sum(p[1] for p in pts) / n
+                    var = sum((p[0] - mt) ** 2 for p in pts)
+                    if var > 0:
+                        speed = sum((p[0] - mt) * (p[1] - mp) for p in pts) / var / sr
+                        if 0.0 <= speed < 4.0:
+                            tr.speed, tr.speed_t = speed, now
+            if now - tr.moved_t > STILL_S:
+                tr.speed, tr.playing, tr.changes = 0.0, False, []
+            else:
+                tr.playing = tr.speed > 0.05 if tr.speed_t > -1e8 else True   # moving, speed not measured yet
         tr.last_pos, tr.last_t = pos, now
 
     def _place(self, r: DeckReading, facts: TrackFacts) -> None:
@@ -358,21 +419,31 @@ class RekordboxReader:
                 r.next_phrase = nxt.section if nxt else ""
                 r.beats_to_next = (nxt.start_beat - r.beat) if nxt else None
                 break
+        else:
+            last = facts.phrases[-1] if facts.phrases else None
+            if last is not None and r.beat >= last.start_beat + last.beats:
+                r.phrase = "outro"          # past rekordbox's last phrase: the track's tail
 
     def _self_check(self, r: DeckReading, tr: _DeckTrack, facts: TrackFacts) -> None:
-        if not r.playing or tr.speed <= 0 or not r.original_bpm:
+        now = self.now()
+        if not r.playing or tr.speed <= 0 or not r.original_bpm or now - tr.speed_t > 2 * SPEED_WINDOW_S:
             return
+        if r.beat >= len(facts.grid):
+            return                      # past the grid: no tempo to compare with
         if bpm_matches(r.bpm, r.original_bpm * tr.speed, tol=0.03):
             self._agree += 1
-            self._doubt = 0
+            self._doubt_since = None
             if not self.table.confirmed and self._agree >= CONFIRM_LOOKS:
                 self.table.confirmed = True
                 self.store.save(self.table)
                 self.detail = "confirmed against the beat grid"
         else:
-            self._doubt += 1
-            if self._doubt >= DOUBT_LOOKS:
-                self._relearn("tempo stopped matching the beat grid")
+            if self._doubt_since is None or now - self._doubt_last > 1.0:
+                self._doubt_since = now          # disagreement has to be continuous
+            self._doubt_last = now
+            if now - self._doubt_since >= DOUBT_S:
+                self._relearn(f"deck {r.deck} tempo {r.bpm:.2f} stopped matching the grid "
+                              f"({r.original_bpm:.2f} x speed {tr.speed:.3f})")
 
     def _master(self, readings: List[DeckReading]) -> None:
         playing = [r.deck - 1 for r in readings if r.playing]

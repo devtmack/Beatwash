@@ -81,8 +81,9 @@ class SimRekordbox:
     the simulator moves its own decks forward as the clock runs."""
 
     def __init__(self, build: int = 1, clock: Optional[SimClock] = None, decks: int = 4,
-                 seed: int = 7, noise: float = 0.02, version: str = ""):
+                 seed: int = 7, noise: float = 0.02, version: str = "", buffer: int = 0):
         self.build = build
+        self.buffer = buffer        # >0: the playhead moves once per audio buffer, like the real one
         self.clock = clock or SimClock()
         self.rng = random.Random(seed * 1000 + build)
         self.pid = 4242
@@ -234,6 +235,15 @@ class SimRekordbox:
             self._history_at += len(raw) + 8
         self._sync()
 
+    def alias_slot(self, slot: int, deck: int) -> None:
+        """Point deck array slot ``slot`` at deck ``deck``'s object: two slots, one player."""
+        arr = self._read_ptr(MODULE_BASE + self.root_decks)
+        self._wp(arr + 8 * slot, self._deck_objs[deck])
+
+    def _read_ptr(self, addr: int) -> int:
+        b, buf = self._region_of(addr)
+        return struct.unpack("<Q", bytes(buf[addr - b:addr - b + 8]))[0]
+
     def browse(self, tracks: List[SimTrack]) -> None:
         """rekordbox's browser keeps a path string for every track in view: lots of real,
         existing ANLZ paths that no deck has loaded."""
@@ -275,7 +285,10 @@ class SimRekordbox:
             p = self.players[i]
             bpm = d.track.bpm * (1 + d.pitch) if d.track else 0.0
             self._w(p + self.f_bpm, struct.pack("<f", bpm))
-            self._w(p + self.f_playhead, struct.pack("<q", int(self._pos(d) * 44100)))
+            pos = int(self._pos(d) * 44100)
+            if self.buffer:
+                pos -= pos % self.buffer
+            self._w(p + self.f_playhead, struct.pack("<q", pos))
         for addr, rate, start in getattr(self, "_counters", []):
             self._w(addr, struct.pack("<q", start + int(t * rate)))
         d0 = self.decks[0]

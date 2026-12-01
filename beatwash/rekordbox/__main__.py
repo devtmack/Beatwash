@@ -18,7 +18,50 @@ import tempfile
 import time
 from pathlib import Path
 
+from .chains import Chain
+from .probe import read_field
 from .reader import NOTICE, RekordboxReader
+
+
+def diagnostics(reader: RekordboxReader, slots: int = 8) -> dict:
+    """What each deck-1 chain's neighbours read, level by level: if deck numbering or a
+    slot is wrong, this shows where the other decks really are."""
+    t, pm = reader.table, reader.pm
+    if t is None or pm is None or not t.decks:
+        return {}
+    out = {}
+    for name, chain in t.decks[0].items():
+        levels = []
+        for level in range(len(chain.derefs)):
+            row = []
+            for k in range(-2, slots):
+                derefs = list(chain.derefs)
+                derefs[level] += 8 * k
+                if derefs[level] < 0:
+                    continue
+                c = Chain(tuple(derefs), chain.final)
+                addr = c.resolve(pm)
+                try:
+                    v = read_field(pm, c, name)
+                except Exception:
+                    v = None
+                row.append({"slot": k, "chain": c.text(), "addr": hex(addr) if addr else None,
+                            "value": v if not isinstance(v, str) else v[-90:]})
+            levels.append(row)
+        out[name] = levels
+    return out
+
+
+def write_report(reader: RekordboxReader, path: Path) -> bool:
+    try:
+        path.write_text(json.dumps({
+            "status": reader.status(), "notes": reader.notes[-40:],
+            "table": reader.table.to_json() if reader.table else None,
+            "decks": [r.to_dict() for r in reader.readings()],
+            "diagnostics": diagnostics(reader)}, indent=2, default=str), encoding="utf-8")
+        return True
+    except OSError:
+        return False
 
 
 def data_dir() -> Path:
@@ -52,6 +95,10 @@ def main(argv=None) -> int:
     ap.add_argument("--forget", action="store_true", help="forget the saved offsets for the running rekordbox")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
+    try:
+        sys.stdout.reconfigure(line_buffering=True)   # closing the window must not lose output
+    except (AttributeError, ValueError):
+        pass
     logging.basicConfig(level=logging.WARNING if args.quiet else logging.INFO, format="%(message)s")
     print(NOTICE, "\n")
 
@@ -84,7 +131,8 @@ def main(argv=None) -> int:
         if link.active:
             reader.add_listener(link)
 
-    start, last_print, last_state = time.monotonic(), 0.0, None
+    report = folder / "rekordbox-check.json"
+    start, last_print, last_state, last_report = time.monotonic(), 0.0, None, 0.0
     try:
         while not args.seconds or time.monotonic() - start < args.seconds:
             tick()
@@ -103,16 +151,14 @@ def main(argv=None) -> int:
                                 f"{'>' if r.playing else '|'} {r.seconds:6.1f}s bar {r.bar_beat:4.2f} "
                                 f"{r.phrase or '-':6} {r.title[:28]}")
                 print("   ".join(line) or "(no tracks loaded)")
+            if time.monotonic() - last_report > 10.0 and reader.table is not None:
+                last_report = time.monotonic()
+                write_report(reader, report)    # kept current, so closing the window keeps it
             advance(0.02)
     except KeyboardInterrupt:
         pass
-    report = folder / "rekordbox-check.json"
-    try:
-        report.write_text(json.dumps({"status": reader.status(), "table": reader.table.to_json() if reader.table else None,
-                                      "decks": [r.to_dict() for r in reader.readings()]}, indent=2), encoding="utf-8")
+    if write_report(reader, report):
         print(f"\nreport saved to {report}")
-    except OSError:
-        pass
     st = reader.status()
     print(json.dumps({k: st[k] for k in ("state", "detail", "version", "offsets")}, indent=2))
     return 0 if st["state"] == "reading" else 1
