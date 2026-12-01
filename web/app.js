@@ -24,8 +24,8 @@
   // ------------------------------------------------------------------ views
   function show() {
     var v = (location.hash || "#live").slice(1);
-    if (["live", "patch", "effects"].indexOf(v) < 0) v = "live";
-    ["live", "patch", "effects"].forEach(function (n) { $("v-" + n).hidden = n !== v; });
+    if (["live", "stage", "patch", "effects"].indexOf(v) < 0) v = "live";
+    ["live", "stage", "patch", "effects"].forEach(function (n) { $("v-" + n).hidden = n !== v; });
     document.querySelectorAll(".tabs a").forEach(function (a) {
       if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
@@ -37,6 +37,7 @@
     S = st;
     profiles = {};
     st.profiles.forEach(function (p) { profiles[p.key] = p; });
+    loadListeners.forEach(function (cb) { try { cb(); } catch (e) { console.error(e); } });
     renderStage(); renderSources(); renderPatch(); renderUni(); renderAdd(); renderEngine();
     $("master").value = Math.round(st.master * 100); $("mval").textContent = $("master").value;
     setKill(st.killed);
@@ -58,10 +59,12 @@
     var st = $("stage"); st.textContent = "";
     orderedFixtures().forEach(function (f) {
       var m = modeOf(f);
-      var isBar = /bar/i.test(f.profile) || /bar/i.test(f.name);
-      var d = el("div", {"class": "fx" + (isBar ? " bar" : ""), "data-id": f.id, "title": "Click to flash " + f.name});
+      var kind = window.BeatwashIcons ? BeatwashIcons.kindOf(profiles[f.profile]) : "generic";
+      var d = el("div", {"class": "fx k-" + kind + (kind === "bar" ? " bar" : ""), "data-id": f.id, "title": "Click to flash " + f.name});
       d.appendChild(el("div", {"class": "beam"}));
-      d.appendChild(el("div", {"class": "lamp"}));
+      var lamp = el("div", {"class": "lamp icon"});
+      lamp.innerHTML = window.BeatwashIcons ? BeatwashIcons.svg(kind) : "";
+      d.appendChild(lamp);
       d.appendChild(el("label", null, f.name));
       d.appendChild(el("span", {"class": "addr"}, f.universe + "." + String(f.address).padStart(3, "0") + (m ? "" : " ?")));
       d.appendChild(el("span", {"class": "prog"}, ""));
@@ -115,10 +118,13 @@
       var f = byId[d.dataset.id]; if (!f) return;
       var c = decode(f, lastFrames[f.universe]);
       var lamp = d.querySelector(".lamp"), beam = d.querySelector(".beam");
-      if (!c) { lamp.style.background = "#000"; beam.style.background = "none"; return; }
+      if (!c) { lamp.style.setProperty("--lens", "#141518"); lamp.style.setProperty("--glow", "transparent"); beam.style.background = "none"; return; }
       var rgb = Math.round(c.r * 255) + "," + Math.round(c.g * 255) + "," + Math.round(c.b * 255);
-      lamp.style.background = "rgba(" + rgb + "," + c.a.toFixed(2) + ")";
-      lamp.style.boxShadow = c.a > 0.05 ? "0 0 " + Math.round(18 * c.a) + "px rgba(" + rgb + "," + (c.a * 0.8).toFixed(2) + ")" : "none";
+      // the lit part of the fixture drawing takes the real output color
+      var lit = "rgb(" + [c.r, c.g, c.b].map(function (x) { return Math.round(20 + (x * 255 - 20) * c.a); }).join(",") + ")";
+      lamp.style.setProperty("--lens", lit);
+      lamp.style.setProperty("--glow", c.a > 0.05 ? "rgba(" + rgb + "," + (c.a * 0.8).toFixed(2) + ")" : "transparent");
+      lamp.style.setProperty("--glow-r", Math.round(4 + 12 * c.a) + "px");
       beam.style.background = c.a > 0.05 ? "linear-gradient(rgba(" + rgb + "," + (c.a * 0.5).toFixed(2) + "),transparent)" : "none";
       var notes = [];
       if (c.prog && isProgramActive(c.m, c.prog)) notes.push("built-in program " + c.prog);
@@ -382,7 +388,10 @@
 
       var name = el("input", {type: "text", value: f.name, "aria-label": "Name"});
       name.onchange = function () { edit(f.id, {name: name.value.trim() || f.name}); };
-      tr.appendChild(wrap(name));
+      var nameBox = el("span", {"class": "namecell"});
+      if (window.BeatwashIcons) nameBox.appendChild(BeatwashIcons.node(BeatwashIcons.kindOf(p)));
+      nameBox.appendChild(name);
+      tr.appendChild(wrap(nameBox));
       tr.appendChild(el("td", null, p ? p.name : f.profile + " (missing)"));
 
       var modeSel = el("select", {"aria-label": f.name + " mode"});
@@ -999,6 +1008,26 @@
     });
     box.appendChild(later);
   }
+
+  // Bridge for the Stage view (web/stage3d.js), which is an ES module.
+  var loadListeners = [];
+  window.Beatwash = {
+    state: function () { return S; },
+    profiles: function () { return profiles; },
+    frames: function () { return lastFrames; },
+    modeOf: modeOf,
+    ordered: function () { return S ? orderedFixtures() : []; },
+    onLoad: function (cb) { loadListeners.push(cb); },
+    identify: function (id) {
+      return api("POST", "/api/identify", {id: id}).then(function (r) { S.identify = r.identify; markIdent(); return r; });
+    },
+    saveLayout: function (fixtures, stage) {
+      return api("PUT", "/api/patch", {name: S.show.name, stage: stage, fixtures: fixtures}).then(function (r) {
+        if (r._status === 422) { refresh(); return r; }
+        load(r); return r;
+      });
+    }
+  };
 
   refresh().then(connect);
   loadRemote();

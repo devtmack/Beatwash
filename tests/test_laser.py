@@ -98,7 +98,7 @@ def test_server_needs_the_confirmation(tmp_path):
     assert not eng.settings.laser
     assert c.post("/api/engine", json={"laser": True, "confirm_above_heads": True}).json()["settings"]["laser"]
     lasers = c.get("/api/state").json()["lasers"]
-    assert lasers == [{"id": "las1", "name": "Laser", "ok": True, "detail": "Mode: Sound mode"}]
+    assert lasers == [{"id": "las1", "name": "Laser", "ok": True, "detail": "Mode: Sound mode", "index": 0, "off": 0}]
 
 
 def test_arming_is_never_saved(tmp_path):

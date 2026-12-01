@@ -16,7 +16,7 @@ import threading
 from pathlib import Path
 from typing import Dict, List, Optional
 
-from ..fixtures import ProfileLibrary, parse_profile
+from ..fixtures import ProfileLibrary, fixture_kind, parse_profile
 
 CATALOG_FILE = Path(__file__).parent / "fixtures.json.gz"
 
@@ -101,8 +101,10 @@ class Catalog:
     # ------------------------------------------------------------------ search
     @staticmethod
     def summary(e: dict) -> dict:
-        return {k: e[k] for k in ("id", "manufacturer", "name", "categories", "hazard", "source",
-                                  "features", "modes")}
+        out = {k: e[k] for k in ("id", "manufacturer", "name", "categories", "hazard", "source",
+                                 "features", "modes")}
+        out["kind"] = fixture_kind(e["categories"], e["name"], e["hazard"])
+        return out
 
     def search(self, q: str = "", category: str = "", manufacturer: str = "", channels: int = 0,
                limit: int = 50, offset: int = 0) -> dict:

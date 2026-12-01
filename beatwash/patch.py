@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -22,8 +22,13 @@ class PatchedFixture:
     universe: int = 1      # 1-based, like the fixture menus and most consoles
     address: int = 1       # 1-based start address
     groups: List[str] = field(default_factory=list)
-    x: float = 0.5         # stage position, 0 = far left, 1 = far right
-    y: float = 0.0         # 0 = front truss/floor line, 1 = back (for later 2D layouts)
+    x: float = 0.5         # stage position, 0 = far left, 1 = far right (chases follow it)
+    y: float = 0.0         # 0 = front edge of the stage, 1 = back wall
+    # Set by dragging fixtures on the Stage view. Empty / None means "pick by fixture type".
+    mount: str = ""        # "floor", "stand" or "truss"
+    z: Optional[float] = None        # height in metres for fixtures on a stand
+    aim_pan: float = 0.0             # degrees the body is turned, 0 = facing the room
+    aim_tilt: Optional[float] = None  # degrees below level for fixed lights (90 = straight down)
 
     def channels(self, lib: ProfileLibrary) -> Mode:
         return lib.get(self.profile).mode(self.mode)
@@ -35,10 +40,48 @@ class Issue:
     message: str
 
 
+MOUNTS = ("", "floor", "stand", "truss")
+
+# The room the Stage view draws, in metres. "truss_y" is where the truss stands, 0 = front.
+DEFAULT_STAGE = {"width": 8.0, "depth": 5.0, "truss_height": 3.2, "truss_y": 0.85}
+_STAGE_LIMITS = {"width": (2.0, 40.0), "depth": (1.5, 30.0), "truss_height": (1.5, 12.0), "truss_y": (0.0, 1.0)}
+
+
+def clean_stage(data: Optional[dict]) -> dict:
+    out = dict(DEFAULT_STAGE)
+    for k, (lo, hi) in _STAGE_LIMITS.items():
+        try:
+            out[k] = max(lo, min(hi, float((data or {}).get(k, out[k]))))
+        except (TypeError, ValueError):
+            pass
+    return out
+
+
+_FIELDS = None
+
+
+def _fixture_from_dict(d: dict) -> PatchedFixture:
+    """Unknown keys (from a newer Beatwash) are dropped; bad placement values fall back."""
+    global _FIELDS
+    if _FIELDS is None:
+        _FIELDS = {f.name for f in fields(PatchedFixture)}
+    f = PatchedFixture(**{k: v for k, v in d.items() if k in _FIELDS})
+    if f.mount not in MOUNTS:
+        f.mount = ""
+    if f.z is not None:
+        f.z = max(0.0, min(15.0, float(f.z)))
+    if f.aim_tilt is not None:
+        f.aim_tilt = max(-90.0, min(90.0, float(f.aim_tilt)))
+    f.aim_pan = float(f.aim_pan or 0.0) % 360.0
+    return f
+
+
 class Patch:
-    def __init__(self, fixtures: Optional[List[PatchedFixture]] = None, name: str = "Default show"):
+    def __init__(self, fixtures: Optional[List[PatchedFixture]] = None, name: str = "Default show",
+                 stage: Optional[dict] = None):
         self.name = name
         self.fixtures: List[PatchedFixture] = list(fixtures or [])
+        self.stage = clean_stage(stage)
 
     # ---------------------------------------------------------------- ordering
     def ordered(self, group: Optional[str] = None) -> List[PatchedFixture]:
@@ -128,12 +171,12 @@ class Patch:
 
     # ---------------------------------------------------------------- files
     def to_dict(self) -> dict:
-        return {"name": self.name, "fixtures": [asdict(f) for f in self.fixtures]}
+        return {"name": self.name, "stage": dict(self.stage), "fixtures": [asdict(f) for f in self.fixtures]}
 
     @classmethod
     def from_dict(cls, data: dict) -> "Patch":
-        fixtures = [PatchedFixture(**f) for f in data.get("fixtures", [])]
-        return cls(fixtures, data.get("name", "Show"))
+        fixtures = [_fixture_from_dict(f) for f in data.get("fixtures", [])]
+        return cls(fixtures, data.get("name", "Show"), data.get("stage"))
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

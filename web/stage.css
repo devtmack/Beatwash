@@ -1,0 +1,77 @@
+/* Stage view (3D) and fixture icons. Layout only: every colour, font, size and component
+   comes from web/tokens.css (see DESIGN.md). The 3D scene itself draws on --bw-screen. */
+
+/* ------------------------------------------------------------------ fixture icons */
+.ico{display:block;width:100%;height:100%;overflow:visible}
+.ico .body{fill:var(--bw-key-lo);stroke:var(--bw-faint);stroke-width:1.3}
+.ico .line{fill:none;stroke:var(--bw-dim);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.ico .lens{fill:var(--lens,var(--bw-screen));stroke:var(--bw-screen);stroke-width:.6}
+.ico .dot{fill:var(--bw-screen);opacity:.35;stroke:none}
+.ico .dot.line,.ico .dot.ring{fill:none;stroke:var(--bw-screen);stroke-width:1.1}
+.ico .ray{fill:none;stroke:var(--lens,var(--bw-faint));stroke-width:1.3;stroke-linecap:round}
+.ico .puff{fill:var(--lens,var(--bw-faint));opacity:.5}
+.icowrap{display:inline-block;width:28px;height:28px;flex:none;vertical-align:middle}
+.s3-ih .icowrap{width:44px;height:44px}
+
+/* Live page strip: the drawn fixture replaces the plain circle. The glow is the light's
+   own output colour, like the 3D view, not interface chrome. */
+.fx .lamp.icon{width:52px;height:52px;border:0;border-radius:0;background:none;box-shadow:none;
+  filter:drop-shadow(0 0 var(--glow-r,0) var(--glow,transparent))}
+.fx.bar .lamp.icon{width:100%;max-width:96px;height:40px}
+.namecell{display:flex;align-items:center;gap:var(--bw-2)}
+.namecell input{min-width:0}
+
+/* ------------------------------------------------------------------ Stage view layout */
+#v-stage{max-width:none;padding:0;display:block}
+.s3{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr);gap:var(--bw-1);padding:var(--bw-1);
+  height:calc(100vh - 57px - 70px);height:calc(100dvh - 57px - 70px - env(safe-area-inset-bottom,0px));min-height:420px}
+.s3-bar{grid-column:1 / -1;display:flex;align-items:center;gap:var(--bw-2);flex-wrap:wrap}
+.s3-group{grid-auto-flow:column}
+.s3-haze{display:flex;align-items:center;gap:var(--bw-2);padding:0 var(--bw-2)}
+.s3-haze .bw-fader{width:140px}
+.s3-sp{flex:1}
+
+.s3-wrap{position:relative;min-width:0;min-height:0;overflow:hidden;border-radius:var(--bw-radius)}
+.s3-canvas{position:absolute;inset:0;touch-action:none}
+.s3-canvas canvas{display:block;width:100%!important;height:100%!important}
+.s3-labels{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.s3-label{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;
+  font:300 var(--bw-fs-caption)/1.2 var(--bw-font);text-transform:uppercase;color:var(--bw-dim);white-space:nowrap;will-change:transform}
+.s3-label b{font-weight:300;color:var(--bw-text)}
+.s3-label.sel b{color:var(--bw-blue)}
+.s3-help{position:absolute;left:var(--bw-3);top:var(--bw-3);max-width:60%;pointer-events:none}
+.s3-toast{position:absolute;left:50%;top:var(--bw-3);transform:translateX(-50%);max-width:80%}
+.s3-foot{position:absolute;left:0;right:0;bottom:0;display:flex;gap:var(--bw-3);align-items:center;justify-content:space-between;
+  padding:var(--bw-2) var(--bw-3);background:var(--bw-screen)}
+.s3-order{display:flex;align-items:center;gap:var(--bw-1);flex-wrap:wrap;min-width:0}
+.s3-order .bw-caption{margin-right:var(--bw-2)}
+.s3-order .bw-pill{border:0;cursor:pointer}
+.s3-fps{white-space:nowrap}
+.s3.dragging .s3-help{opacity:0}
+
+.s3-insp{overflow-y:auto;min-height:0;border-radius:var(--bw-radius);display:flex;flex-direction:column;gap:var(--bw-1)}
+.s3-ih{display:flex;gap:var(--bw-3);align-items:flex-start;padding:var(--bw-3) var(--bw-4)}
+.s3-ih>div{flex:1;min-width:0;display:grid;gap:2px}
+.s3-ih h3{margin:0;font:300 var(--bw-fs-title)/1.15 var(--bw-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s3-addr,.s3-pos{font:300 var(--bw-fs-caption)/1.3 var(--bw-font);color:var(--bw-dim);text-transform:uppercase}
+.s3-pos{margin:0;padding:0 var(--bw-4) var(--bw-2)}
+.s3-note{margin:0;padding:0 var(--bw-4);font:300 var(--bw-fs-body)/1.35 var(--bw-font);color:var(--bw-dim)}
+.s3-is .s3-note{padding:0}
+.s3-is{display:grid;gap:var(--bw-2);margin:0 var(--bw-1)}
+.s3-is>h3{margin:0}
+.s3-mount{grid-template-columns:repeat(3,1fr)}
+.s3-sl{display:grid}
+.s3-slh{display:flex;justify-content:space-between;align-items:baseline}
+.s3-slh b{font:300 var(--bw-fs-body)/1 var(--bw-font)}
+.s3-sl .bw-fader:disabled{opacity:.4;cursor:not-allowed}
+.s3-warn{margin:0 var(--bw-1)}
+.s3-acts{display:grid;grid-template-columns:1fr 1fr;gap:var(--bw-1);margin:0 var(--bw-1) var(--bw-1)}
+.s3-rig>button{min-height:52px}
+.s3-rig .s3-rt{display:grid;gap:2px}
+.s3-rig .s3-rt b{font-weight:300}
+
+@media (max-width:900px){
+  .s3{grid-template-columns:1fr;grid-template-rows:auto minmax(320px,1fr) auto;height:auto}
+  .s3-wrap{height:62vh}
+  .s3-help{display:none}
+}

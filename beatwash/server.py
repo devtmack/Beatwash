@@ -83,7 +83,9 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             except KeyError:
                 continue
             out.append({"id": f.id, "name": f.name, "ok": ctl is not None,
-                        "detail": f"{ctl.channel}: {ctl.detail}" if ctl else ""})
+                        "detail": f"{ctl.channel}: {ctl.detail}" if ctl else "",
+                        # lets the Stage view tell from the frame whether the laser is running
+                        "index": ctl.index if ctl else None, "off": ctl.off if ctl else None})
         return out
 
     def engine_info():
@@ -160,9 +162,11 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
 
     @app.put("/api/patch")
     def put_patch(data: dict = Body(...)):
+        if "stage" not in data:          # the Patch table sends fixtures only
+            data = {**data, "stage": show.patch.stage}
         try:
             patch = Patch.from_dict(data)
-        except TypeError as e:
+        except (TypeError, ValueError) as e:
             raise HTTPException(400, f"Bad fixture data: {e}")
         issues = patch.validate(show.library)
         if issues:

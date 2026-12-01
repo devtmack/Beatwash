@@ -82,6 +82,8 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/outputs/` | `opendmx.py` (the USB cable), `artnet.py`, `fake.py` (simulator) |
 | `beatwash/check.py` | Hardware check (`check_hardware.bat`) |
 | `web/` | Control page: `index.html`, `app.js`, `style.css`, fonts, PWA manifest and icons |
+| `web/stage3d.js`, `stage.css` | Stage tab: the rig in 3D (three.js r170, vendored in `web/vendor/three`), decoded from live frames; drag-and-drop placement |
+| `web/fixture-icons.js` | Drawn fixture icons per kind (PAR, bar, mover, laser, fog...), used on Live, Patch and Stage |
 | `tests/` | pytest; `audio_synth.py` makes synthetic audio for beat-tracker tests |
 
 User data is stored in `%APPDATA%\beatwash\` (or `~/.config/beatwash` elsewhere):
@@ -173,9 +175,12 @@ In progress:
 2. **iPad console**: PR #25, a new `/console` page (`web/console.*`) with group levels,
    a color override and intents over the WebSocket. It is held until it uses the
    approved tokens.
-3. **3D stage view**: a separate thread is building a Stage tab with three.js (vendored),
-   per-fixture positions in the show JSON, and drag-and-drop placement. Spatial effects
-   order fixtures by x position.
+3. **3D stage view**: the Stage tab (`web/stage3d.js`). Each fixture is a model of its
+   kind (`fixture_kind()` in `fixtures.py`). Placement lives in the show JSON: `x`, `y`,
+   `mount` (floor, stand, truss, or empty for automatic), `z` (stand height in metres),
+   `aim_pan`, `aim_tilt`, and a `stage` block with the room size. Chases follow `x`.
+   The view only reads frames; it never changes output except Flash and saving positions.
+   Its chrome is built only from `web/tokens.css` classes; the scene draws on `--bw-screen`.
 
 Before Friday:
 
