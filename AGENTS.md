@@ -82,7 +82,8 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/patch.py`, `fixtures.py`, `profiles/` | Patch model; fixture profiles in Open Fixture Library format |
 | `beatwash/catalog/` | 2,267 fixtures (OFL + QLC+), searchable from the Patch page; `build.py` refreshes it |
 | `beatwash/engine/core.py` | `LiveEngine`: scenes, recipe choice, intensity, strobe gating, fills, fog and laser timing, `Settings` |
-| `beatwash/engine/effects.py`, `pixels.py` | Color, level and gate layers, plus spatial pixel effects. Pixel gain uses the same fixture-level gates and master. |
+| `beatwash/engine/effects.py`, `pixels.py` | Color, level and gate layers, plus spatial pixel effects. Pixel gain uses the same fixture-level gates and master. A layer's `group` param limits it to one fixture group |
+| `beatwash/engine/user_effects.py`, `beatwash/effects_api.py` | Effects you make: a stack of base types (fill, colour cycle, chase, comet, wave, bounce, pulse, breathe, sparkle, strobe) with speed in beats, direction, colours, group, width, fade, curve, level and floor, plus section and intensity tags. `UserEffectStore` keeps them in `<data dir>/effects.json` (global) and in venue files (venue scope); `LiveEngine._choose` picks tagged ones alongside its recipes; `compile_layers` turns one into ordinary engine layers; `LiveEngine.set_preview` runs one for `PREVIEW_S`. Routes `/api/my-effects*`; editor is "Your effects" on the Effects tab (`web/editor.*`), with the 3D stage borrowed for preview |
 | `beatwash/engine/music.py`, `audio.py` | Music model (`TrackInfo`, sections) and the numpy beat tracker for audio input |
 | `beatwash/engine/intensity.py` | Per-track intensity score (mood, BPM, genre, PWV3 waveform), from 0 (soft) to 1 (hard) |
 | `beatwash/engine/keys.py` | Musical key to color ("From the key" look) |
@@ -156,7 +157,10 @@ explicit approval in writing.
 2. **Strobe limits** (`safety.py`): flashes are capped at `MAX_FLASH_HZ` = 10 Hz, with
    subdivisions kept on the beat grid. A manual strobe hold is capped at `MANUAL_MAX_S` =
    10 s. Strobing may use at most `BUDGET_S` = 40 s in any `WINDOW_S` = 120 s window.
-   Soft tracks (intensity below 0.4) get no white hits.
+   Soft tracks (intensity below 0.4) get no white hits. Effects made in the effect editor
+   compile to ordinary engine layers: their strobe is the engine's own `strobe` gate (same
+   cap, budget and soft-track rule), every other step is slowed to stay under
+   `MAX_FLASH_HZ`, and they have no way to describe or arm fog or lasers.
 3. **Fog:** arming is never saved, so the app always starts disarmed. Bursts are
    `FOG_BURST_S` = 4 s (`FOG_MAX_BURST_S` = 10 s maximum), with a `FOG_COOLDOWN_S` = 90 s
    cooldown and an hourly cap of `FOG_HOUR_CAP_S` = 120 s, at `FOG_LEVEL` = 0.8.
@@ -288,4 +292,5 @@ In review: the first-run setup wizard (`duet/setup-wizard`). Picking rekordbox t
 the source's own notice, and accepting it is the opt-in (same as the Live switch).
 
 Later: phrase-color overview, more fixture types (movers are supported),
-and laser pattern control.
+pixel effects as effect editor base types, and laser pattern control. The effect editor
+is in review on `duet/effect-editor`.

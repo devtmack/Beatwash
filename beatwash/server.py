@@ -109,7 +109,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             "music_sources": {k: v.describe() for k, v in engine.music_sources.items()},
             "audio_devices": AudioInput.devices(),
             "effects": [{"key": e.key, "name": e.name, "kind": e.kind, "description": e.description}
-                        for e in LIBRARY.values()],
+                        for e in LIBRARY.values() if not e.key.startswith("user_")],
         }
 
     @app.get("/")
@@ -690,5 +690,9 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         finally:
             pusher.cancel()
             hub.leave(me.id)
+
+    if engine is not None and getattr(engine, "user_effects", None) is not None:
+        from .effects_api import add_routes as add_effect_routes
+        add_effect_routes(app, show, engine)
 
     return app

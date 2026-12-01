@@ -22,6 +22,7 @@ from ..render import LightState
 from ..show import Source
 from .effects import Ctx, Layer, apply_layers, hex_rgb, order_along, part_names, split_parts, strobe_active
 from .pixels import apply_pixel_look, stage_pixels
+from .user_effects import compile_layers as compile_user_effect   # also registers the user_* layers
 from .intensity import SOFT_BELOW, label as intensity_label, score as intensity_score
 from .keys import key_palette
 from .music import MusicSource, MusicState
@@ -65,6 +66,8 @@ TRANSITIONS: Dict[str, List[Tuple[str, float]]] = {
 WIPE_EDGE = 0.35            # softness of a wipe's edge, as a share of the rig
 PALETTE_GLIDE_S = 1.5       # a look or key change glides into the new colours
 ENERGY_MODES = ("auto", "chill", "groove", "peak")
+PREVIEW_S = 30.0            # an effect editor preview lapses unless the editor renews it
+PREVIEW_BPM = 120.0         # the preview's own clock when no music is playing
 
 L = Layer
 # Scene recipes per section. Each recipe is a stack: color, then levels, then gates.
@@ -168,6 +171,7 @@ class Scene:
     intensity: float = 0.5    # the track's intensity when the scene was chosen
     transition: str = ""      # how this scene came in: "" cut, "fade", "wipe:<pattern>" or "dip"
     transition_beats: float = 0.0
+    name: str = ""            # the user effect this scene runs, if it's one of yours
 
 
 @dataclass
@@ -247,8 +251,10 @@ class LiveEngine(Source):
         self.last_out: Dict[str, LightState] = {}   # the last frame's states, for the console's meters
         self.music = MusicState()
         self.active_music = "none"
-        self._last_recipe: Dict[str, int] = {}
+        self._last_recipe: Dict[str, tuple] = {}
         self.manual = None          # cues.CueEngine: manual playbacks laid over this output
+        self.user_effects = None    # user_effects.UserEffectStore: your effects, picked like recipes
+        self.preview: Optional[dict] = None   # an effect editor preview running instead of the scene
         self._lock = threading.Lock()
 
     def save_settings(self) -> None:
@@ -336,12 +342,19 @@ class LiveEngine(Source):
         if hard and len(hard) == len(options):
             near = [i for i in idxs if abs(hard[i] - level) <= NEAR]
             idxs = near if len(near) >= 2 else sorted(idxs, key=lambda i: abs(hard[i] - level))[:2]
+        # Your effects tagged for this section and this intensity join the near recipes.
+        pool = [("recipe", i) for i in idxs] + [("user", e["id"]) for e in self._user_candidates(section, level)]
         last = self._last_recipe.get(section)
-        idxs = [i for i in idxs if i != last] or idxs
+        pool = [k for k in pool if k != last] or pool
         rng = self._scene_rng(section, beat)
-        i = rng.choice(idxs)
-        self._last_recipe[section] = i
-        layers = list(options[i])
+        pick = rng.choice(pool)
+        self._last_recipe[section] = pick
+        name = ""
+        if pick[0] == "user":
+            eff = self.user_effects.get(pick[1])
+            layers, name = compile_user_effect(eff), eff["name"]
+        else:
+            layers = list(options[pick[1]])
         mode = self.settings.energy
         # Strobes follow the energy knob first, then the track: Peak always, Chill never,
         # Auto (and Groove, a notch stricter) only for tracks hard enough to take them.
@@ -351,7 +364,31 @@ class LiveEngine(Source):
         if level < build_from:
             layers = [ly for ly in layers if ly.effect not in STROBE_EFFECTS]
         accent = "uv" if section == "break" else ("amber" if section == "intro" else "")
-        return Scene(section, layers, rng.randrange(1 << 30), float(int(beat)), accent, level)
+        return Scene(section, layers, rng.randrange(1 << 30), float(int(beat)), accent, level, name=name)
+
+    def _user_candidates(self, section: str, level: float) -> List[dict]:
+        if self.user_effects is None:
+            return []
+        try:
+            return self.user_effects.candidates(section, level)
+        except Exception as e:          # a bad effect file must never stop scene changes
+            log.error("Skipped your effects for this scene: %s", e)
+            return []
+
+    # ------------------------------------------------------------------ editor preview
+    def set_preview(self, layers: Optional[List[Layer]], now: float, name: str = "") -> None:
+        """Run ``layers`` instead of the scene for PREVIEW_S seconds (the effect editor
+        renews it while open), or stop with None. It goes through the same frame as a
+        scene: strobe budget and caps, flash, group levels, fog and laser rules, blackout,
+        master and Kill all apply."""
+        with self._lock:
+            if layers is None:
+                self.preview = None
+                return
+            m = self.music
+            beat = m.beat if m.playing else now * PREVIEW_BPM / 60
+            self.preview = {"layers": list(layers), "until": now + PREVIEW_S, "name": name,
+                            "seed": self.rng.randrange(1 << 30), "beat0": float(int(beat))}
 
     def _maybe_new_scene(self, m: MusicState, section: str) -> None:
         if self.settings.hold and self.scene:
@@ -394,25 +431,30 @@ class LiveEngine(Source):
             n = len(order)
             if not n or self.scene is None:
                 return {}
+            pv = self.preview
+            if pv is not None and now >= pv["until"]:
+                self.preview = pv = None
             palette = self._glide(self.palette(m), now)
             if not m.playing:   # idle: keep time ourselves so the slow wash still moves
-                m = MusicState(beat=now * 0.5, bpm=30)
+                m = (MusicState(beat=now * PREVIEW_BPM / 60, bpm=PREVIEW_BPM) if pv
+                     else MusicState(beat=now * 0.5, bpm=30))
+            beat0 = pv["beat0"] if pv else self.scene.beat0
             fx_music = m
             speed = self.settings.speed if self.settings.speed in SPEEDS else 1.0
             if speed != 1.0:
                 # Effects see a faster or slower beat clock; scene boundaries stay on the real one.
-                fx_music = MusicState(**{**vars(m), "beat": self.scene.beat0 + (m.beat - self.scene.beat0) * speed,
+                fx_music = MusicState(**{**vars(m), "beat": beat0 + (m.beat - beat0) * speed,
                                          "bpm": m.bpm * speed})
             groups = [f.groups for f in order]
             if groups != self._groups_seen:
                 self._groups_seen = groups
                 self._parts, self.part_names = split_parts(groups), part_names(groups)
-            ctx = Ctx(n=n, xs=[f.x for f in order], groups=groups, music=fx_music,
-                      palette=palette, seed=self.scene.seed, beat0=self.scene.beat0, parts=self._parts)
+            ctx = Ctx(n=n, xs=[f.x for f in order], groups=groups, music=fx_music, palette=palette,
+                      seed=pv["seed"] if pv else self.scene.seed, beat0=beat0, parts=self._parts)
             # Strobe safety: cap how long the room strobes, and let go of a stuck button.
             if self.guard.manual_expired(now, self.settings.strobe):
                 self.settings.strobe = False
-            layers = list(self.scene.layers) + self._fill_layers(m, section)
+            layers = list(pv["layers"]) if pv else list(self.scene.layers) + self._fill_layers(m, section)
             cues = self._cue_frame(show, order, now)
             strobing = self.settings.strobe or bool(cues and cues.strobing) or any(
                 ly.effect in STROBE_EFFECTS and strobe_active(ly, ctx) for ly in layers)
@@ -420,10 +462,11 @@ class LiveEngine(Source):
             if not self.strobe_allowed:
                 layers = [ly for ly in layers if ly.effect not in STROBE_EFFECTS]
             colors, levels = apply_layers(ctx, layers)
-            colors, levels = self._crossfade(ctx, m, colors, levels)
+            if not pv:
+                colors, levels = self._crossfade(ctx, m, colors, levels)
 
             # Drop hit: a white flash on the first beat of a drop (a colour hit on soft tracks).
-            if section == "drop" and 0 <= m.beat - m.section_start < 1 and not self.settings.hold:
+            if section == "drop" and 0 <= m.beat - m.section_start < 1 and not self.settings.hold and not pv:
                 k = 1 - (m.beat - m.section_start)
                 soft = self.scene.intensity < SOFT_BELOW
                 colors = [palette[0] if soft else (1.0, 1.0, 1.0)] * n
@@ -444,7 +487,8 @@ class LiveEngine(Source):
             if self._pixel_patch is not show.patch:
                 self._pixel_patch = show.patch
                 self._pixel_points = stage_pixels(show.patch, show.library)
-            if m.playing and not (
+            # An editor preview shows only the effect being edited, so no pixel look over it.
+            if m.playing and not pv and not (
                     section == "drop" and not self.settings.hold and 0 <= m.beat - m.section_start < 1):
                 apply_pixel_look(out, self._pixel_points, ctx, section, self.scene.intensity,
                                  m.section_progress, bool(self.settings.color))
@@ -671,7 +715,10 @@ class LiveEngine(Source):
             "music_source": self.active_music,
             "music_sources": {k: v.describe() for k, v in self.music_sources.items()},
             "scene": {"section": s.section, "layers": [self._describe_layer(ly) for ly in s.layers], "accent": s.accent,
-                      "since_beat": s.beat0} if s else None,
+                      "since_beat": s.beat0, "name": s.name} if s else None,
+            "preview": {"name": self.preview["name"],
+                        "seconds_left": round(max(0.0, self.preview["until"] - time.monotonic()), 1)}
+                       if self.preview else None,
             "palette": ["#%02x%02x%02x" % tuple(int(round(c * 255)) for c in rgb) for rgb in self.palette(m)],
             "settings": vars(self.settings),
             "safety": self.guard.describe(time.monotonic()),
