@@ -146,12 +146,12 @@ class Updater:
         return bool(cur and new and new > cur)
 
     def describe(self) -> dict:
-        avail = self.available
+        info = self.latest if self.available else None
         return {"current": __version__, "check_on_launch": self.check_on_launch, "enabled_here": self.enabled_here,
                 "state": self.state, "error": self.error, "progress": round(self.progress, 3),
-                "available": avail, "version": self.latest["version"] if avail else None,
-                "can_install": avail and self.can_install and bool(self.latest["url"]) and bool(self.latest["digest"]),
-                "download_url": (self.latest["url"] or self.latest["page"]) if avail else None}
+                "available": info is not None, "version": info["version"] if info else None,
+                "can_install": bool(info and self.can_install and info["url"] and info["digest"]),
+                "download_url": (info["url"] or info["page"]) if info else None}
 
     # ------------------------------------------------------------------ installing (Windows build)
     def download(self) -> Path:

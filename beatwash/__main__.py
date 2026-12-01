@@ -10,6 +10,7 @@ import sys
 import threading
 import webbrowser
 from pathlib import Path
+from typing import Any, Dict
 
 from . import __version__
 from .fixtures import ProfileLibrary
@@ -88,12 +89,12 @@ def main(argv=None) -> int:
     outputs = [FakeOutput(), routing]
 
     from .show import Idle, Show, TestPattern
-    from .server import create_app
+    from .server import WS_MAX_BYTES, create_app
     from .engine import build_engine, sources as engine_sources
     from .engine.music import SimMusic
     from .engine.audio import AudioInput, FileInput
 
-    music = {}
+    music: Dict[str, Any] = {}       # name -> music source (each has start() and stop())
     if args.sim:
         from .xdj.sim import XdjSim
         music["xdj"] = XdjSim(data_dir() / "xdj_sim")
@@ -158,7 +159,8 @@ def main(argv=None) -> int:
     updater.start()
 
     import uvicorn
-    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.http_port, log_level="warning"))
+    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.http_port, log_level="warning",
+                                           ws_max_size=WS_MAX_BYTES))
     updater.request_exit = lambda: setattr(server, "should_exit", True)
     try:
         server.run()

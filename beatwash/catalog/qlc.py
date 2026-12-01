@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from typing import Dict, List, Optional
+from typing import Any, Dict, List
 
 _TYPE_TO_CATEGORIES = {
     "Color Changer": ["Color Changer"], "Dimmer": ["Dimmer"], "Effect": ["Effect"], "Fan": ["Fan"],
@@ -176,6 +176,7 @@ def _channel(ch, fixture_type: str, has_mixing: bool) -> dict:
         cp = el.get("Preset", "")
         text = _text(el)
         res1 = el.get("Res1") or ""
+        cap: Dict[str, Any]
         if is_fog:
             cap = {"type": "NoFunction"} if _is_idle(text) or lo == 0 and hi <= 5 else {"type": "FogOutput"}
         elif group == "Shutter" or cp.startswith(("Shutter", "Strobe", "Pulse", "Ramp")):
@@ -303,7 +304,7 @@ def convert(xml_text: str, source_path: str = "") -> dict:
     available = {k: available[k] for k in order if k in used}
 
     phys = root.find("Physical")
-    physical = {}
+    physical: Dict[str, Any] = {}
     if phys is not None:
         d = phys.find("Dimensions")
         if d is not None:
@@ -322,9 +323,9 @@ def convert(xml_text: str, source_path: str = "") -> dict:
         lens = phys.find("Lens")
         if lens is not None:
             try:
-                lo, hi = float(lens.get("DegreesMin", 0)), float(lens.get("DegreesMax", 0))
-                if hi:
-                    physical["lens"] = {"degreesMinMax": [lo, hi]}
+                deg_lo, deg_hi = float(lens.get("DegreesMin", 0)), float(lens.get("DegreesMax", 0))
+                if deg_hi:
+                    physical["lens"] = {"degreesMinMax": [deg_lo, deg_hi]}
             except ValueError:
                 pass
         b = phys.find("Bulb")

@@ -312,8 +312,8 @@ class XdjLink(MusicSource):
         here = {c.player_number for c in clients}
         for pn in [pn for pn in self.models if pn not in here]:
             log.info("Player %d (%s) left the link", pn, self.models[pn])
-            for d in (self.models, self._own_beat, self._bar_pos, self._beat_at):
-                d.pop(pn, None)                  # a rebooted player starts its beat count afresh
+            for table in (self.models, self._own_beat, self._bar_pos, self._beat_at):
+                table.pop(pn, None)              # a rebooted player starts its beat count afresh
         if not clients:
             self.connected = False
             self.status = "Waiting for the players' decks…"

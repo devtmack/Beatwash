@@ -177,5 +177,6 @@ class LaserGuard:
 
     def describe(self, now: float) -> dict:
         armed = self.armed(now)
-        return {"armed": armed, "left_s": round(self.max_s - (now - self.armed_at)) if armed else 0,
+        left = round(self.max_s - (now - self.armed_at)) if armed and self.armed_at is not None else 0
+        return {"armed": armed, "left_s": left,
                 "max_s": self.max_s}
