@@ -104,6 +104,8 @@ def main(argv=None) -> int:
     music["rekordbox"] = RekordboxMusic(data_dir())      # idle until the user turns it on
     if args.rekordbox:
         music["rekordbox"].set_enabled(True)
+    from .engine.recorder import RecordingMusic, ShowRecorder
+    music["recording"] = RecordingMusic(data_dir() / "recordings")   # plays only when picked as "Music from"
     if args.music_file:
         music["file"] = FileInput(args.music_file)
     if not args.no_audio:
@@ -118,6 +120,7 @@ def main(argv=None) -> int:
     engine.manual = CueEngine(data_dir() / "cues.json")
     from .engine.user_effects import UserEffectStore
     engine.user_effects = UserEffectStore(data_dir() / "effects.json")
+    engine.recorder = ShowRecorder(data_dir() / "recordings")      # off until "Record this set"
 
     show = Show(patch, library, outputs, show_path=show_path, blackout=lambda: engine.settings.blackout)
     from .remote import RemoteAccess

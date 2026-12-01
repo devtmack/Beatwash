@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import threading
+import time
 from pathlib import Path
 from typing import List, Optional
 
@@ -536,6 +537,35 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         if "enabled" in data:
             src.set_enabled(bool(data["enabled"]))
         return src.describe()
+
+    def recordings_state() -> dict:
+        from .engine.recorder import list_recordings
+        rec = getattr(engine, "recorder", None) if engine is not None else None
+        play = engine.music_sources.get("recording") if engine is not None else None
+        if rec is None or play is None:
+            raise HTTPException(404, "Recording isn't available")
+        return {"recording": rec.describe(), "replay": play.describe(), "files": list_recordings(rec.folder)}
+
+    @app.get("/api/recordings")
+    def get_recordings():
+        return recordings_state()
+
+    @app.post("/api/recordings")
+    def set_recordings(data: dict = Body(...)):
+        """{"record": true|false} starts or stops recording; {"play": name} picks what
+        "Music from: Recording" replays ("" = the newest), from the start."""
+        st = recordings_state()
+        if "record" in data:
+            if data["record"]:
+                engine.recorder.start(time.monotonic())
+            else:
+                engine.recorder.stop()
+        if "play" in data:
+            try:
+                engine.music_sources["recording"].open(str(data["play"] or ""))
+            except (ValueError, OSError) as e:
+                raise HTTPException(400, str(e))
+        return recordings_state() if data else st
 
     @app.websocket("/ws")
     async def ws(sock: WebSocket):

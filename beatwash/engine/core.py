@@ -198,7 +198,10 @@ class Settings:
         from pathlib import Path
         path = Path(path)
         tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps({k: getattr(self, k) for k in self.SAVED}, indent=2))
+        data = {k: getattr(self, k) for k in self.SAVED}
+        if data["music"] == "recording":       # a replay never survives a restart: the next gig hears real music
+            data["music"] = "auto"
+        tmp.write_text(json.dumps(data, indent=2))
         tmp.replace(path)
 
     @classmethod
@@ -255,6 +258,7 @@ class LiveEngine(Source):
         self.manual = None          # cues.CueEngine: manual playbacks laid over this output
         self.user_effects = None    # user_effects.UserEffectStore: your effects, picked like recipes
         self.preview: Optional[dict] = None   # an effect editor preview running instead of the scene
+        self.recorder = None        # recorder.ShowRecorder: writes the music and scene choices while on
         self._lock = threading.Lock()
 
     def save_settings(self) -> None:
@@ -427,6 +431,12 @@ class LiveEngine(Source):
             self.music = m
             section = m.section if m.playing else "idle"
             self._maybe_new_scene(m, section)
+            if self.recorder is not None and self.active_music != "recording":
+                try:
+                    self.recorder.tick(now, m, self.active_music, self.scene)
+                except Exception as e:          # a full disk must never stop the show
+                    log.error("Recording stopped: %s", e)
+                    self.recorder.stop()
             order = show.patch.ordered()
             n = len(order)
             if not n or self.scene is None:

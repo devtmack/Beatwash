@@ -39,7 +39,7 @@
     profiles = {};
     st.profiles.forEach(function (p) { profiles[p.key] = p; });
     loadListeners.forEach(function (cb) { try { cb(); } catch (e) { console.error(e); } });
-    renderStage(); renderSources(); renderPatch(); renderUni(); renderAdd(); renderEngine();
+    renderStage(); renderSources(); renderPatch(); renderUni(); renderAdd(); renderEngine(); loadRecordings();
     $("master").value = Math.round(st.master * 100); $("mval").textContent = $("master").value;
     setKill(st.killed);
     setPreview(st.preview_only);
@@ -804,9 +804,9 @@
       en.appendChild(b);
     });
     var ms = $("musicsel"); ms.textContent = "";
-    var labels = {auto: "Automatic (best available)", xdj: "XDJ-XZ (Pro DJ Link)", rekordbox: "rekordbox on this laptop", audio: "Sound input", file: "Music file", sim: "Simulated track"};
+    var labels = {auto: "Automatic (best available)", xdj: "XDJ-XZ (Pro DJ Link)", rekordbox: "rekordbox on this laptop", audio: "Sound input", file: "Music file", sim: "Simulated track", recording: "Recording"};
     ["auto"].concat(Object.keys(E.music_sources)).forEach(function (k) { ms.appendChild(el("option", {value: k}, labels[k] || k)); });
-    ms.onchange = function () { postEngine({music: ms.value}); };
+    ms.onchange = function () { postEngine({music: ms.value}).then(loadRecordings); };
     renderRekordbox(E.music_sources.rekordbox);
     var as = $("audiosel"); as.textContent = "";
     as.appendChild(el("option", {value: ""}, "System default"));
@@ -827,6 +827,23 @@
   $("rbon").onchange = function () {
     api("POST", "/api/rekordbox", {enabled: this.checked}).then(renderRekordbox);
   };
+  // Recorder: the music data and scene choices of a set, replayed with Music from: Recording.
+  function renderRecordings(r) {
+    if (!r || !r.recording) return;
+    $("recon").checked = !!r.recording.on;
+    var rs = $("recsel"), keep = r.replay.file;
+    rs.textContent = "";
+    r.files.forEach(function (f) { rs.appendChild(el("option", {value: f.name}, f.name.replace(/\.jsonl$/, ""))); });
+    if (!r.files.length) rs.appendChild(el("option", {value: "", disabled: "disabled"}, "No recordings yet"));
+    if (keep) rs.value = keep;
+    $("recpick").hidden = !(S && S.engine && S.engine.settings.music === "recording");
+  }
+  function loadRecordings() {
+    return api("GET", "/api/recordings").then(function (r) { if (r._status === 200) renderRecordings(r); });
+  }
+  $("recon").onchange = function () { api("POST", "/api/recordings", {record: this.checked}).then(renderRecordings); };
+  $("recsel").onchange = function () { api("POST", "/api/recordings", {play: this.value}).then(renderRecordings); };
+
   function renderEngineSettings() {
     var st = S.engine.settings;
     document.querySelectorAll(".look").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.look === st.look)); });
