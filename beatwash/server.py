@@ -114,6 +114,10 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def console_page():
         return FileResponse(WEB_DIR / "console.html")
 
+    @app.get("/midi")
+    def midi_page():
+        return FileResponse(WEB_DIR / "midi.html")
+
     app.mount("/web", StaticFiles(directory=WEB_DIR), name="web")
 
     @app.get("/manifest.webmanifest")
@@ -137,6 +141,14 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     @app.get("/api/midi")
     def get_midi():
         return need_midi().describe()
+
+    @app.put("/api/midi/preset")
+    def midi_preset(data: dict = Body(...)):
+        try:
+            need_midi().set_preset(str(data.get("port", "")), str(data.get("preset", "")))
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from e
+        return midi.describe()
 
     @app.post("/api/midi/learn")
     def midi_learn(data: dict = Body(...)):

@@ -1,0 +1,7 @@
+body { margin: 0; padding: var(--bw-4); }
+main { max-width: 38rem; margin: auto; }
+h1 { margin: 0; }
+.bw-panel { display: grid; gap: var(--bw-4); margin: var(--bw-2); }
+label { display: grid; gap: var(--bw-1); }
+p { margin: 0; }
+.midi-keys { display: flex; flex-wrap: wrap; gap: var(--bw-1); }

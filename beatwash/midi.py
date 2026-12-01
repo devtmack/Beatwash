@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 from .controls import change_engine
+from .midi_presets import Binding, led_message, load_presets
 
 log = logging.getLogger(__name__)
 
@@ -44,6 +46,8 @@ def actions() -> List[Action]:
         Action("fog_now", "Fog now (when armed)", "trigger"),
         Action("kill", "Kill all", "toggle"),
         Action("master", "Master fader", "fader"),
+        Action("group:PARs", "PARs fader", "fader"),
+        Action("group:Bars", "Bars fader", "fader"),
     ]
     out += [Action(f"energy:{e}", f"Energy: {e}", "select") for e in ENERGY_MODES]
     out += [Action(f"speed:{v:g}", {0.5: "Half time", 1.0: "Normal speed", 2.0: "Double time"}.get(v, f"Speed {v:g}x"), "select")
@@ -87,6 +91,18 @@ class MidoBackend:
     def open(self, name: str):
         return self.mido.open_input(name)
 
+    def open_feedback(self, name: str):
+        names = self.mido.get_output_names()
+        if name in names:
+            return self.mido.open_output(name)
+
+        def identity(port):
+            port = re.sub(r"^midi(?:in|out)(\d+)", r"midi\1", port.lower())
+            return re.sub(r" \d+$", "", port)
+
+        matches = [output for output in names if identity(output) == identity(name)]
+        return self.mido.open_output(matches[0]) if len(matches) == 1 else None
+
 
 class Midi:
     def __init__(self, show, engine, path: Optional[Path] = None, backend=None,
@@ -102,13 +118,23 @@ class Midi:
         self._learn_since = 0.0
         self.last: Optional[dict] = None
         self._actions = {a.id: a for a in actions()}
+        self.presets = load_presets(self._actions)
+        self.selected: dict[str, str] = {}
+        self._shifted: set[str] = set()
+        self._held: dict[tuple[str, str], str] = {}
+        self._outputs: dict[str, object] = {}
+        self._feedback: dict[str, dict[str, int]] = {}
+        self._next_feedback = 0.0
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
         if path and path.exists():
             try:
-                self.mapping = {k: v for k, v in json.loads(path.read_text(encoding="utf-8")).get("mapping", {}).items()
+                stored = json.loads(path.read_text(encoding="utf-8"))
+                self.mapping = {k: v for k, v in stored.get("mapping", {}).items()
                                 if v in self._actions}
+                self.selected = {name: preset for name, preset in stored.get("presets", {}).items()
+                                 if preset in self.presets}
             except Exception as e:
                 log.warning("Couldn't read MIDI mappings: %s", e)
         if backend is None:
@@ -130,12 +156,8 @@ class Midi:
         self._stop.set()
         if self._thread:
             self._thread.join(timeout=2)
-        for p in list(self.ports.values()):
-            try:
-                p.close()
-            except Exception:
-                pass
-        self.ports.clear()
+        for name in list(self.ports):
+            self._disconnect(name)
 
     def scan(self) -> None:
         """Open controllers that appeared, drop ones that were pulled out."""
@@ -147,10 +169,7 @@ class Midi:
         self.error = ""
         for n in list(self.ports):
             if n not in names:
-                try:
-                    self.ports.pop(n).close()
-                except Exception:
-                    pass
+                self._disconnect(n)
                 log.info("MIDI controller gone: %s", n)
         for n in names:
             if n not in self.ports:
@@ -159,6 +178,19 @@ class Midi:
                     log.info("MIDI controller connected: %s", n)
                 except Exception as e:
                     log.warning("Couldn't open MIDI %s: %s", n, e)
+            with self._lock:
+                self._open_feedback(n)
+
+    def _disconnect(self, name: str) -> None:
+        with self._lock:
+            self._release_port(name)
+            self._close_feedback(name)
+            port = self.ports.pop(name, None)
+            if port is not None:
+                try:
+                    port.close()
+                except Exception as e:
+                    log.debug("Couldn't close MIDI input %s: %s", name, e)
 
     def poll(self) -> None:
         for name, port in list(self.ports.items()):
@@ -169,10 +201,13 @@ class Midi:
                         self.handle(ev, name)
             except Exception as e:           # a yanked cable shows up here
                 log.warning("MIDI %s: %s", name, e)
-                try:
-                    self.ports.pop(name).close()
-                except Exception:
-                    pass
+                self._disconnect(name)
+        now = self.clock()
+        if now >= self._next_feedback:
+            self._next_feedback = now + 0.05
+            with self._lock:
+                for name in list(self._outputs):
+                    self._send_feedback(name)
 
     def _run(self) -> None:
         next_scan = 0.0
@@ -188,55 +223,124 @@ class Midi:
     def learn(self, action: Optional[str]) -> None:
         if action is not None and action not in self._actions:
             raise ValueError(f"Unknown action {action!r}")
-        self.learning = action
-        self._learn_since = self.clock()
+        with self._lock:
+            self.learning = action
+            self._learn_since = self.clock()
+
+    def set_preset(self, port: str, preset_id: str) -> None:
+        with self._lock:
+            if port not in self.ports:
+                raise ValueError("Select a connected MIDI input")
+            if preset_id and preset_id not in self.presets:
+                raise ValueError(f"Unknown MIDI preset {preset_id!r}")
+            if self.selected.get(port, "") == preset_id:
+                return
+            self._release_port(port)
+            self._close_feedback(port)
+            if preset_id:
+                self.selected[port] = preset_id
+            else:
+                self.selected.pop(port, None)
+            self._save()
+            self._open_feedback(port)
 
     def unmap(self, key: str) -> None:
         with self._lock:
             self.mapping.pop(key, None)
-        self._save()
+            self._save()
 
     def clear(self) -> None:
         with self._lock:
             self.mapping.clear()
-        self._save()
+            self._save()
 
     def _save(self) -> None:
         if not self.path:
             return
         try:
-            self.path.write_text(json.dumps({"mapping": self.mapping}, indent=2), encoding="utf-8")
+            data = {"mapping": self.mapping, "presets": self.selected}
+            temp = self.path.with_suffix(".tmp")
+            temp.write_text(json.dumps(data, indent=2), encoding="utf-8")
+            temp.replace(self.path)
         except OSError as e:
             log.warning("Couldn't save MIDI mappings: %s", e)
 
     def handle(self, ev: Event, port: str = "") -> None:
-        self.last = {"key": ev.key, "name": key_name(ev.key), "value": round(ev.value, 2), "port": port,
-                     "action": self.mapping.get(ev.key, "")}
+        with self._lock:
+            self._handle(ev, port)
+
+    def _handle(self, ev: Event, port: str) -> None:
+        preset = self.presets.get(self.selected.get(port, ""))
+        learned = self.mapping.get(ev.key)
+        preset_binding = None
+        if preset:
+            if port in self._shifted:
+                preset_binding = preset.shifted.get(ev.key)
+            preset_binding = preset_binding or preset.controls.get(ev.key)
+        preset_kill = preset_binding is not None and preset_binding.action == "kill"
+        binding = Binding(learned) if learned and not preset_kill else preset_binding
+        self.last = {"key": ev.key, "name": key_name(ev.key), "value": round(ev.value, 2),
+                     "port": port, "action": binding.action if binding else ""}
+        press = ev.press if ev.press is not None else ev.value >= 0.5
+        held_key = (port, ev.key)
+        if not press:
+            self._release(held_key)
+        if preset and ev.key == preset.shift:
+            if press:
+                self._shifted.add(port)
+            else:
+                self._shifted.discard(port)
+            return
+        if preset_kill:
+            if press:
+                self.show.killed = True
+            return
         if self.learning and self.clock() - self._learn_since > LEARN_TIMEOUT_S:
             self.learning = None
         if self.learning and (ev.press is not False):
             act = self._actions[self.learning]
             # a pad needs a press; a fader takes any move
             if act.kind == "fader" or ev.press or ev.key.startswith("cc:"):
-                with self._lock:
-                    self.mapping[ev.key] = act.id
+                self.mapping[ev.key] = act.id
                 self.learning = None
                 self.last["action"] = act.id
                 self._save()
                 return
-        aid = self.mapping.get(ev.key)
-        if aid:
-            self._do(self._actions[aid], ev)
+        if binding is None:
+            return
+        act = self._actions[binding.action]
+        if act.kind == "momentary":
+            if press and self.engine is not None and held_key not in self._held:
+                self._held[held_key] = act.id
+                change_engine(self.engine, {act.id: True})
+            return
+        if binding.level is not None:
+            if not press:
+                return
+            ev = Event(ev.key, binding.level, True)
+        self._do(act, ev)
+
+    def _release(self, key: tuple[str, str]) -> None:
+        action = self._held.pop(key, None)
+        if action and action not in self._held.values():
+            change_engine(self.engine, {action: False})
+
+    def _release_port(self, port: str) -> None:
+        self._shifted.discard(port)
+        for key in list(self._held):
+            if key[0] == port:
+                self._release(key)
 
     def _do(self, act: Action, ev: Event) -> None:
         press = ev.press if ev.press is not None else ev.value >= 0.5   # buttons that send CC
         if act.kind == "fader":
-            self.show.master = max(0.0, min(1.0, ev.value))
+            if act.id == "master":
+                self.show.master = max(0.0, min(1.0, ev.value))
+            elif self.engine is not None:
+                group = act.id.split(":", 1)[1]
+                change_engine(self.engine, {"groups": {group: ev.value}})
             return
         if self.engine is None and act.id != "kill":
-            return
-        if act.kind == "momentary":
-            change_engine(self.engine, {act.id: press})
             return
         if not press:
             return
@@ -250,10 +354,90 @@ class Midi:
             what, val = act.id.split(":", 1)
             change_engine(self.engine, {what: float(val) if what == "speed" else val})
 
+    def _open_feedback(self, port: str) -> None:
+        preset = self.presets.get(self.selected.get(port, ""))
+        opener = getattr(self.backend, "open_feedback", None)
+        if port not in self.ports or port in self._outputs or not preset or not opener:
+            return
+        if not (preset.leds or preset.setup):
+            return
+        try:
+            output = opener(port)
+            if output is None:
+                return
+            self._outputs[port] = output
+            self._feedback[port] = {}
+            if preset.setup:
+                from mido import Message
+                output.send(Message("sysex", data=preset.setup))
+        except Exception as e:
+            log.warning("Couldn't start MIDI feedback on %s: %s", port, e)
+            self._close_feedback(port)
+
+    def _close_feedback(self, port: str) -> None:
+        output = self._outputs.pop(port, None)
+        previous = self._feedback.pop(port, {})
+        if output is None:
+            return
+        preset = self.presets[self.selected[port]]
+        try:
+            for key, value in previous.items():
+                if value:
+                    output.send(led_message(key, preset.leds[key][0], 0))
+            if preset.reset:
+                from mido import Message
+                output.send(Message("sysex", data=preset.reset))
+        except Exception as e:
+            log.debug("Couldn't clear MIDI feedback on %s: %s", port, e)
+        finally:
+            try:
+                output.close()
+            except Exception as e:
+                log.debug("Couldn't close MIDI output %s: %s", port, e)
+
+    def _is_active(self, binding: Binding) -> bool:
+        action = binding.action
+        if action == "kill":
+            return self.show.killed
+        if action == "master":
+            return binding.level is not None and abs(self.show.master - binding.level) < 0.01
+        if self.engine is None:
+            return False
+        settings = self.engine.settings
+        kind, _, value = action.partition(":")
+        if kind == "group":
+            return binding.level is not None and abs(settings.groups.get(value, 1.0) - binding.level) < 0.01
+        if kind in {"look", "energy", "speed"}:
+            return getattr(settings, kind) == (float(value) if kind == "speed" else value)
+        return kind in {"blackout", "hold", "flash", "strobe"} and getattr(settings, kind)
+
+    def _send_feedback(self, port: str) -> None:
+        preset = self.presets[self.selected[port]]
+        previous = self._feedback[port]
+        try:
+            for key, (channel, on) in preset.leds.items():
+                learned = self.mapping.get(key)
+                binding = preset.controls[key]
+                if learned and binding.action != "kill":
+                    binding = Binding(learned)
+                value = on if self._is_active(binding) else 0
+                if previous.get(key) != value:
+                    self._outputs[port].send(led_message(key, channel, value))
+                    previous[key] = value
+        except Exception as e:
+            log.warning("MIDI feedback %s: %s", port, e)
+            self._close_feedback(port)
+
     def describe(self) -> dict:
+        with self._lock:
+            return self._describe()
+
+    def _describe(self) -> dict:
         if self.learning and self.clock() - self._learn_since > LEARN_TIMEOUT_S:
             self.learning = None
         return {"available": self.backend is not None, "error": self.error, "ports": sorted(self.ports),
+                "presets": [{"id": key, "label": p.label, "help": p.help} for key, p in self.presets.items()],
+                "selected_presets": dict(self.selected), "feedback_ports": sorted(self._outputs),
                 "mapping": [{"key": k, "action": v, "label": self._actions[v].label, "name": key_name(k)}
                             for k, v in sorted(self.mapping.items(), key=lambda kv: list(self._actions).index(kv[1]))],
                 "learning": self.learning, "last": self.last,

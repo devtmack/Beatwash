@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MIDI controllers · Beatwash</title>
+  <link rel="stylesheet" href="/web/tokens.css">
+  <link rel="stylesheet" href="/web/midi.css">
+  <script src="/web/midi.js" defer></script>
+</head>
+<body class="bw">
+  <main class="bw-screen">
+    <h1 class="bw-titlebar">MIDI controllers</h1>
+    <form id="preset-form" class="bw-panel">
+      <label class="bw-caption">MIDI input
+        <select id="midi-input" class="bw-select" disabled></select>
+      </label>
+      <label class="bw-caption">Controller preset
+        <select id="midi-preset" class="bw-select" disabled></select>
+      </label>
+      <p id="preset-help" hidden></p>
+      <p id="midi-status" class="bw-banner" role="status" aria-live="polite">Reading MIDI inputs…</p>
+      <div class="midi-keys">
+        <button id="midi-apply" class="bw-key" disabled>Apply preset</button>
+        <a class="bw-key lo" href="/">Back to Live</a>
+        <button id="midi-kill" class="bw-key kill" type="button">Kill</button>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

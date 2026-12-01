@@ -1,0 +1,132 @@
+{
+  "label": "Akai APC40 mkII",
+  "help": "Looks are on the top row. Track faders 1, 2 and Master control PARs, Bars and overall level. The last Scene Launch key is Blackout. Stop All Clips is Kill.",
+  "controls": {
+    "note:1:0": "look:Deep ocean",
+    "note:1:1": "look:Sunset",
+    "note:1:2": "look:Acid",
+    "note:1:3": "look:Ice",
+    "note:1:4": "look:Fire",
+    "note:1:5": "look:Neon",
+    "note:1:6": "look:Warm white",
+    "note:1:7": "look:From the key",
+    "note:1:8": "energy:chill",
+    "note:1:9": "energy:groove",
+    "note:1:10": "energy:peak",
+    "note:1:11": "energy:auto",
+    "note:1:16": "flash",
+    "note:1:17": "strobe",
+    "note:1:18": "hold",
+    "note:1:19": "next_scene",
+    "note:1:24": "speed:0.5",
+    "note:1:25": "speed:1",
+    "note:1:26": "speed:2",
+    "note:1:86": "blackout",
+    "note:1:81": "kill",
+    "cc:1:7": "group:PARs",
+    "cc:2:7": "group:Bars",
+    "cc:1:14": "master"
+  },
+  "leds": {
+    "note:1:0": [
+      1,
+      37
+    ],
+    "note:1:1": [
+      1,
+      37
+    ],
+    "note:1:2": [
+      1,
+      37
+    ],
+    "note:1:3": [
+      1,
+      37
+    ],
+    "note:1:4": [
+      1,
+      37
+    ],
+    "note:1:5": [
+      1,
+      37
+    ],
+    "note:1:6": [
+      1,
+      37
+    ],
+    "note:1:7": [
+      1,
+      37
+    ],
+    "note:1:8": [
+      1,
+      37
+    ],
+    "note:1:9": [
+      1,
+      37
+    ],
+    "note:1:10": [
+      1,
+      37
+    ],
+    "note:1:11": [
+      1,
+      37
+    ],
+    "note:1:16": [
+      1,
+      37
+    ],
+    "note:1:17": [
+      1,
+      37
+    ],
+    "note:1:18": [
+      1,
+      37
+    ],
+    "note:1:24": [
+      1,
+      37
+    ],
+    "note:1:25": [
+      1,
+      37
+    ],
+    "note:1:26": [
+      1,
+      37
+    ],
+    "note:1:86": [
+      1,
+      5
+    ]
+  },
+  "setup": [
+    71,
+    127,
+    41,
+    96,
+    0,
+    4,
+    65,
+    0,
+    0,
+    0
+  ],
+  "reset": [
+    71,
+    127,
+    41,
+    96,
+    0,
+    4,
+    64,
+    0,
+    0,
+    0
+  ]
+}
