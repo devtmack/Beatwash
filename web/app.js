@@ -605,6 +605,7 @@
     else if (e.installed) m.appendChild(el("span", {"class": "tag"}, "Used before"));
     if (e.hazard === "laser") m.appendChild(el("span", {"class": "tag warn"}, "Laser"));
     if (e.hazard === "fog") m.appendChild(el("span", {"class": "tag warn"}, "Fog"));
+    if (e.hazard === "haze") m.appendChild(el("span", {"class": "tag"}, "Haze"));
     m.appendChild(el("span", {"class": "chn"}, modeCounts(e)));
     b.appendChild(m);
     b.onclick = function () { pickLib(e); };
@@ -642,7 +643,7 @@
   var ROLE_NAME = {intensity: "Dimmer", intensity_fine: "Dimmer fine", red: "Red", green: "Green", blue: "Blue",
     white: "White", amber: "Amber", uv: "UV", cyan: "Cyan", magenta: "Magenta", yellow: "Yellow", lime: "Lime",
     strobe: "Strobe / shutter", program: "Built-in programs (held off)", program_speed: "Program speed",
-    pan: "Pan", pan_fine: "Pan fine", tilt: "Tilt", tilt_fine: "Tilt fine", fog: "Fog output (armed on Live)",
+    pan: "Pan", pan_fine: "Pan fine", tilt: "Tilt", tilt_fine: "Tilt fine", fog: "Fog output (armed on Live)", haze: "Haze output (switched on Live)",
     color_wheel: "Color wheel", gobo: "Gobo wheel (held open)"};
   function renderLibDetail() {
     var e = LIB.sel, box = $("libdet"); box.textContent = "";
@@ -659,6 +660,8 @@
     box.appendChild(head);
     if (e.hazard === "laser") box.appendChild(el("p", {"class": "warnbox"},
       "Beatwash never aims a laser. Once you arm lasers on the Live page (confirming they're above head height), it switches this one into its own sound-active show during drops and off otherwise. Every other channel stays at 0. A laser without off and sound modes in its profile always stays off."));
+    if (e.hazard === "haze") box.appendChild(el("p", {"class": "warnbox"},
+      "A hazer runs a thin, steady haze at a low level. Switch it on and set its level on the Live page. It never bursts, and it starts off every launch."));
     if (e.hazard === "fog") box.appendChild(el("p", {"class": "warnbox"},
       "Fog only runs after you arm it on the Live page. Then it puffs for a few seconds at the start of drops on harder tracks, at most once every 90 seconds and 2 minutes in any hour. Arming never survives a restart."));
 
@@ -734,6 +737,7 @@
     var c = e.categories || [];
     if (e.hazard === "laser") return "Lasers";
     if (e.hazard === "fog") return "Fog";
+    if (e.hazard === "haze") return "Haze";
     if (c.indexOf("Moving Head") >= 0) return "Movers";
     if (c.indexOf("Pixel Bar") >= 0) return "Bars";
     if (c.indexOf("Strobe") >= 0 || c.indexOf("Blinder") >= 0) return "Strobes";
@@ -891,6 +895,20 @@
   function hasFog() {
     return !!(S && S.show && S.show.fixtures.some(function (f) { var p = profiles[f.profile]; return p && p.hazard === "fog"; }));
   }
+  function hasHaze() {
+    return !!(S && S.show && S.show.fixtures.some(function (f) { var p = profiles[f.profile]; return p && p.hazard === "haze"; }));
+  }
+  function renderHaze() {
+    var row = $("hazerow"); row.hidden = !hasHaze();
+    if (row.hidden || !S.engine) return;
+    var st = S.engine.settings, pct = Math.round(st.haze_level * 100);
+    $("hazeon").setAttribute("aria-pressed", String(!!st.haze));
+    $("hazeon").textContent = st.haze ? "Haze on" : "Haze off";
+    if (document.activeElement !== $("hazelvl")) $("hazelvl").value = pct;
+    $("hazeval").textContent = pct;
+    $("hazenote").textContent = st.haze ? "Steady haze at " + pct + "%. Kill and blackout stop it."
+                                        : "Off. Switch on for a thin steady haze. It doesn't survive a restart.";
+  }
   function renderLaser(src) {
     var ls = (S && S.lasers) || [], row = $("laserrow");
     row.hidden = !ls.length;
@@ -921,6 +939,8 @@
   $("black").onclick = function () { postEngine({blackout: !S.engine.settings.blackout}); };
   $("fogarm").onclick = function () { postEngine({fog: !S.engine.settings.fog}); };
   $("fognow").onclick = function () { postEngine({fog_now: true}); };
+  $("hazeon").onclick = function () { postEngine({haze: !S.engine.settings.haze}); };
+  $("hazelvl").oninput = function () { $("hazeval").textContent = this.value; postEngine({haze_level: this.value / 100}); };
   $("laserarm").onclick = function () { if (!S.engine.settings.laser) { $("laserconfirm").hidden = false; $("laseryes").focus(); } };
   $("laserno").onclick = function () { $("laserconfirm").hidden = true; };
   $("laseryes").onclick = function () { $("laserconfirm").hidden = true; postEngine({laser: true, confirm_above_heads: true}); };
@@ -976,6 +996,7 @@
     }
     var m = src.music, playing = m.playing;
     renderFog(src);
+    renderHaze();
     renderLaser(src);
     $("t-title").textContent = playing ? (m.track.title || "Unknown track") : "Waiting for music";
     $("t-artist").textContent = playing ? [m.track.artist, m.track.deck ? "deck " + m.track.deck : "", m.track.mood ? m.track.mood + " mood" : ""].filter(Boolean).join(" · ") : "Playing a slow idle look until music starts";
@@ -1058,7 +1079,7 @@
     // Pick up changes made from another screen (phone and laptop both open).
     if (S && S.engine) {
       var mine = S.engine.settings, theirs = src.settings, changed = false;
-      ["look", "energy", "hold", "blackout", "music", "speed", "fog", "laser"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
+      ["look", "energy", "hold", "blackout", "music", "speed", "fog", "haze", "haze_level", "laser"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
       if (changed) renderEngineSettings();
     }
     $("scenesub").textContent = src.settings.hold ? "Held" : (sc ? (SECTION_NAMES[sc.section] || sc.section) + " scene, picked by the engine" : "");

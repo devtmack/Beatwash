@@ -37,10 +37,11 @@ class LightState:
     fog: float = 0.0
     extra: Dict[str, float] = field(default_factory=dict)
     pixels: tuple = ()       # ((RGB, level multiplier), ...) in the profile's physical pixel order
+    haze: float = 0.0        # a hazer's steady output level
 
     def copy(self) -> "LightState":
         return LightState(self.intensity, tuple(self.color), self.white, self.amber, self.uv,
-                          self.strobe_hz, self.pan, self.tilt, self.fog, dict(self.extra), self.pixels)
+                          self.strobe_hz, self.pan, self.tilt, self.fog, dict(self.extra), self.pixels, self.haze)
 
 
 BLACK = LightState(intensity=0.0, color=(0.0, 0.0, 0.0))
@@ -58,7 +59,7 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
     r, g, b = (_clamp(c) for c in s.color)
     if s.intensity <= 0:          # dark means every emitter at 0, not just the dimmer
         r = g = b = 0.0
-        s = LightState(0.0, (0.0, 0.0, 0.0), 0.0, 0.0, 0.0, 0.0, s.pan, s.tilt, s.fog, s.extra)
+        s = LightState(0.0, (0.0, 0.0, 0.0), 0.0, 0.0, 0.0, 0.0, s.pan, s.tilt, s.fog, s.extra, haze=s.haze)
     w = _clamp(s.white)
     # A strobe panel's white channel isn't the fixture's white emitter (GigBAR-style bars).
     if pull_white and any(c.role == "white" and not STROBE_PANEL_KEY.search(c.key) and not LASER_KEY.search(c.key)
@@ -100,6 +101,8 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
             out[i] = _strobe_value(ch, s.strobe_hz)
         elif role == "fog":
             out[i] = _byte(s.fog)
+        elif role == "haze":
+            out[i] = _byte(s.haze)
         elif ch.key in s.extra:
             out[i] = _byte(s.extra[ch.key])
         else:

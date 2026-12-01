@@ -37,7 +37,7 @@ OUTPUT_KINDS = ("usb-dmx", "art-net", "sacn", "sim")
 # different jobs (see effects.split_parts) without anyone typing group names.
 GROUP_FOR_KIND = {"par": "PARs", "bar": "Bars", "wash": "Washes", "moving_head": "Movers",
                   "scanner": "Scanners", "strobe": "Strobes", "blinder": "Blinders",
-                  "laser": "Lasers", "fog": "Fog", "hazer": "Fog", "effect": "Effects",
+                  "laser": "Lasers", "fog": "Fog", "hazer": "Haze", "effect": "Effects",
                   "matrix": "Matrix", "dimmer": "Dimmers"}
 # The notice the rekordbox source itself gives (``describe()["notice"]``) is the one shown;
 # this copy of its words is only for when the source can't be asked.
