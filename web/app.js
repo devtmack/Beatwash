@@ -273,6 +273,7 @@
       });
       renderStatus(msg);
       renderLive(msg.source);
+      if (msg.source.music_sources && msg.source.music_sources.rekordbox) renderRekordbox(msg.source.music_sources.rekordbox);
       if (msg.midi) renderMidiLive(msg.midi);
       if (S && msg.killed !== S.killed) { S.killed = msg.killed; setKill(msg.killed); }
       if (S && msg.preview_only !== S.preview_only) { S.preview_only = msg.preview_only; setPreview(msg.preview_only); }
@@ -806,6 +807,7 @@
     var labels = {auto: "Automatic (best available)", xdj: "XDJ-XZ (Pro DJ Link)", rekordbox: "rekordbox on this laptop", audio: "Sound input", file: "Music file", sim: "Simulated track"};
     ["auto"].concat(Object.keys(E.music_sources)).forEach(function (k) { ms.appendChild(el("option", {value: k}, labels[k] || k)); });
     ms.onchange = function () { postEngine({music: ms.value}); };
+    renderRekordbox(E.music_sources.rekordbox);
     var as = $("audiosel"); as.textContent = "";
     as.appendChild(el("option", {value: ""}, "System default"));
     E.audio_devices.forEach(function (d) { as.appendChild(el("option", {value: String(d.index)}, d.name)); });
@@ -815,6 +817,16 @@
     renderEngineSettings();
     renderEffects();
   }
+  // rekordbox desktop is opt-in: reading another program's memory stays off until turned on here.
+  function renderRekordbox(rb) {
+    $("rbctl").hidden = !rb;
+    if (!rb) return;
+    $("rbon").checked = !!rb.enabled;
+    $("rbnote").textContent = rb.enabled ? (rb.status || "") : (rb.notice || "");
+  }
+  $("rbon").onchange = function () {
+    api("POST", "/api/rekordbox", {enabled: this.checked}).then(renderRekordbox);
+  };
   function renderEngineSettings() {
     var st = S.engine.settings;
     document.querySelectorAll(".look").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.look === st.look)); });
