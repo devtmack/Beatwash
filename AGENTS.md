@@ -86,7 +86,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/__main__.py` | CLI entry; wires show, engine, music sources, outputs, server, remote access, MIDI |
 | `beatwash/show.py` | `Show`: the patch, master, kill, rendering light states to DMX frames, hazard (fog/laser) channels |
 | `beatwash/patch.py`, `fixtures.py`, `profiles/` | Patch model; fixture profiles in Open Fixture Library format |
-| `beatwash/catalog/` | 2,267 fixtures (OFL + QLC+), searchable from the Patch page; `build.py` refreshes it |
+| `beatwash/catalog/` | 2,267 fixtures (OFL + QLC+), searchable from the Patch page; `build.py` refreshes it. `extra/<maker>/<model>.json` are Beatwash's own profiles, written from the maker's manual (every Chauvet DJ GigBAR), listed as `beatwash:<maker>/<model>`; `source.replaces` hides a library entry they fix. They load with the catalog, so a library refresh keeps them |
 | `beatwash/engine/core.py` | `LiveEngine`: scenes, recipe choice, intensity, strobe gating, fills, fog and laser timing, `Settings` |
 | `beatwash/engine/effects.py`, `pixels.py` | Color, level and gate layers, plus spatial pixel effects. Pixel gain uses the same fixture-level gates and master. A layer's `group` param limits it to one fixture group |
 | `beatwash/engine/user_effects.py`, `beatwash/effects_api.py` | Effects you make: a stack of base types (fill, colour cycle, chase, comet, wave, bounce, pulse, breathe, sparkle, strobe) with speed in beats, direction, colours, group, width, fade, curve, level and floor, plus section and intensity tags. `UserEffectStore` keeps them in `<data dir>/effects.json` (global) and in venue files (venue scope); `LiveEngine._choose` picks tagged ones alongside its recipes; `compile_layers` turns one into ordinary engine layers; `LiveEngine.set_preview` runs one for `PREVIEW_S`. Routes `/api/my-effects*`; editor is "Your effects" on the Effects tab (`web/editor.*`), with the 3D stage borrowed for preview |
@@ -181,6 +181,11 @@ explicit approval in writing.
    show (`Profile.part_mode_safe`); its laser channels are always rendered at their off
    value (`render._render_parts`), and any other mode is held dark in `Show.compute`. Any
    other fixture with a laser channel is a `laser` hazard.
+   A strobe panel on such a bar never runs its built-in strobe programs (they would strobe
+   outside these limits): it lights steady with the white in the look only where its
+   pattern channel has an "all on" range, else only while the look strobes, through the
+   manual strobe range (`render._pattern_value`). A "dimmer 0-54, strobe 55-255" panel
+   channel never lets a bright look spill into its strobe range.
 5. **Venue files never carry arming or momentary state.** `venues.clean_engine` keeps only
    look, energy, speed, fills and group levels; cues keep cue and playback setup but never
    what's running; loading a venue never clears Kill.
@@ -302,6 +307,12 @@ When the hardware is in hand:
 
 The setup wizard: picking rekordbox there shows the source's own notice, and accepting it
 is the opt-in (same as the Live switch).
+
+GigBARs (all 11 models, past and current) are covered by `tests/test_gigbar.py`: original
+GigBAR, IRC, 2, LT, Flex, Move, Move ILS, Move+ ILS, 3 ILS, Bridge ILS and Bridge Beam ILS.
+Derbies with a colour macro channel show the nearest preset and turn slowly while lit
+(`render._render_parts`). No DMX chart was found for the first GigBAR (it uses the IRC
+chart) or the GigBAR Go ILS (not in the catalog yet).
 
 Later: phrase-color overview, more fixture types (movers are supported),
 pixel effects as effect editor base types, and laser pattern control.

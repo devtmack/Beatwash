@@ -20,6 +20,10 @@ from typing import Dict, List, Optional
 from ..fixtures import ProfileLibrary, fixture_kind, parse_profile
 
 CATALOG_FILE = Path(__file__).parent / "fixtures.json.gz"
+# Beatwash's own profiles, written from manufacturers' manuals for fixtures the open
+# libraries lack or get wrong (every Chauvet DJ GigBAR). Each is ``<maker>/<model>.json``,
+# listed as ``beatwash:<maker>/<model>``; ``source.replaces`` hides library entries it fixes.
+EXTRA_DIR = Path(__file__).parent / "extra"
 
 _FEATURES = (
     ("intensity", "dimmer"), ("red", "RGB"), ("white", "white"), ("amber", "amber"), ("uv", "UV"),
@@ -59,8 +63,9 @@ def entry_from_profile(cid: str, prof: dict) -> dict:
 
 
 class Catalog:
-    def __init__(self, path: Path = CATALOG_FILE):
+    def __init__(self, path: Path = CATALOG_FILE, extra: Optional[Path] = EXTRA_DIR):
         self.path = path
+        self.extra = extra
         self._lock = threading.Lock()
         self._data: Optional[dict] = None
         self._by_id: Dict[str, dict] = {}
@@ -79,12 +84,28 @@ class Catalog:
                 else:
                     with gzip.open(self.path, "rt", encoding="utf-8") as f:
                         self._data = json.load(f)
+                self._add_extra(self._data)
                 for e in self._data["fixtures"]:
                     self._by_id[e["id"]] = e
                     words = " ".join([e["manufacturer"], e["name"], *e["categories"], *e["features"],
                                       *(f"{m['channels']}ch {m['name']}" for m in e["modes"])]).lower()
                     self._hay[e["id"]] = (words, _norm(words), e["manufacturer"].lower(), e["name"].lower())
             return self._data
+
+    def _add_extra(self, data: dict) -> None:
+        if not self.extra or not self.extra.is_dir():
+            return
+        added, hidden = [], set()
+        for path in sorted(self.extra.glob("*/*.json")):
+            prof = json.loads(path.read_text(encoding="utf-8"))
+            added.append(entry_from_profile(f"beatwash:{path.parent.name}/{path.stem}", prof))
+            hidden.update((prof.get("source") or {}).get("replaces") or [])
+        if not added:
+            return
+        fixtures = [e for e in data["fixtures"] if e["id"] not in hidden] + added
+        fixtures.sort(key=lambda e: (e["manufacturer"].lower(), e["name"].lower()))
+        data["fixtures"] = fixtures
+        data.setdefault("counts", {})["beatwash"] = len(added)
 
     def info(self) -> dict:
         d = self._load()

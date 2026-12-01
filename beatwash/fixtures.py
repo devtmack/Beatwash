@@ -47,7 +47,11 @@ def fixture_kind(categories: List[str], name: str = "", hazard: str = "") -> str
     """The body shape a fixture is drawn with, from its OFL categories and name."""
     cats = set(categories or [])
     n = (name or "").lower()
-    if hazard == "laser" or "Laser" in cats:
+    if hazard == "laser":
+        return "laser"
+    if re.search(r"gig ?bar", n):        # PARs, derbies, heads and a held-off laser on one bar
+        return "bar"
+    if "Laser" in cats:
         return "laser"
     if "Hazer" in cats or re.search(r"\bhaze", n):
         return "hazer"

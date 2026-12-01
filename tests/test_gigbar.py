@@ -1,20 +1,41 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Multi-part bars (Chauvet GigBARs): PARs, derbies, a strobe panel and a laser on one bar.
+"""Every Chauvet DJ GigBAR: PARs, derbies, strobe panels, spot heads and a laser on one bar.
 
 Beatwash drives the lights like any fixture, holds a built-in laser off whatever the look,
-lights the strobe panel only with white in the look, and holds the bar dark in an
-auto-show mode, where it could start its own laser."""
+lights a strobe panel only with white in the look and never through its built-in strobe
+programs, shows each derby's nearest colour preset and turns it slowly while lit, and holds
+a laser bar dark in an auto-show mode, where it could start its own laser."""
 
-import json
+import re
 
 import pytest
 
 from beatwash.catalog import Catalog, profile_key
-from beatwash.fixtures import parse_profile
-from beatwash.render import LightState, render_mode
+from beatwash.fixtures import LASER_KEY, parse_profile
+from beatwash.render import DERBY_KEY, STROBE_PATTERN_KEY, LightState, render_mode
 
 RED = LightState(intensity=1.0, color=(1.0, 0.0, 0.0))
+RED_HALF = LightState(intensity=0.5, color=(1.0, 0.0, 0.0))
 WHITE_HALF = LightState(intensity=0.5, color=(1.0, 1.0, 1.0))
+DARK = LightState(intensity=0.0, color=(1.0, 0.0, 0.0))
+STROBE = LightState(intensity=1.0, color=(1.0, 1.0, 1.0), uv=1.0, strobe_hz=10)
+
+# Every model, past and current: catalog id -> (full mode, has a built-in laser).
+MODELS = {
+    "beatwash:chauvet-dj/gigbar": ("20ch", True),
+    "beatwash:chauvet-dj/gigbar-irc": ("20ch", True),
+    "ofl:chauvet-dj/gigbar-2": ("23ch", True),
+    "beatwash:chauvet-dj/gigbar-lt": ("17ch", False),
+    "beatwash:chauvet-dj/gigbar-flex": ("20ch", False),
+    "beatwash:chauvet-dj/gigbar-move": ("35ch", True),
+    "beatwash:chauvet-dj/gigbar-move-ils": ("51ch", True),
+    "beatwash:chauvet-dj/gigbar-move-plus-ils": ("52ch", True),
+    "beatwash:chauvet-dj/gigbar-3-ils": ("132ch", False),
+    "beatwash:chauvet-dj/gigbar-bridge-ils": ("46ch", False),
+    "beatwash:chauvet-dj/gigbar-bridge-beam-ils": ("60ch", False),
+}
+# Modes that only run the bar's own auto or sound shows: nothing for Beatwash to drive.
+AUTO_ONLY = {"3ch", "2ch"}
 
 
 @pytest.fixture(scope="module")
@@ -32,42 +53,151 @@ def values(mode, state):
     return dict(zip([c.key for c in mode.channels], render_mode(mode, state)))
 
 
-@pytest.mark.parametrize("cid", ["ofl:chauvet-dj/gigbar-2", "qlc:Chauvet/Chauvet-GigBAR-Move"])
-def test_gigbar_is_a_bar_not_a_laser(cat, cid):
+def driven_modes():
+    return [(cid, m) for cid in MODELS for m in _mode_names(cid) if m not in AUTO_ONLY]
+
+
+def _mode_names(cid):
+    c = Catalog()
+    return [m.name for m in parse_profile(profile_key(cid), c.profile(cid)).modes]
+
+
+def test_every_gigbar_is_in_the_catalog(cat):
+    found = {r["id"] for r in cat.search("gigbar", limit=100)["results"]}
+    assert set(MODELS) <= found
+    # Library entries with wrong channel maps are replaced by Beatwash's own profiles.
+    for old in ("qlc:Chauvet/Chauvet-GigBAR-Flex", "qlc:Chauvet/Chauvet-GigBar-IRC", "qlc:Chauvet/Chauvet-GigBAR-Move"):
+        assert old not in found
+    assert cat.info()["counts"]["beatwash"] >= 10
+
+
+@pytest.mark.parametrize("cid", sorted(MODELS))
+def test_gigbar_is_a_bar_not_a_hazard(cat, cid):
     p = prof(cat, cid)
-    assert p.hazard == "" and p.laser_part and p.kind == "bar"
+    full, laser = MODELS[cid]
+    assert p.hazard == "" and p.kind == "bar" and p.laser_part is laser
+    assert full in [m.name for m in p.modes] and p.mode(full).footprint == int(full[:-2])
+    if laser:
+        assert p.part_mode_safe(p.mode(full)) and not p.part_mode_safe(p.mode("3ch"))
 
 
-def test_gigbar_2_lights_its_pars_and_never_its_laser(cat):
-    m = prof(cat, "ofl:chauvet-dj/gigbar-2").mode("23ch")
-    v = values(m, RED)
-    assert v["Par 1 Red"] == 255 and v["Par 2 Red"] == 255 and v["Par 1 Shutter"] > 0
-    for state in (RED, WHITE_HALF, LightState(intensity=1.0, color=(1, 1, 1), uv=1.0, strobe_hz=10)):
+@pytest.mark.parametrize("cid,mode", driven_modes())
+def test_every_mode_lights_its_parts_and_never_its_laser(cat, cid, mode):
+    m = prof(cat, cid).mode(mode)
+    lit = values(m, RED)
+    reds = [k for k in lit if re.search(r"red", k, re.I) and not LASER_KEY.search(k)]
+    assert any(lit[k] > 0 for k in reds), "the PARs should light red"
+    for state in (RED, WHITE_HALF, STROBE, DARK):
         v = values(m, state)
-        assert v["Laser Color"] < 40          # 0-39 is the laser's blackout
-        assert v["Laser Strobe"] < 10 and v["Laser Movement Speed"] == 0
+        for ch in m.channels:
+            if LASER_KEY.search(ch.key):
+                off = next((r for r in ch.ranges if r.kind == "NoFunction" or
+                            re.search(r"off|blackout|stop", f"{r.detail} {r.comment}", re.I)), None)
+                assert v[ch.key] == (off.lo if off else 0), ch.key
+            if STROBE_PATTERN_KEY.search(ch.key):
+                at = next(r for r in ch.ranges if r.lo <= v[ch.key] <= r.hi)
+                assert not re.search(r"program|auto", f"{at.detail} {at.comment}", re.I), "no built-in strobe show"
+    dark = values(m, DARK)
+    for ch in m.channels:
+        if ch.role in ("red", "green", "blue", "white", "amber", "uv") and not LASER_KEY.search(ch.key):
+            assert dark[ch.key] == 0, ch.key
 
 
-def test_strobe_panel_only_lights_with_white(cat):
+@pytest.mark.parametrize("cid", sorted(MODELS))
+def test_pars_follow_the_level(cat, cid):
+    """A spot head's or strobe LED's dimmer is not a master: the PARs still dim themselves."""
+    m = prof(cat, cid).mode(MODELS[cid][0])
+
+    def par_output(state):
+        v = values(m, state)
+        dims = [ch for ch in m.channels if re.match(r"par", ch.key, re.I) and ch.role == "intensity"]
+        if dims:
+            return sum(v[c.key] for c in dims)
+        return sum(v[c.key] for c in m.channels if re.match(r"par", c.key, re.I) and c.role == "red")
+
+    assert 0 < par_output(RED_HALF) < par_output(RED)
+
+
+def test_derby_colour_macro_follows_the_look(cat):
     m = prof(cat, "ofl:chauvet-dj/gigbar-2").mode("23ch")
-    assert values(m, RED)["White Strobe Dimmer"] == 0
-    assert values(m, WHITE_HALF)["White Strobe Dimmer"] == 128     # at the fixture's level
-    move = prof(cat, "qlc:Chauvet/Chauvet-GigBAR-Move").mode("35-channel")
-    assert values(move, RED)["White Strobe Dimmer"] == 0 and values(move, RED)["UV Strobe Dimmer"] == 0
+    assert 25 <= values(m, RED)["Derby 1 Color"] <= 49                     # red
+    assert 175 <= values(m, WHITE_HALF)["Derby 1 Color"] <= 199            # red + green + blue
+    teal = LightState(intensity=1.0, color=(0.0, 1.0, 1.0))
+    assert 150 <= values(m, teal)["Derby 2 Color"] <= 174                  # green + blue
+    assert values(m, DARK)["Derby 1 Color"] <= 24                          # blackout
+    dim = LightState(intensity=0.05, color=(1.0, 0.0, 0.0))
+    assert values(m, dim)["Derby 1 Color"] <= 24, "a derby has no dimmer: too dim to show is off"
 
 
-def test_white_stays_in_the_pars_on_the_short_mode(cat):
-    m = prof(cat, "ofl:chauvet-dj/gigbar-2").mode("11ch")
-    v = values(m, WHITE_HALF)
-    assert v["Pars / Derby Red"] == v["Pars / Derby Green"] == v["Pars / Derby Blue"] == 255
-    assert v["Red Laser"] == 0 and v["Green Laser"] == 0
+@pytest.mark.parametrize("cid", sorted(MODELS))
+def test_derbies_turn_slowly_while_lit(cat, cid):
+    m = prof(cat, cid).mode(MODELS[cid][0])
+    motors = [ch for ch in m.channels if DERBY_KEY.search(ch.key) and re.search(r"rotat", ch.key, re.I)]
+    if not motors:
+        pytest.skip("no derbies")
+    for ch in motors:
+        on, off = values(m, RED)[ch.key], values(m, DARK)[ch.key]
+        turning = next(r for r in ch.ranges if r.lo <= on <= r.hi)
+        assert turning.size > 20 and on < turning.lo + 0.5 * (turning.hi - turning.lo), "a slow turn"
+        stopped = next(r for r in ch.ranges if r.lo <= off <= r.hi)
+        assert stopped.size <= 6 or re.search(r"stop|hold", f"{stopped.detail} {stopped.comment} {stopped.start}", re.I)
 
 
-def test_gigbar_move_second_par_is_not_dark(cat):
-    """QLC+ files Par 2's dimmer as a shutter "Open" range; it is a dimmer."""
-    m = prof(cat, "qlc:Chauvet/Chauvet-GigBAR-Move").mode("35-channel")
+def test_strobe_panel_lights_only_with_white_and_never_runs_its_programs(cat):
+    g2 = prof(cat, "ofl:chauvet-dj/gigbar-2").mode("23ch")
+    # GigBAR 2: 000-009 on the pattern channel is an auto strobe program, so there is no
+    # steady panel; it lights only while the look strobes, through the manual strobe range.
+    assert values(g2, RED)["White Strobe Dimmer"] == 0
+    assert values(g2, WHITE_HALF)["White Strobe Dimmer"] == 0
+    v = values(g2, STROBE)
+    assert 190 <= v["Strobe Patterns"] <= 209 and v["White Strobe Dimmer"] == 255
+    # GigBAR LT: 000-009 is "all on", so the panel follows the white in the look.
+    lt = prof(cat, "beatwash:chauvet-dj/gigbar-lt").mode("17ch")
+    assert values(lt, RED)["Strobe Dimmer"] == 0 and values(lt, WHITE_HALF)["Strobe Dimmer"] == 128
+    assert values(lt, WHITE_HALF)["Strobe Pattern"] <= 9
+    # Move ILS: plain strobe LED dimmers.
+    mv = prof(cat, "beatwash:chauvet-dj/gigbar-move-ils").mode("51ch")
+    assert values(mv, RED)["Strobe LED 1 Dimmer"] == 0 and values(mv, WHITE_HALF)["Strobe LED 4 Dimmer"] == 128
+
+
+@pytest.mark.parametrize("cid,mode,key", [
+    ("ofl:chauvet-dj/gigbar-2", "11ch", "White Strobe"),
+    ("beatwash:chauvet-dj/gigbar-irc", "9ch", "White Strobe Dimmer / Speed"),
+    ("beatwash:chauvet-dj/gigbar-flex", "8ch", "White Strobe Dimmer / Speed"),
+    ("beatwash:chauvet-dj/gigbar-move", "17ch", "White Strobe Dimmer / Speed"),
+    ("beatwash:chauvet-dj/gigbar-lt", "6ch", "Strobe Dimmer / Speed"),
+])
+def test_a_bright_white_never_spills_into_the_strobe_range(cat, cid, mode, key):
+    """"000-054 dimmer, 055-255 strobe": full white is the top of the dimmer, not a strobe."""
+    m = prof(cat, cid).mode(mode)
+    assert 0 < values(m, LightState(intensity=1.0, color=(1, 1, 1)))[key] <= 54
+    assert values(m, STROBE)[key] >= 55
+
+
+@pytest.mark.parametrize("cid,mode,wheel", [
+    ("beatwash:chauvet-dj/gigbar-move-ils", "51ch", "Spot 1 Color Wheel"),
+    ("beatwash:chauvet-dj/gigbar-move-plus-ils", "30ch", "Spots Color Wheel"),
+    ("beatwash:chauvet-dj/gigbar-bridge-ils", "46ch", "Spot 2 Color Wheel"),
+])
+def test_spot_heads_follow_the_look_on_their_colour_wheel(cat, cid, mode, wheel):
+    m = prof(cat, cid).mode(mode)
+    assert 7 <= values(m, RED)[wheel] <= 13                        # red slot
+    assert values(m, WHITE_HALF)[wheel] <= 6                       # white
+    dimmer = wheel.replace("Color Wheel", "Dimmer")
+    assert values(m, RED)[dimmer] == 255 and values(m, RED_HALF)[dimmer] == 128
+
+
+def test_beam_heads_and_rings_mix_colour(cat):
+    m = prof(cat, "beatwash:chauvet-dj/gigbar-bridge-beam-ils").mode("60ch")
     v = values(m, RED)
-    assert v["Par 2 Red"] == 255 and v["Par 2 Shutter"] == v["Par 1 Shutter"] > 0
+    assert v["Beam 1 Red"] == 255 and v["Beam 1 Dimmer"] == 255 and v["Ring 2 Red"] == 255
+    assert v["Ring Programs"] <= 31                                 # no built-in ring program
+
+
+def test_strip_pixels_on_gigbar_3(cat):
+    m = prof(cat, "beatwash:chauvet-dj/gigbar-3-ils").mode("132ch")
+    assert len(m.pixels) == 2 + 2 + 37
+    assert values(m, RED)["Strip 37 Red"] == 255
 
 
 def test_auto_show_mode_is_held_dark(cat):
@@ -80,18 +210,14 @@ def test_auto_show_mode_is_held_dark(cat):
         def states(self, show, now):
             return {f.id: LightState(intensity=1.0, color=(1, 1, 1)) for f in show.patch.fixtures}
 
-    p = prof(cat, "ofl:chauvet-dj/gigbar-2")
-    assert not p.part_mode_safe(p.mode("3ch")) and p.part_mode_safe(p.mode("23ch"))
-    lib = ProfileLibrary()
-    lib.profiles[p.key] = p
-    for mode, lit in (("3ch", False), ("23ch", True)):
-        patch = Patch.from_dict({"fixtures": [{"id": "gb", "name": "GigBAR", "profile": p.key, "mode": mode,
-                                               "universe": 1, "address": 1}]})
-        show = Show(patch, lib, [FakeOutput()])
-        show.set_source(Bright())
-        frames = show.compute(0.0)
-        assert any(frames[1][:m_len(p, mode)]) is lit
-
-
-def m_len(p, mode):
-    return p.mode(mode).footprint
+    for cid in (c for c, (_, laser) in MODELS.items() if laser):
+        p = prof(cat, cid)
+        lib = ProfileLibrary()
+        lib.profiles[p.key] = p
+        for mode, lit in (("3ch", False), (MODELS[cid][0], True)):
+            patch = Patch.from_dict({"fixtures": [{"id": "gb", "name": "GigBAR", "profile": p.key, "mode": mode,
+                                                   "universe": 1, "address": 1}]})
+            show = Show(patch, lib, [FakeOutput()])
+            show.set_source(Bright())
+            frames = show.compute(0.0)
+            assert any(frames[1][:p.mode(mode).footprint]) is lit, (cid, mode)

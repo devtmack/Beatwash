@@ -1,0 +1,909 @@
+{
+ "name": "GigBAR LT",
+ "manufacturer": "Chauvet DJ",
+ "categories": [
+  "Color Changer",
+  "Effect",
+  "Strobe",
+  "Stand"
+ ],
+ "source": {
+  "library": "beatwash",
+  "path": "chauvet-dj/gigbar-lt",
+  "manual": "https://aadl.org/files/catalog_guides/1512662_instructions.pdf",
+  "replaces": []
+ },
+ "availableChannels": {
+  "Par 1 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Par 1"
+  },
+  "Par 1 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Par 1"
+  },
+  "Par 1 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Par 1"
+  },
+  "Par 1 Shutter": {
+   "capabilities": [
+    {
+     "type": "Intensity",
+     "dmxRange": [
+      0,
+      127
+     ],
+     "brightnessStart": "off",
+     "brightnessEnd": "bright"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      128,
+      239
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      240,
+      249
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      250,
+      255
+     ],
+     "shutterEffect": "Open",
+     "comment": "Full on"
+    }
+   ],
+   "pixelKey": "Par 1"
+  },
+  "Par 2 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Par 2"
+  },
+  "Par 2 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Par 2"
+  },
+  "Par 2 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Par 2"
+  },
+  "Par 2 Shutter": {
+   "capabilities": [
+    {
+     "type": "Intensity",
+     "dmxRange": [
+      0,
+      127
+     ],
+     "brightnessStart": "off",
+     "brightnessEnd": "bright"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      128,
+      239
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      240,
+      249
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      250,
+      255
+     ],
+     "shutterEffect": "Open",
+     "comment": "Full on"
+    }
+   ],
+   "pixelKey": "Par 2"
+  },
+  "Moonflower 1 Color": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      24
+     ],
+     "comment": "No function"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      25,
+      49
+     ],
+     "colors": [
+      "#ff0000"
+     ],
+     "comment": "Red"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      50,
+      74
+     ],
+     "colors": [
+      "#00ff00"
+     ],
+     "comment": "Green"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      75,
+      99
+     ],
+     "colors": [
+      "#0000ff"
+     ],
+     "comment": "Blue"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      100,
+      124
+     ],
+     "colors": [
+      "#ff0000",
+      "#00ff00"
+     ],
+     "comment": "Red + Green"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      125,
+      149
+     ],
+     "colors": [
+      "#ff0000",
+      "#0000ff"
+     ],
+     "comment": "Red + Blue"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      150,
+      174
+     ],
+     "colors": [
+      "#00ff00",
+      "#0000ff"
+     ],
+     "comment": "Green + Blue"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      175,
+      199
+     ],
+     "colors": [
+      "#ff0000",
+      "#00ff00",
+      "#0000ff"
+     ],
+     "comment": "Red + Green + Blue"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      200,
+      224
+     ],
+     "effectPreset": "ColorJump",
+     "comment": "Auto, single colours"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      225,
+      255
+     ],
+     "effectPreset": "ColorJump",
+     "comment": "Auto, two colours at a time"
+    }
+   ],
+   "pixelKey": "Moonflower 1"
+  },
+  "Moonflower 1 Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      9
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      10,
+      239
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      240,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true
+    }
+   ],
+   "pixelKey": "Moonflower 1"
+  },
+  "Moonflower 1 Rotation": {
+   "capabilities": [
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      0,
+      4
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      5,
+      127
+     ],
+     "speedStart": "slow CW",
+     "speedEnd": "fast CW"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      128,
+      133
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      134,
+      255
+     ],
+     "speedStart": "slow CCW",
+     "speedEnd": "fast CCW"
+    }
+   ],
+   "pixelKey": "Moonflower 1"
+  },
+  "Moonflower 2 Color": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      24
+     ],
+     "comment": "No function"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      25,
+      49
+     ],
+     "colors": [
+      "#ff0000"
+     ],
+     "comment": "Red"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      50,
+      74
+     ],
+     "colors": [
+      "#00ff00"
+     ],
+     "comment": "Green"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      75,
+      99
+     ],
+     "colors": [
+      "#0000ff"
+     ],
+     "comment": "Blue"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      100,
+      124
+     ],
+     "colors": [
+      "#ff0000",
+      "#00ff00"
+     ],
+     "comment": "Red + Green"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      125,
+      149
+     ],
+     "colors": [
+      "#ff0000",
+      "#0000ff"
+     ],
+     "comment": "Red + Blue"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      150,
+      174
+     ],
+     "colors": [
+      "#00ff00",
+      "#0000ff"
+     ],
+     "comment": "Green + Blue"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      175,
+      199
+     ],
+     "colors": [
+      "#ff0000",
+      "#00ff00",
+      "#0000ff"
+     ],
+     "comment": "Red + Green + Blue"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      200,
+      224
+     ],
+     "effectPreset": "ColorJump",
+     "comment": "Auto, single colours"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      225,
+      255
+     ],
+     "effectPreset": "ColorJump",
+     "comment": "Auto, two colours at a time"
+    }
+   ],
+   "pixelKey": "Moonflower 2"
+  },
+  "Moonflower 2 Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      9
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      10,
+      239
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      240,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true
+    }
+   ],
+   "pixelKey": "Moonflower 2"
+  },
+  "Moonflower 2 Rotation": {
+   "capabilities": [
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      0,
+      4
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      5,
+      127
+     ],
+     "speedStart": "slow CW",
+     "speedEnd": "fast CW"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      128,
+      133
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      134,
+      255
+     ],
+     "speedStart": "slow CCW",
+     "speedEnd": "fast CCW"
+    }
+   ],
+   "pixelKey": "Moonflower 2"
+  },
+  "Strobe Pattern": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      9
+     ],
+     "shutterEffect": "Open",
+     "comment": "All on"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      10,
+      29
+     ],
+     "effectName": "Auto program 1"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      30,
+      49
+     ],
+     "effectName": "Auto program 2"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      50,
+      69
+     ],
+     "effectName": "Auto program 3"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      70,
+      89
+     ],
+     "effectName": "Auto program 4"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      90,
+      109
+     ],
+     "effectName": "Auto program 5"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      110,
+      129
+     ],
+     "effectName": "Auto program 6"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      130,
+      149
+     ],
+     "effectName": "Auto program 7"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      150,
+      169
+     ],
+     "effectName": "Auto program 8"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      170,
+      189
+     ],
+     "effectName": "Auto program 9"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      190,
+      209
+     ],
+     "shutterEffect": "Strobe",
+     "comment": "All strobing"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      210,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true,
+     "comment": "Strobe to sound"
+    }
+   ]
+  },
+  "Strobe Dimmer": {
+   "capability": {
+    "type": "Intensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "brightnessStart": "off",
+    "brightnessEnd": "bright"
+   }
+  },
+  "Strobe Speed": {
+   "capabilities": [
+    {
+     "type": "StrobeSpeed",
+     "dmxRange": [
+      0,
+      255
+     ],
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    }
+   ]
+  },
+  "Pars / Moonflowers Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   }
+  },
+  "Pars / Moonflowers Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   }
+  },
+  "Pars / Moonflowers Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   }
+  },
+  "Pars / Moonflowers Shutter": {
+   "capabilities": [
+    {
+     "type": "Intensity",
+     "dmxRange": [
+      0,
+      127
+     ],
+     "brightnessStart": "off",
+     "brightnessEnd": "bright"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      128,
+      239
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      240,
+      249
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      250,
+      255
+     ],
+     "shutterEffect": "Open",
+     "comment": "Full on"
+    }
+   ]
+  },
+  "Moonflower Rotation": {
+   "capabilities": [
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      0,
+      4
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      5,
+      127
+     ],
+     "speedStart": "slow CW",
+     "speedEnd": "fast CW"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      128,
+      133
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      134,
+      255
+     ],
+     "speedStart": "slow CCW",
+     "speedEnd": "fast CCW"
+    }
+   ]
+  },
+  "Strobe Dimmer / Speed": {
+   "capabilities": [
+    {
+     "type": "Intensity",
+     "dmxRange": [
+      0,
+      54
+     ],
+     "comment": "Strobe dimmer"
+    },
+    {
+     "type": "StrobeSpeed",
+     "dmxRange": [
+      55,
+      255
+     ],
+     "speedStart": "slow",
+     "speedEnd": "fast",
+     "comment": "Strobe speed"
+    }
+   ]
+  },
+  "Auto / Sound Programs": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      9
+     ]
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      10,
+      239
+     ],
+     "effectName": "Auto / sound mixed effects"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      240,
+      255
+     ],
+     "effectName": "Show mode"
+    }
+   ]
+  },
+  "Show Mode": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      9
+     ]
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      10,
+      255
+     ],
+     "effectName": "Show"
+    }
+   ]
+  },
+  "Show Mode Speed": {
+   "capabilities": [
+    {
+     "type": "EffectSpeed",
+     "dmxRange": [
+      0,
+      255
+     ],
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    }
+   ]
+  }
+ },
+ "modes": [
+  {
+   "name": "17-channel",
+   "shortName": "17ch",
+   "channels": [
+    "Par 1 Red",
+    "Par 1 Green",
+    "Par 1 Blue",
+    "Par 1 Shutter",
+    "Par 2 Red",
+    "Par 2 Green",
+    "Par 2 Blue",
+    "Par 2 Shutter",
+    "Moonflower 1 Color",
+    "Moonflower 1 Strobe",
+    "Moonflower 1 Rotation",
+    "Moonflower 2 Color",
+    "Moonflower 2 Strobe",
+    "Moonflower 2 Rotation",
+    "Strobe Pattern",
+    "Strobe Dimmer",
+    "Strobe Speed"
+   ]
+  },
+  {
+   "name": "6-channel",
+   "shortName": "6ch",
+   "channels": [
+    "Pars / Moonflowers Red",
+    "Pars / Moonflowers Green",
+    "Pars / Moonflowers Blue",
+    "Pars / Moonflowers Shutter",
+    "Moonflower Rotation",
+    "Strobe Dimmer / Speed"
+   ]
+  },
+  {
+   "name": "3-channel",
+   "shortName": "3ch",
+   "channels": [
+    "Auto / Sound Programs",
+    "Show Mode",
+    "Show Mode Speed"
+   ]
+  }
+ ],
+ "comment": "2 RGB PARs (6 LEDs), 2 RGB moonflower derbies, 4 white strobe LEDs. No laser."
+}
