@@ -133,7 +133,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
 | `beatwash/system.py` | Log file, keep awake, single instance, and `save_json()`: every settings file is saved through it (write beside, then swap) |
 | `beatwash/outputs/` | Dedicated USB, Art-Net and sACN workers, ArtPoll discovery, and the simulator. `routing.py` applies the show's `output_routing` dict. |
-| `beatwash/check.py` | Hardware check (`check_hardware.bat`) |
+| `beatwash/check.py` | Hardware check (`check_hardware.bat`), in the order of `HARDWARE_BRINGUP.md`. Finds the cable by FTDI USB id (`opendmx.list_serial_ports`, `ftdi_on_usb`); when it won't open, `opendmx.diagnose` names one cause (no cable, no driver, port held by QLC+ or Beatwash, wrong `--port`) and one next step. Holds `OpenDmxOutput.timing` (`FrameTiming`: rate, jitter, late frames, break and MAB as the laptop timed them) against DMX512's limits, then a replug and a 10-minute soak (`--soak-minutes`) that fail on any late frame or lost cable. Each result is tagged with a `STEPS` key and the pass/fail table prints at the end; a test keeps `STEPS` and the md table in step. Tested on fake serial ports only (`tests/test_check.py`) |
 | `web/` | Control page: `index.html`, `app.js`, `style.css`, fonts, PWA manifest and icons |
 | `web/stage3d.js`, `stage.css` | Stage tab: the rig in 3D (three.js r170, vendored in `web/vendor/three`), decoded from live frames; drag-and-drop placement. `window.BeatwashStage.mount(el)` lends the same stage to another view (the setup wizard) and `unmount()` gives it back |
 | `web/fixture-icons.js` | Drawn fixture icons per kind (PAR, bar, mover, laser, fog...), used on Live, Patch and Stage |
@@ -368,8 +368,8 @@ Notes on what's merged:
 
 When the hardware is in hand:
 
-- With the cable: run the hardware check and verify DMX timing on the real
-  SHRS09B, fixture channel maps, and the XDJ-XZ link (hello packets, PSSI phrase mask,
+- With the cable: run the hardware check (`HARDWARE_BRINGUP.md`) and verify DMX timing on the real
+  SHRS09B (the laptop-side timing it prints, ideally against a DMX tester), fixture channel maps, and the XDJ-XZ link (hello packets, PSSI phrase mask,
   PWV3 waveform calibration). Fix whatever that turns up.
 - On Tyler's rekordbox laptop: run `check_rekordbox.bat` with a track playing and
   check the learned table and the deck readout. Fix whatever that turns up.
