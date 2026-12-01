@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 "use strict";
 
 // Manual cues: playback strips (GO, back, pause, release, fader), the cue list, recording,

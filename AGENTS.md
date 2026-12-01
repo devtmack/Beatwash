@@ -239,8 +239,8 @@ When the hardware is in hand:
   feedback and setup sysex), mDNS `beatwash.local` on
   Windows.
 
-In review: manual cue mode at `/cues` (`claude/manual-cues`, #35), including the per-track
-cue timeline on the beat grid against rekordbox phrases.
+Done: manual cue mode at `/cues` (#35), including the per-track cue timeline on the beat
+grid against rekordbox phrases.
 
 Later: phrase-color overview, more fixture types (movers are supported),
 pixel effects on bars, laser pattern control.
