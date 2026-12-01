@@ -43,10 +43,12 @@ class Ctx:
     seed: int = 0              # changes per scene, so random effects differ each time
     beat0: float = 0.0         # beat number when the scene started
     parts: Optional[Dict[str, List[int]]] = None   # "a"/"b" fixture roles, see split_parts
+    ys: Optional[List[float]] = None   # depth 0..1, front of the stage to the back (None: unknown)
 
     def subset(self, idx: List[int]) -> "Ctx":
         return Ctx(n=len(idx), xs=[self.xs[i] for i in idx], groups=[self.groups[i] for i in idx],
-                   music=self.music, palette=self.palette, seed=self.seed, beat0=self.beat0)
+                   music=self.music, palette=self.palette, seed=self.seed, beat0=self.beat0,
+                   ys=[self.ys[i] for i in idx] if self.ys else None)
 
     @property
     def beat(self) -> float:

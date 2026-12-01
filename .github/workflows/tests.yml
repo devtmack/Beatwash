@@ -83,11 +83,15 @@ jobs:
           BEATWASH_E2E: "1"
         run: python -m pytest -q tests/e2e
       - name: Screenshots
-        run: python tools/screenshots.py --docs
+        run: |
+          python tools/screenshots.py --docs
+          python tools/screenshots.py --pages effects --sizes desktop,ipad-landscape,phone --scale 1 --out effect-previews --preview ripple,meteor,twinkle,fire,aurora
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: screenshots
-          path: docs/screenshots/
+          path: |
+            docs/screenshots/
+            effect-previews/
           if-no-files-found: ignore

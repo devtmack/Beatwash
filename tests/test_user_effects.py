@@ -319,6 +319,17 @@ def test_user_effects_never_fog_or_fire_lasers(tmp_path):
     assert not eng.settings.fog and not eng.settings.laser
 
 
+def test_qlc_ports_never_fog_or_fire_lasers(tmp_path):
+    show, eng = rig(tmp_path, hazards=True, energy="peak")
+    ports = clean_effect(fx(layers=[layer(base=b, speed=0.25, width=1.0, level=1.0)
+                                    for b in ("ripple", "meteor", "twinkle", "fire", "aurora")]))
+    for t in (5.0, 35.0, 40.0):
+        preview(eng, ports, now=t)
+        show.compute(now=t)
+        assert show.frames[1][499] == 0          # fog channel
+        assert show.frames[1][479] < 50          # laser mode stays "off"
+    assert not eng.settings.fog and not eng.settings.laser
+
 # ------------------------------------------------------------------ venues
 def test_venue_effects_travel_with_the_venue(tmp_path):
     show, eng = rig(tmp_path)

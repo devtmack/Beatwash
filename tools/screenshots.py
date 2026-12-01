@@ -5,11 +5,14 @@
     python -m playwright install chromium     # skip if a Chromium is already provided
     python tools/screenshots.py --out shots
     python tools/screenshots.py --docs        # regenerate docs/screenshots/ (desktop, iPad landscape, phone)
+    python tools/screenshots.py --pages effects --preview fire,aurora   # the editor previewing those bases
 
 It starts ``python -m beatwash --sim`` on a fresh, throwaway data folder (so it never
 touches your own show), marks first-run setup as skipped except for the ``setup`` page,
 and saves ``<out>/<page>-<size>.png``. It also reports any page that scrolls sideways or
-logs a console error, and exits non-zero if one does.
+logs a console error, and exits non-zero if one does. With ``--preview`` the effects page is
+also shot once per editor base type, with an effect of that base open and previewing on the
+3D stage, as ``<out>/effects-<base>-<size>.png``.
 """
 
 from __future__ import annotations
@@ -80,6 +83,24 @@ def capture(pg, path: Path) -> None:
     pg.screenshot(path=str(path))
 
 
+def preview_shots(base: str, pg, bases: list, size: str, out: Path) -> list:
+    """Open an effect of each base in the editor, preview it on the stage and shoot it."""
+    shots = []
+    for key in bases:
+        name = f"{key.replace('_', ' ').capitalize()} preview"
+        post(base, "/api/my-effects", {"id": f"shot-{key}", "name": name, "layers": [{"base": key}]})
+        pg.goto(base + PAGES["effects"])
+        pg.wait_for_timeout(1500)
+        pg.locator("#fxe-list li", has_text=name).first.click()
+        if pg.get_attribute("#fxe-preview", "aria-pressed") != "true":
+            pg.click("#fxe-preview")
+        pg.wait_for_timeout(2500)
+        path = out / f"effects-{key}-{size}.png"
+        capture(pg, path)
+        shots.append(path)
+    return shots
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=Path("screenshots"))
@@ -91,6 +112,8 @@ def main(argv=None) -> int:
                     help="a Chromium binary to use instead of Playwright's own download")
     ap.add_argument("--docs", action="store_true",
                     help="regenerate docs/screenshots/ at desktop, iPad landscape and phone sizes")
+    ap.add_argument("--preview", default="",
+                    help="comma-separated editor base types to shoot previewing on the effects page")
     args = ap.parse_args(argv)
     if args.docs:
         args.out = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
@@ -134,6 +157,9 @@ def main(argv=None) -> int:
                             problems.append(f"{page} at {size}: scrolls sideways ({wide}px wide)")
                         problems += [f"{page} at {size}: {e}" for e in errors]
                         print(path)
+                        if page == "effects" and args.preview:
+                            for shot in preview_shots(base, pg, args.preview.split(","), size, args.out):
+                                print(shot)
                         pg.close()
                 browser.close()
         finally:
