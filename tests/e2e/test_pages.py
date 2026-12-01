@@ -106,7 +106,7 @@ def test_tabs_switch_views(page, sim):
     open_page(page, sim, "live")
     for view in ("stage", "patch", "effects", "live"):
         page.click(f'.tabs a[data-view="{view}"]')
-        page.wait_for_selector(f"#v-{view}:not([hidden])", timeout=5000)
+        page.wait_for_function(f"!document.getElementById('v-{view}').hidden", timeout=5000)
         assert page.get_attribute(f'.tabs a[data-view="{view}"]', "aria-current") == "page"
 
 
