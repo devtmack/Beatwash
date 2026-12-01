@@ -360,6 +360,15 @@ Notes on what's merged:
   `aim_pan`, `aim_tilt`, and a `stage` block with the room size. Chases follow `x`.
   The view only reads frames; it never changes output except Flash and saving positions.
   For segmented fixtures it reads profile channel slots and colors each lens from DMX.
+  Multi-part fixtures (every GigBAR, or anything with two or more numbered PAR, derby or
+  head parts) are drawn as a T-bar on its own stand (`partsOf()` groups channels by
+  "Par 1", "Derby 2", "Spot 1"..., group channels like "Pars Red" drive every part of a
+  type), each part lit and moved from its own channels; the built-in laser shows only when
+  the frame has it on. Ease of use: the picked fixture gets a blue ring and drop line, a
+  tap or click near a small fixture still picks it, on touch the first tap only picks
+  (drag once picked), arrow keys nudge 10 cm (Shift 50 cm) and R turns 45 degrees, drags
+  snap to 10 cm on a 1 m floor grid, picking from the rig list turns the camera to it, and
+  an empty rig shows "No fixtures yet" with a link to Patch.
   `run_sim.bat --pixel-demo` adds a catalog Mega Bar RGBA to a separate simulated show.
 - **MIDI presets**: six presets (APC mini, APC mini mk2, APC40 mkII, Launchpad Mini MK3,
   Launchpad X, a generic 8-fader/16-pad layout). Choice per port is saved in `midi.json`
