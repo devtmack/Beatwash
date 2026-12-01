@@ -24,7 +24,7 @@ jobs:
       - name: Start the app in sim mode and read its state
         shell: bash
         run: |
-          python -m beatwash --sim --no-browser --no-audio --http-port 8799 > run.log 2>&1 &
+          python -m beatwash --sim --no-browser --no-tray --no-audio --http-port 8799 > run.log 2>&1 &
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:8799/api/state > state.json; then break; fi
             sleep 1

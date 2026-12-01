@@ -11,7 +11,8 @@ MAC = sys.platform == "darwin"
 VERSION = re.search(r'__version__ = "(.+?)"', open(ROOT + "/beatwash/__init__.py").read())[1]
 
 hidden = (collect_submodules("beatwash") + collect_submodules("uvicorn")
-          + collect_submodules("mido.backends") + collect_submodules("websockets") + ["rtmidi"])
+          + collect_submodules("mido.backends") + collect_submodules("websockets") + ["rtmidi"]
+          + (collect_submodules("pystray") if sys.platform in ("win32", "darwin") else []))
 datas = [(ROOT + "/web", "web"), (ROOT + "/shows", "shows")]
 datas += collect_data_files("beatwash", excludes=["**/__pycache__/**"])
 datas += collect_data_files("segno")

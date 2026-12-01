@@ -69,6 +69,7 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   .dmg to the version's release. Apple Silicon only (`macos-latest`), and unsigned, so the
   first launch needs right-click, Open. Signing and notarizing need an Apple Developer
   account.
+- **Quitting the packaged app:** it has no window, so `beatwash/tray.py` adds a menu-bar (macOS) or system-tray (Windows) icon with "Open Beatwash" and "Quit Beatwash" (pystray; none on Linux or with `--no-tray`, which CI smoke tests pass). Quit sets uvicorn's `should_exit`; `__main__`'s `finally` then runs `show.stop()` (rig blacked out first) and the rest. On macOS the Dock's Quit and Cmd-Q are routed to the same path through an `NSApp` delegate, and the Mac app runs as one process (no crash-restart supervisor) so those belong to it. Untested on real macOS hardware until someone installs the .dmg.
 - macOS specifics: settings in `~/Library/Application Support/beatwash`; `caffeinate`
   keeps the Mac awake; FTDI USB-DMX cables are `/dev/cu.usbserial-*` through Apple's
   driver (pyserial, `/dev/tty.*` twins skipped); MIDI through python-rtmidi; Pro DJ Link

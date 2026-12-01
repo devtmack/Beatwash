@@ -21,6 +21,8 @@ dependencies = [
   "segno>=1.6",                # QR code for joining from a tablet
   "zeroconf>=0.130",           # beatwash.local on the network
   "mido>=1.3",                 # MIDI controllers
+  "pystray>=0.19; sys_platform == 'win32' or sys_platform == 'darwin'",   # tray / menu-bar icon with Quit
+  "pillow>=10; sys_platform == 'win32' or sys_platform == 'darwin'",
   "python-rtmidi>=1.5; sys_platform == 'win32' or sys_platform == 'darwin'",   # mido's port backend (Windows and macOS wheels)
 ]
 
