@@ -19,7 +19,7 @@ import colorsys
 import math
 import random
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Sequence, Tuple
+from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from .music import MusicState
 from ..safety import max_per_beat
@@ -41,6 +41,11 @@ class Ctx:
     palette: List[RGB]
     seed: int = 0              # changes per scene, so random effects differ each time
     beat0: float = 0.0         # beat number when the scene started
+    parts: Optional[Dict[str, List[int]]] = None   # "a"/"b" fixture roles, see split_parts
+
+    def subset(self, idx: List[int]) -> "Ctx":
+        return Ctx(n=len(idx), xs=[self.xs[i] for i in idx], groups=[self.groups[i] for i in idx],
+                   music=self.music, palette=self.palette, seed=self.seed, beat0=self.beat0)
 
     @property
     def beat(self) -> float:
@@ -302,7 +307,7 @@ class Layer:
 
     def run(self, ctx: Ctx):
         e = LIBRARY[self.effect]
-        return e.fn(ctx, {**e.defaults, **self.params})
+        return e.fn(ctx, {**e.defaults, **{k: v for k, v in self.params.items() if k != "part"}})
 
     def describe(self) -> dict:
         e = LIBRARY[self.effect]
@@ -335,14 +340,59 @@ def _beats(b: float) -> str:
     return f"{b:g} beats" if b > 1 else f"1/{int(round(1 / b))} beat"
 
 
+def split_parts(groups: List[List[str]]) -> Dict[str, List[int]]:
+    """Two roles for the rig, so a scene can give them different jobs (bars wash while PARs
+    chase). "a" is the biggest group, "b" everything else. With no groups, odd and even."""
+    n = len(groups)
+    count: Dict[str, int] = {}
+    for gs in groups:
+        for g in gs:
+            count[g] = count.get(g, 0) + 1
+    big = sorted((c, g) for g, c in count.items() if c < n)
+    if big:
+        g = big[-1][1]
+        a = [i for i in range(n) if g in groups[i]]
+    else:
+        a = list(range(0, n, 2))
+    b = [i for i in range(n) if i not in a]
+    if not b:              # one fixture, or everything in one group
+        b = list(a)
+    return {"a": a, "b": b}
+
+
+def part_names(groups: List[List[str]]) -> Dict[str, str]:
+    """Human names for the two parts, for the control page."""
+    parts = split_parts(groups)
+    out = {}
+    for k, idx in parts.items():
+        common = set(groups[idx[0]]) if idx else set()
+        for i in idx[1:]:
+            common &= set(groups[i])
+        out[k] = sorted(common)[0] if common else ("odd fixtures" if k == "a" else "even fixtures")
+    return out
+
+
 def apply_layers(ctx: Ctx, layers: Sequence[Layer]):
-    """Run a stack of layers and return (colors, levels) per fixture."""
+    """Run a stack of layers and return (colors, levels) per fixture.
+    A layer with a ``part`` param ("a" or "b") only touches that part of the rig."""
     colors: List[RGB] = [(1.0, 1.0, 1.0)] * ctx.n
     levels = [1.0] * ctx.n
     gates = [True] * ctx.n
     for layer in layers:
         kind = LIBRARY[layer.effect].kind
-        vals = layer.run(ctx)
+        part = layer.params.get("part")
+        if part:
+            parts = ctx.parts or split_parts(ctx.groups)
+            idx = parts.get(part) or list(range(ctx.n))
+            sub = layer.run(ctx.subset(idx))
+            neutral = {"color": None, "level": 1.0, "gate": True}[kind]
+            vals = [neutral] * ctx.n
+            for i, v in zip(idx, sub):
+                vals[i] = v
+            if kind == "color":
+                vals = [v if v is not None else c for v, c in zip(vals, colors)]
+        else:
+            vals = layer.run(ctx)
         if kind == "color":
             colors = vals
         elif kind == "level":

@@ -186,3 +186,26 @@ def test_audio_sections_fill_in_when_track_has_no_phrases():
     place_in_phrases(x2)
     eng2 = LiveEngine({"xdj": Fixed(x2), "audio": Fixed(a, "audio")}, seed=1)
     assert eng2.pick_music(0.0).section == "intro"       # rekordbox phrases win when there are some
+
+
+def test_parts_follow_groups():
+    from beatwash.engine.effects import part_names, split_parts
+    groups = [["PARs"], ["PARs"], ["Bars"], ["Bars"], ["PARs"], ["PARs"]]
+    assert split_parts(groups) == {"a": [0, 1, 4, 5], "b": [2, 3]}
+    assert part_names(groups) == {"a": "PARs", "b": "Bars"}
+    assert split_parts([[], [], []]) == {"a": [0, 2], "b": [1]}
+
+
+def test_part_layer_only_touches_its_part():
+    from beatwash.engine.effects import Ctx, Layer, apply_layers
+    groups = [["PARs"], ["PARs"], ["Bars"], ["Bars"]]
+    m = MusicState(playing=True, bpm=120, beat=0.0)
+    ctx = Ctx(n=4, xs=[0, .33, .66, 1], groups=groups, music=m, palette=[(1, 0, 0), (0, 0, 1)], seed=1)
+    # PARs chase (one lit at a time), bars stay at full
+    colors, levels = apply_layers(ctx, [Layer("cycle"), Layer("chase", {"pattern": "left_to_right", "beats": 1,
+                                                                         "floor": 0.0, "tail": 0.0, "part": "a"})])
+    assert levels[2] == levels[3] == 1.0
+    assert sorted(levels[:2]) == [0.0, 1.0]
+    # a part colour layer leaves the other part's colour alone
+    colors, _ = apply_layers(ctx, [Layer("cycle"), Layer("white", {"part": "b"})])
+    assert colors[0] == (1, 0, 0) and colors[2] == (1.0, 1.0, 1.0)
