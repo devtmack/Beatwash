@@ -98,7 +98,7 @@ class Show:
         self.listeners: List[Callable[[], None]] = []
         self.source_errors = 0
         # Frame loop timing over the last second, for health() and tools/bench.py.
-        self._loop = {"n": 0, "busy": 0.0, "worst": 0.0, "since": time.monotonic()}
+        self._loop = {"n": 0, "busy": 0.0, "worst": 0.0, "since": time.perf_counter()}
         self.loop_stats = {"fps": 0.0, "frame_ms": 0.0, "worst_ms": 0.0}
         self.last_error = ""
         self._last_logged = 0.0
@@ -324,9 +324,9 @@ class Show:
         next_t = time.monotonic()
         try:
             while not self._stop.is_set():
-                start = time.monotonic()
+                start = time.perf_counter()     # monotonic ticks in ~15 ms steps on Windows
                 self.tick()
-                self._time_frame(start, time.monotonic())
+                self._time_frame(start, time.perf_counter())
                 next_t += period
                 delay = next_t - time.monotonic()
                 if delay < -0.5:          # fell far behind (laptop slept): resync
