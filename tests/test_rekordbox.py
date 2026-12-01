@@ -327,3 +327,41 @@ def test_windows_process_reads_itself():
         assert p.alive() and any(r.image for r in p.regions())
     finally:
         p.close()
+
+
+# ------------------------------------------------------------------ drives the real lights
+@pytest.mark.parametrize("preview", [False, True])
+def test_rekordbox_drives_the_lights_like_pro_dj_link(tmp_path, tracks, preview):
+    """rekordbox is a full music source: with outputs on, the real DMX output carries the
+    show it drives; Preview only darkens just the real outputs, as for any source."""
+    from beatwash.controls import change_engine
+    from beatwash.engine.core import LiveEngine
+    from beatwash.fixtures import ProfileLibrary
+    from beatwash.outputs import FakeOutput
+    from beatwash.patch import Patch
+    from beatwash.show import Show
+
+    class CableOutput(FakeOutput):
+        kind = "usb"
+
+    clock = SimClock()
+    sim = SimRekordbox(build=2, clock=clock)
+    sim.load(0, tracks[1]); sim.play(0)
+    clock.sleep(10)
+    reader = RekordboxReader(tmp_path, enabled=True, opener=lambda: sim, now=clock.now, sleep=clock.sleep)
+    src = RekordboxMusic(tmp_path, reader=reader)
+    run(reader, clock, 3)
+    eng = LiveEngine({"rekordbox": src}, seed=1)
+    change_engine(eng, {"music": "rekordbox"})
+    cable, screen = CableOutput(), FakeOutput()
+    rig = Path(__file__).resolve().parent.parent / "shows" / "tmack-rig.json"
+    show = Show(Patch.load(rig), ProfileLibrary(), [screen, cable])
+    show.set_source(eng)
+    show.preview_only = preview
+    for _ in range(20):
+        run(reader, clock, 0.05)
+        show.tick()
+    assert eng.active_music == "rekordbox" and eng.music.playing
+    assert eng.music.track.title == "Bravo" and eng.music.bpm == 128.0
+    assert any(screen.last[1])
+    assert any(cable.last[1]) is (not preview)
