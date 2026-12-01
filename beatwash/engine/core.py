@@ -17,7 +17,7 @@ from typing import Dict, List, Optional
 
 from ..render import LightState
 from ..show import Source
-from .effects import Ctx, Layer, apply_layers, hex_rgb
+from .effects import Ctx, Layer, apply_layers, hex_rgb, strobe_active
 from .keys import key_palette
 from .music import MusicSource, MusicState
 from ..safety import StrobeGuard, max_per_beat
@@ -92,7 +92,7 @@ FILL_INTO_DROP = [L("chase", {"pattern": "left_to_right", "beats": 0.25, "floor"
                   L("strobe", {"per_beat": 2})]
 # Higher energy modes reach for strobes in drops; chill leaves them out.
 PEAK_EXTRAS: Dict[str, List[Layer]] = {
-    "drop": [L("random_strobe", {"per_beat": 2, "density": 0.6})],
+    "drop": [L("random_strobe", {"per_beat": 2, "density": 0.6, "for_beats": 16})],   # first 4 bars of a drop
 }
 
 
@@ -269,11 +269,10 @@ class LiveEngine(Source):
             # Strobe safety: cap how long the room strobes, and let go of a stuck button.
             if self.guard.manual_expired(now, self.settings.strobe):
                 self.settings.strobe = False
-            strobing = self.settings.strobe or any(
-                ly.effect in STROBE_EFFECTS and (ly.effect != "strobe_ramp" or m.section_progress >= 0.75)
-                for ly in self.scene.layers)
-            self.strobe_allowed = self.guard.tick(now, strobing)
             layers = list(self.scene.layers) + self._fill_layers(m, section)
+            strobing = self.settings.strobe or any(
+                ly.effect in STROBE_EFFECTS and strobe_active(ly, ctx) for ly in layers)
+            self.strobe_allowed = self.guard.tick(now, strobing)
             if not self.strobe_allowed:
                 layers = [ly for ly in layers if ly.effect not in STROBE_EFFECTS]
             colors, levels = apply_layers(ctx, layers)

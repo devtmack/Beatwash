@@ -268,8 +268,10 @@ def strobe_ramp(ctx, p):
     return [(ctx.beat * per_beat) % 1.0 < 0.4] * ctx.n
 
 
-@effect("random_strobe", "Per-fixture strobe", "gate", "Random fixtures flash", per_beat=4, density=0.4)
+@effect("random_strobe", "Per-fixture strobe", "gate", "Random fixtures flash", per_beat=4, density=0.4, for_beats=0)
 def random_strobe(ctx, p):
+    if p["for_beats"] and ctx.beat - ctx.music.section_start >= p["for_beats"]:
+        return [True] * ctx.n       # only the opening beats of the section
     step = int(ctx.beat * max_per_beat(ctx.music.bpm, p["per_beat"]))
     rng = ctx.rng(step + 7)
     return [rng.random() < p["density"] for _ in range(ctx.n)]
@@ -278,6 +280,18 @@ def random_strobe(ctx, p):
 @effect("snap", "Blackout snap", "gate", "Dark for the first beat of the scene", beats=1.0)
 def snap(ctx, p):
     return [ctx.scene_beat >= p["beats"]] * ctx.n
+
+
+def strobe_active(layer: "Layer", ctx: Ctx) -> bool:
+    """Is this layer strobing right now? Feeds the strobe budget in safety.py."""
+    p = {**LIBRARY[layer.effect].defaults, **layer.params}
+    if layer.effect == "strobe":
+        return True
+    if layer.effect == "strobe_ramp":
+        return ctx.music.section_progress >= p["from_bar_fraction"]
+    if layer.effect == "random_strobe":
+        return not (p["for_beats"] and ctx.beat - ctx.music.section_start >= p["for_beats"])
+    return False
 
 
 # ============================================================================ scenes
