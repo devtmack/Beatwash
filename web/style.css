@@ -31,6 +31,8 @@ main{padding:0 max(var(--bw-3),env(safe-area-inset-right)) calc(104px + env(safe
 .ph h2{margin:0;font:300 18px/1.1 var(--bw-font);color:var(--bw-text);text-transform:uppercase}
 .pb{padding:var(--bw-3) 14px}
 .note{color:var(--bw-dim);font-size:13px}
+.rbctl{flex-basis:100%}
+.rbctl .note{margin:0;max-width:70ch;line-height:1.35}
 .err{color:var(--bw-red)}
 
 /* ------------------------------------------------------------------ deck screen */
