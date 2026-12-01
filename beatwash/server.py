@@ -693,7 +693,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
 
     # Every open page gets the same frame message, so it is built once per tick and shared
     # rather than once per page: a laptop, an iPad and two phones cost one build, not four.
-    frame_cache = {"at": -1.0, "text": ""}
+    frame_cache: dict = {"at": -1.0, "text": ""}
 
     def frame_text() -> str:
         now = time.monotonic()
