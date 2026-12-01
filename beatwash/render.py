@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, Optional
 
-from .fixtures import Mode
+from .fixtures import Channel, Mode, hz_of
 
 
 def _clamp(x: float) -> float:
@@ -69,10 +69,21 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
               # subtractive mixing for CMY fixtures
               "cyan": 1 - r, "magenta": 1 - g, "yellow": 1 - b, "lime": 0.0}
     out = bytearray(mode.footprint)
+    fine: dict = {}    # coarse channel key -> 16-bit value, for its fine channel
+    has_fine = {c.fine_of for c in mode.channels if c.fine_of}
+    mixes = any(mode.has(c) for c in ("red", "green", "blue", "cyan", "magenta", "yellow"))
     for i, ch in enumerate(mode.channels):
         role = ch.role
         if role == "intensity":
-            out[i] = _byte(level)
+            out[i] = _level_value(ch, level, fine, ch.key in has_fine)
+        elif role in ("pan", "tilt"):
+            v = _clamp(s.pan if role == "pan" else s.tilt)
+            fine[ch.key] = int(round(v * 65535))
+            out[i] = fine[ch.key] >> 8 if ch.key in has_fine else _byte(v)
+        elif role in ("intensity_fine", "pan_fine", "tilt_fine"):
+            out[i] = 0     # filled in below, once the coarse channel is known
+        elif role == "color_wheel":
+            out[i] = ch.default if mixes else _wheel_value(ch, (r, g, b), w)
         elif role in colors:
             v = colors[role]
             if role in ("cyan", "magenta", "yellow"):
@@ -82,17 +93,54 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
             out[i] = _byte(v)
         elif role == "strobe":
             out[i] = _strobe_value(ch, s.strobe_hz)
-        elif role == "pan":
-            out[i] = _byte(s.pan)
-        elif role == "tilt":
-            out[i] = _byte(s.tilt)
         elif role == "fog":
             out[i] = _byte(s.fog)
         elif ch.key in s.extra:
             out[i] = _byte(s.extra[ch.key])
         else:
             out[i] = ch.default
+    for i, ch in enumerate(mode.channels):
+        if ch.role.endswith("_fine") and ch.fine_of in fine:
+            out[i] = fine[ch.fine_of] & 0xFF
     return bytes(out)
+
+
+def _level_value(ch: Channel, level: float, fine: dict, sixteen_bit: bool) -> int:
+    lo, hi, rev = ch.level_range()
+    t = 1.0 - level if rev else level
+    if (lo, hi) == (0, 255):
+        fine[ch.key] = int(round(t * 65535))
+        return fine[ch.key] >> 8 if sixteen_bit else _byte(t)
+    return int(round(lo + t * (hi - lo)))
+
+
+def _hex_rgb(h: str):
+    h = h.lstrip("#")
+    try:
+        return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    except (ValueError, IndexError):
+        return None
+
+
+def _wheel_value(ch: Channel, rgb, white: float) -> int:
+    """Pick the color wheel slot closest to the wanted color (open/white for pastels)."""
+    if white > 0.5 or max(rgb) <= 0:
+        rgb = (1.0, 1.0, 1.0)
+    peak = max(rgb)
+    want = tuple(c / peak for c in rgb)
+    best, best_d = None, 9.0
+    for rg in ch.ranges:
+        if rg.kind != "WheelSlot" or not rg.colors:
+            continue
+        c = _hex_rgb(rg.colors[0])
+        if c is None:
+            continue
+        d = sum((a - b) ** 2 for a, b in zip(want, c))
+        if d < best_d - 1e-9:
+            best, best_d = rg, d
+    if best is None:
+        return ch.default
+    return (best.lo + best.hi) // 2
 
 
 def _strobe_value(ch, hz: float) -> int:
@@ -103,6 +151,13 @@ def _strobe_value(ch, hz: float) -> int:
     if not strobe:
         return open_range[0] if open_range else ch.default
     lo, hi = strobe
+    rng = next((r for r in ch.ranges if r.lo == lo and r.kind == "ShutterStrobe"), None)
+    a, b = (hz_of(rng.start), hz_of(rng.end)) if rng else (None, None)
+    if a is not None and b is not None and a != b:     # the profile states real speeds
+        t = _clamp((hz - a) / (b - a))
+        return int(round(lo + t * (hi - lo)))
+    if rng and rng.start.lower() == "fast" and rng.end.lower() == "slow":
+        return int(round(hi - _clamp((hz - 1) / 19) * (hi - lo)))
     # Unknown speed curve: map 1..20 Hz linearly across the strobe range. The
     # range comment says which end is fast.
     comment = next((r.detail for r in ch.ranges if r.lo == lo), "").lower()

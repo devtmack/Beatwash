@@ -118,6 +118,11 @@ class Show:
             for f in self.patch.fixtures:
                 try:
                     mode = f.channels(self.library)
+                    if self.library.get(f.profile).hazard == "laser":
+                        # Lasers stay at DMX 0 (off on DMX lasers) until laser support with
+                        # arming and zone limits exists. Nothing in a show may fire one.
+                        values[f.id] = bytes(mode.footprint)
+                        continue
                     st = states.get(f.id)
                     if st is not None and self.master < 1.0:
                         st = st.copy()

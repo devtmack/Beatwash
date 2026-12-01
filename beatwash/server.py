@@ -15,6 +15,8 @@ from fastapi import Body, FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+from .catalog import Catalog, profile_key
+from .fixtures import parse_profile
 from .outputs import list_serial_ports
 from .patch import Patch, PatchedFixture
 from .show import Idle, Show, TestPattern
@@ -22,8 +24,10 @@ from .show import Idle, Show, TestPattern
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
-def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict] = None, engine=None) -> FastAPI:
+def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict] = None, engine=None,
+               catalog: Optional[Catalog] = None) -> FastAPI:
     app = FastAPI(title="Beatwash", docs_url=None, redoc_url=None)
+    catalog = catalog or Catalog()
     sources = {"idle": Idle, "test": TestPattern}
     sources.update(extra_sources or {})
 
@@ -84,9 +88,38 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         show.set_patch(patch)
         return {"ok": True, **state()}
 
+    @app.get("/api/catalog")
+    def catalog_search(q: str = "", category: str = "", manufacturer: str = "", channels: int = 0,
+                       limit: int = 50, offset: int = 0):
+        res = catalog.search(q, category, manufacturer, channels, max(1, min(limit, 200)), max(0, offset))
+        for r in res["results"]:
+            r["installed"] = profile_key(r["id"]) in show.library.profiles
+        return res
+
+    @app.get("/api/catalog/info")
+    def catalog_info():
+        return catalog.info()
+
+    @app.get("/api/catalog/fixture")
+    def catalog_fixture(id: str):
+        try:
+            entry = catalog.get(id)
+        except KeyError:
+            raise HTTPException(404, f"No fixture {id!r} in the library")
+        prof = parse_profile(profile_key(id), catalog.profile(id))
+        return {**Catalog.summary(entry), "profile": prof.to_summary(),
+                "physical": prof.physical, "links": prof.source}
+
     @app.post("/api/fixtures")
     def add_fixture(data: dict = Body(...)):
         lib = show.library
+        if data.get("catalog"):
+            try:
+                data["profile"] = catalog.install(lib, data["catalog"], user_profile_dir)
+            except KeyError:
+                raise HTTPException(400, f"No fixture {data['catalog']!r} in the library")
+            except Exception as e:
+                raise HTTPException(400, f"That fixture didn't load: {e}")
         try:
             profile = lib.get(data["profile"])
             mode = profile.mode(data.get("mode"))
