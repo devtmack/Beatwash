@@ -95,8 +95,8 @@ music in ──> engine ──> light states per fixture ──> profiles ──
   right, the output is right. The **Stage tab** draws the rig in 3D (three.js, bundled in
   `web/vendor` so it works offline): each fixture is a model of its kind, with beams, haze,
   mover pan and tilt, lasers and fog. Drag fixtures to where they really are; positions save
-  with the show and chases run left to right in that order. Low detail turns off bloom and
-  real spotlights for slower laptops.
+  with the show and chases run left to right in that order. Beams land as soft pools of
+  light; there's no bloom, so it stays light on slower laptops and iPads.
 
 ## The live engine
 

@@ -8,10 +8,6 @@
 // only reads frames, so it can never be the reason the lights misbehave.
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 
 const BW = window.Beatwash;
@@ -20,7 +16,9 @@ const DEG = Math.PI / 180;
 
 // ---------------------------------------------------------------------------- settings
 const PREFS_KEY = "beatwash.stage";
-const prefs = Object.assign({detail: "high", haze: 0.35, labels: true, edit: true, view: "front"}, readPrefs());
+// One render mode: soft light pools, no bloom (Tyler found the old high detail blown out).
+const prefs = Object.assign({haze: 0.35, labels: true, edit: true, view: "front"}, readPrefs());
+delete prefs.detail;
 function readPrefs() { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"); } catch (e) { return {}; } }
 function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* private mode */ } }
 
@@ -44,7 +42,6 @@ const KIND = {
 const DEFAULT_TILT = {truss: 38, stand: 20, floor: -65};   // degrees below level
 const MOUNT_LABEL = {truss: "Truss", stand: "Stand", floor: "Floor"};
 const BEAM_LEN = 16;
-const MAX_SPOTS = 16;
 
 // ---------------------------------------------------------------------------- DOM
 const root = document.getElementById("v-stage");
@@ -77,12 +74,7 @@ function buildUI() {
   haze.setAttribute("aria-label", "Haze in the room");
   haze.oninput = () => { prefs.haze = haze.value / 100; savePrefs(); };
   hazeBox.appendChild(haze);
-  const detail = h("div", "s3-group bw-keys");
-  detail.setAttribute("role", "group"); detail.setAttribute("aria-label", "Detail");
-  [["high", "High detail"], ["low", "Low detail"]].forEach(([k, label]) => {
-    const b = h("button", "bw-key small", label); b.dataset.detail = k; b.onclick = () => setDetail(k); detail.appendChild(b);
-  });
-  bar.append(views, edit, labels, hazeBox, h("span", "s3-sp"), detail);
+  bar.append(views, edit, labels, hazeBox);
 
   const wrap = h("div", "s3-wrap bw-screen");
   const canvasBox = h("div", "s3-canvas");
@@ -99,14 +91,13 @@ function buildUI() {
   insp.setAttribute("aria-label", "Selected fixture");
   sec.append(bar, wrap, insp);
   root.appendChild(sec);
-  ui = {sec, bar, views, edit, labels, haze, detail, wrap, canvasBox, labelsLayer, toast, foot, order, fps, insp, help};
+  ui = {sec, bar, views, edit, labels, haze, wrap, canvasBox, labelsLayer, toast, foot, order, fps, insp, help};
   syncBar();
 }
 
 function syncBar() {
   if (!ui) return;
   ui.views.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === prefs.view)));
-  ui.detail.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.detail === prefs.detail)));
   ui.edit.setAttribute("aria-pressed", String(prefs.edit));
   ui.labels.setAttribute("aria-pressed", String(prefs.labels));
   ui.labelsLayer.hidden = !prefs.labels;
@@ -126,7 +117,7 @@ function toast(msg, bad) {
 }
 
 // ---------------------------------------------------------------------------- three.js scene
-let renderer, scene, camera, controls, composer, bloom, pmrem;
+let renderer, scene, camera, controls, pmrem;
 let venue = null;           // room geometry, rebuilt when the stage size changes
 let stage = {width: 8, depth: 5, truss_height: 3.2, truss_y: 0.85};
 let fixtures = [];          // built fixture objects
@@ -178,43 +169,40 @@ function init() {
   controls.minDistance = 1.5;
   controls.maxDistance = 45;
   controls.addEventListener("start", () => { if (camAnim) camAnim = null; });
-  composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
-  bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.55, 0.55);
-  composer.addPass(bloom);
-  composer.addPass(new OutputPass());
   beamFX.init();
   fogFX.init();
   new ResizeObserver(resize).observe(ui.canvasBox);
+  // Fit the view between the header and the fixed kill bar, whatever their heights.
+  const killbar = document.querySelector(".killbar");
+  const fit = new ResizeObserver(fitToWindow);
+  if (killbar) fit.observe(killbar);
+  fit.observe(document.querySelector("header") || document.body);
+  window.addEventListener("resize", fitToWindow);
+  fitToWindow();
   bindPointer();
-  applyDetail();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
+  fogFX.setCapacity(160);
+  resize();
   rebuild(true);
   setView(prefs.view, false);
   BW.onLoad(() => rebuild(false));
+}
+
+function fitToWindow() {
+  const killbar = document.querySelector(".killbar");
+  const kh = killbar ? killbar.getBoundingClientRect().height : 0;
+  document.documentElement.style.setProperty("--killbar-h", Math.ceil(kh) + "px");
+  if (!ui || !ui.sec.offsetParent) return;
+  const top = ui.sec.getBoundingClientRect().top + window.scrollY;
+  ui.sec.style.setProperty("--s3-h", Math.max(420, Math.floor(window.innerHeight - top - kh)) + "px");
 }
 
 function resize() {
   const w = ui.canvasBox.clientWidth, hgt = ui.canvasBox.clientHeight;
   if (!w || !hgt) return;
   renderer.setSize(w, hgt, false);
-  composer.setSize(w, hgt);
   camera.aspect = w / hgt;
   camera.updateProjectionMatrix();
-}
-
-function applyDetail() {
-  const high = prefs.detail === "high";
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 1.5 : 1));
-  bloom.enabled = high;
-  fogFX.setCapacity(high ? 700 : 160);
-  resize();
-  syncBar();
-}
-function setDetail(k) {
-  if (prefs.detail === k) return;
-  prefs.detail = k; savePrefs();
-  applyDetail();
-  rebuild(true);           // spotlights vs light pools
 }
 
 // ---------------------------------------------------------------------------- camera
@@ -826,26 +814,18 @@ function makeFixture(f) {
   return fx;
 }
 
-// Light: real spotlights in high detail (they light the truss, booth and drape), soft
-// pools on the floor and back wall in low detail.
-function addLighting(fx, useSpot) {
+// Light: a soft pool where each beam lands on the floor or back wall.
+function addLighting(fx) {
   if (!fx.beams.length) return;
-  if (useSpot) {
-    fx.spot = new THREE.SpotLight(0xffffff, 0, 30, Math.min(1.2, fx.beamAngle * DEG / 2 + 0.03), 0.45, 1.3);
-    fx.spot.target = new THREE.Object3D();
-    scene.add(fx.spot, fx.spot.target);
-  } else {
-    fx.pool = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({map: poolTex, color: 0x000000,
-      blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false}));
-    fx.pool.renderOrder = 1;
-    scene.add(fx.pool);
-  }
+  fx.pool = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({map: poolTex, color: 0x000000,
+    blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false}));
+  fx.pool.renderOrder = 1;
+  scene.add(fx.pool);
 }
 
 function clearFixtures() {
   fixtures.forEach(fx => {
     scene.remove(fx.root); disposeTree(fx.root);
-    if (fx.spot) { scene.remove(fx.spot, fx.spot.target); fx.spot.dispose(); }
     if (fx.pool) { scene.remove(fx.pool); fx.pool.geometry.dispose(); fx.pool.material.dispose(); }
     if (fx.laser) { scene.remove(fx.laser); fx.laser.geometry.dispose(); fx.laser.material.dispose(); }
     fx.label.remove();
@@ -858,7 +838,7 @@ function rebuild(force) {
   const st = BW.state();
   if (!st) return;
   if (dragging) { pendingRebuild = true; return; }
-  const key = JSON.stringify([st.show.stage, st.show.fixtures, Object.keys(BW.profiles()).length, prefs.detail]);
+  const key = JSON.stringify([st.show.stage, st.show.fixtures, Object.keys(BW.profiles()).length]);
   if (!force && key === builtKey) { renderInspector(); return; }
   const stageChanged = !venue || JSON.stringify(st.show.stage) !== JSON.stringify(stage);
   builtKey = key;
@@ -869,13 +849,9 @@ function rebuild(force) {
   }
   if (stageChanged) buildVenue();
   clearFixtures();
-  const high = prefs.detail === "high";
-  let spots = 0;
   st.show.fixtures.forEach(f => {
     const fx = makeFixture(f);
-    const spot = high && spots < MAX_SPOTS && fx.beams.length > 0;
-    if (spot) spots++;
-    addLighting(fx, spot);
+    addLighting(fx);
     fixtures.push(fx); byId[f.id] = fx;
   });
   if (selected && !byId[selected]) selected = null;
@@ -965,17 +941,11 @@ const hit = {floor: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), back: new TH
 const ray = new THREE.Ray();
 function updateLight(fx, c, haze) {
   const em = fx.emit || fx.aim;
-  if (fx.spot || fx.pool) {
+  if (fx.pool) {
     em.getWorldPosition(tmpV);
     em.getWorldDirection(tmpV2);              // +Z of the emitter = beam direction
   }
   const col = new THREE.Color(c.r, c.g, c.b);
-  if (fx.spot) {
-    fx.spot.position.copy(tmpV);
-    fx.spot.target.position.copy(tmpV).add(tmpV2);
-    fx.spot.color.copy(col);
-    fx.spot.intensity = c.a * 22 * (fx.beamScale ? 0.6 : 1);
-  }
   if (fx.pool) {
     ray.set(tmpV, tmpV2);
     hit.back.constant = -backZ();
@@ -1070,7 +1040,7 @@ function animate() {
   fogFX.step(dt);
   if (prefs.labels) placeLabels();
   if (dragging) updateDragGuide();
-  if (bloom.enabled) composer.render(); else renderer.render(scene, camera);
+  renderer.render(scene, camera);
   measure(dt);
 }
 
@@ -1081,15 +1051,7 @@ function measure(dt) {
   if (fpsAcc >= 1) {
     const fps = fpsN / fpsAcc;
     fpsShown = fps;
-    ui.fps.textContent = Math.round(fps) + " fps · " + (prefs.detail === "high" ? "high" : "low") + " detail";
-    if (prefs.detail === "high" && fps < 22 && !document.hidden && !/detail=high/.test(location.search)) {
-      slowFor++;
-      if (slowFor >= 6) {
-        setDetail("low");
-        toast("Switched to low detail to keep this laptop smooth. Switch back any time.");
-        slowFor = 0;
-      }
-    } else slowFor = 0;
+    ui.fps.textContent = Math.round(fps) + " fps";
     fpsAcc = 0; fpsN = 0;
   }
 }
@@ -1217,11 +1179,10 @@ function moveDragged(d, free) {
 function replaceFixture(fx) {
   const i = fixtures.indexOf(fx);
   scene.remove(fx.root); disposeTree(fx.root); fx.label.remove();
-  if (fx.spot) { scene.remove(fx.spot, fx.spot.target); fx.spot.dispose(); }
   if (fx.pool) { scene.remove(fx.pool); }
   if (fx.laser) { scene.remove(fx.laser); }
   const nf = makeFixture(fx.f);
-  addLighting(nf, !!fx.spot);
+  addLighting(nf);
   fixtures[i] = nf; byId[nf.f.id] = nf;
   return nf;
 }
@@ -1456,6 +1417,7 @@ function onView() {
   if (!visible()) { running = false; return; }
   if (!BW.state()) { setTimeout(onView, 200); return; }
   init();
+  fitToWindow();
   resize();
   if (!running) { running = true; clock.getDelta(); animate(); }
 }
