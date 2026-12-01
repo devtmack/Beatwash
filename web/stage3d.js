@@ -1288,6 +1288,7 @@ function rebuild(force) {
 let pendingRebuild = false;
 
 // ---------------------------------------------------------------------------- live DMX
+const EMITTERS = new Set(["red", "green", "blue", "white", "amber", "uv", "lime"]);
 function decodeFx(fx, frame) {
   const m = fx.mode;
   if (!m || !frame) return null;
@@ -1304,7 +1305,7 @@ function decodeFx(fx, frame) {
     else if (c.role === "tilt") tiltC = raw;
     else if (c.role === "tilt_fine") tiltF = raw;
     if (c.role === "intensity" && !fx.pixelDimmers.has(i)) globalLevel = x;
-    if (["red", "green", "blue", "white", "amber", "uv", "lime"].indexOf(c.role) >= 0) additive = true;
+    if (EMITTERS.has(c.role)) additive = true;
     if (c.role === "color_wheel" && c.slots) c.slots.forEach(sl => { if (raw >= sl[0] && raw <= sl[1]) wheel = sl[2]; });
     v[c.role] = Math.max(v[c.role] || 0, x);
   });
@@ -1389,27 +1390,33 @@ function drawLaser(fx, on, t) {
 
 const hit = {floor: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), back: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)};
 const ray = new THREE.Ray();
+// Scratch objects for the frame loop: allocating these per fixture per frame made the
+// garbage collector pause the stage every few seconds on a big rig.
+const tmpPf = new THREE.Vector3(), tmpPb = new THREE.Vector3(), tmpCol = new THREE.Color();
+const UP = new THREE.Vector3(0, 1, 0), BACK = new THREE.Vector3(0, 0, 1), FWD = new THREE.Vector3(0, 0, 1);
+const tmpFog = new THREE.Vector3(), tmpFogDir = new THREE.Vector3(), litNow = {r: 0, g: 0, b: 0, a: 0};
+const DARK = Object.freeze({r: 0, g: 0, b: 0, a: 0, strobe: 0, laser: false, fog: 0, pan: null, tilt: null});
 function updateLight(fx, c, haze) {
   const em = fx.emit || fx.aim;
   if (fx.pool) {
     em.getWorldPosition(tmpV);
     em.getWorldDirection(tmpV2);              // +Z of the emitter = beam direction
   }
-  const col = new THREE.Color(c.r, c.g, c.b);
   if (fx.pool) {
+    const col = tmpCol.setRGB(c.r, c.g, c.b);
     ray.set(tmpV, tmpV2);
     hit.back.constant = -backZ();
-    const pf = ray.intersectPlane(hit.floor, new THREE.Vector3());
-    const pb = ray.intersectPlane(hit.back, new THREE.Vector3());
-    let p = pf, normal = new THREE.Vector3(0, 1, 0);
-    if (!p || (pb && pb.distanceTo(tmpV) < p.distanceTo(tmpV))) { p = pb; normal = new THREE.Vector3(0, 0, 1); }
+    const pf = ray.intersectPlane(hit.floor, tmpPf);
+    const pb = ray.intersectPlane(hit.back, tmpPb);
+    let p = pf, normal = UP;
+    if (!p || (pb && pb.distanceTo(tmpV) < p.distanceTo(tmpV))) { p = pb; normal = BACK; }
     if (p && c.a > 0.01) {
       const dist = p.distanceTo(tmpV);
       const r = Math.max(0.15, Math.tan(fx.beamAngle * DEG / 2) * dist) * (fx.kind === "bar" ? 1.6 : 1);
       const cos = Math.max(0.25, Math.abs(normal.dot(tmpV2)));
       fx.pool.visible = true;
       fx.pool.position.copy(p).addScaledVector(normal, 0.01);
-      fx.pool.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+      fx.pool.quaternion.setFromUnitVectors(FWD, normal);
       fx.pool.scale.set(r / (normal.y ? 1 : 1), r / cos, 1);
       if (normal.y) {
         const yaw = Math.atan2(tmpV2.x, tmpV2.z);
@@ -1420,9 +1427,14 @@ function updateLight(fx, c, haze) {
   }
 }
 
-function animate() {
+let lastDraw = 0;
+function animate(now) {
   if (!running) return;
   requestAnimationFrame(animate);
+  // A 120 Hz screen would draw every frame twice over; DMX frames arrive 25 times a second,
+  // so 60 draws a second look the same and halve the work.
+  if (now && now - lastDraw < 1000 / 64) return;
+  lastDraw = now || 0;
   const dt = Math.min(0.1, clock.getDelta());
   const t = clock.elapsedTime;
   stepCamera(dt);
@@ -1436,8 +1448,8 @@ function animate() {
   scene.fog.density = 0.02 + haze * 0.02;
   fixtures.forEach(fx => {
     if (fx.parts) { fx.glow.visible = false; updateParts(fx, frames[fx.f.universe], killed, dt, t, haze); return; }
-    let c = decodeFx(fx, frames[fx.f.universe]) || {r: 0, g: 0, b: 0, a: 0, strobe: 0, laser: false, fog: 0, pan: null, tilt: null};
-    if (killed) c = Object.assign({}, c, {a: 0, laser: false, fog: 0});
+    let c = decodeFx(fx, frames[fx.f.universe]) || DARK;
+    if (killed && c !== DARK) { c.a = 0; c.laser = false; c.fog = 0; }   // decodeFx makes a fresh one
     // A fixture's own strobe channel flashes it faster than the frames arrive, so draw that here.
     let a = c.a;
     if (c.strobe && a > 0) {
@@ -1486,12 +1498,13 @@ function animate() {
         fogOut += c.fog * (fx.hazer ? 0.3 : 1);
         if (fx.hazer) hazeWant = Math.max(hazeWant, c.fog);
         fx.root.updateMatrixWorld();
-        const p = fx.aim.localToWorld(fx.fogFrom.clone());
-        const d = new THREE.Vector3(0, fx.hazer ? 0.5 : 0.08, 1).normalize().applyQuaternion(fx.aim.getWorldQuaternion(tmpQ));
+        const p = fx.aim.localToWorld(tmpFog.copy(fx.fogFrom));
+        const d = tmpFogDir.set(0, fx.hazer ? 0.5 : 0.08, 1).normalize().applyQuaternion(fx.aim.getWorldQuaternion(tmpQ));
         fogFX.emit(p, d, (fx.hazer ? 8 : 70) * c.fog, dt);
       }
     }
-    updateLight(fx, {r: c.r, g: c.g, b: c.b, a: L}, haze);
+    litNow.r = c.r; litNow.g = c.g; litNow.b = c.b; litNow.a = L;
+    updateLight(fx, litNow, haze);
   });
   fogMass = Math.min(1, fogMass * Math.exp(-dt / 90) + fogOut * dt * 0.03);
   // A running hazer fills the room over several seconds and the haze hangs on after it stops,
@@ -1524,10 +1537,14 @@ function placeLabels() {
     tmpV.y += fx.place.hung ? 0.42 : (fx.kind === "moving_head" ? 0.7 : fx.kind === "hazer" || fx.kind === "fog" ? 0.6 : fx.parts ? 0.58 : 0.38);
     tmpV.project(camera);
     const vis = tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1;
+    // Only touch the DOM when something moved: a still camera then costs no style work.
+    const tf = vis ? `translate(${((tmpV.x + 1) / 2 * w).toFixed(1)}px, ${((1 - tmpV.y) / 2 * hgt).toFixed(1)}px) translate(-50%, -100%)` : "";
+    const sel = fx.f.id === selected;
+    if (tf === fx.labelTf && sel === fx.labelSel) return;
+    fx.labelTf = tf; fx.labelSel = sel;
     fx.label.style.display = vis ? "" : "none";
-    if (!vis) return;
-    fx.label.style.transform = `translate(${((tmpV.x + 1) / 2 * w).toFixed(1)}px, ${((1 - tmpV.y) / 2 * hgt).toFixed(1)}px) translate(-50%, -100%)`;
-    fx.label.classList.toggle("sel", fx.f.id === selected);
+    if (vis) fx.label.style.transform = tf;
+    fx.label.classList.toggle("sel", sel);
   });
 }
 

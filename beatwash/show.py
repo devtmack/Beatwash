@@ -97,6 +97,9 @@ class Show:
         self.states: States = {}
         self.listeners: List[Callable[[], None]] = []
         self.source_errors = 0
+        # Frame loop timing over the last second, for health() and tools/bench.py.
+        self._loop = {"n": 0, "busy": 0.0, "worst": 0.0, "since": time.perf_counter()}
+        self.loop_stats = {"fps": 0.0, "frame_ms": 0.0, "worst_ms": 0.0}
         self.last_error = ""
         self._last_logged = 0.0
         self._lock = threading.RLock()
@@ -253,7 +256,18 @@ class Show:
                       exc_info=exc)
 
     def health(self) -> dict:
-        return {"errors": self.source_errors, "last_error": self.last_error}
+        return {"errors": self.source_errors, "last_error": self.last_error, "loop": dict(self.loop_stats)}
+
+    def _time_frame(self, start: float, end: float) -> None:
+        lp = self._loop
+        lp["n"] += 1
+        lp["busy"] += end - start
+        lp["worst"] = max(lp["worst"], end - start)
+        span = end - lp["since"]
+        if span >= 1.0:
+            self.loop_stats = {"fps": round(lp["n"] / span, 1), "frame_ms": round(lp["busy"] / lp["n"] * 1000, 2),
+                               "worst_ms": round(lp["worst"] * 1000, 2)}
+            self._loop = {"n": 0, "busy": 0.0, "worst": 0.0, "since": end}
 
     def tick(self) -> None:
         try:
@@ -312,7 +326,9 @@ class Show:
         next_t = time.monotonic()
         try:
             while not self._stop.is_set():
+                start = time.perf_counter()     # monotonic ticks in ~15 ms steps on Windows
                 self.tick()
+                self._time_frame(start, time.perf_counter())
                 next_t += period
                 delay = next_t - time.monotonic()
                 if delay < -0.5:          # fell far behind (laptop slept): resync
