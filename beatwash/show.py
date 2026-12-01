@@ -14,7 +14,7 @@ from .outputs.base import Output
 from .outputs.routing import RoutingOutput
 from .patch import Patch, UNIVERSE_SIZE
 from .laser import laser_values
-from .render import BLACK, LightState, render_mode
+from .render import BLACK, LASER_ON, LightState, render_mode
 
 States = Dict[str, LightState]
 log = logging.getLogger(__name__)
@@ -198,6 +198,12 @@ class Show:
                         # A GigBAR-style bar in an auto-show mode would run its own laser.
                         values[f.id] = bytes(mode.footprint)
                         continue
+                    if prof.laser_part:
+                        # Its built-in laser: a steady colour only when the engine (armed, in a
+                        # drop) asks and the master is up, the same rule as any laser. See render.py.
+                        on = bool(st and st.extra.get("laser", 0) >= 0.5 and self.master >= 0.05)
+                        st = (st or BLACK).copy()
+                        st.extra[LASER_ON] = 1.0 if on else 0.0
                     if prof.hazard == "laser":
                         # Only ever switched between off and the laser's own sound show,
                         # and only when the engine (armed, in a drop) asks. See laser.py.

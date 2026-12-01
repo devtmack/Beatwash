@@ -18,7 +18,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple
 
-from ..render import LightState
+from ..render import STROBE_GATE, LightState
 from ..show import Source
 from .effects import Ctx, Layer, apply_layers, hex_rgb, order_along, part_names, split_parts, strobe_active
 from .pixels import apply_pixel_look, stage_pixels
@@ -525,6 +525,7 @@ class LiveEngine(Source):
                 for st in out.values():
                     st.color, st.intensity, st.uv, st.amber = (1.0, 1.0, 1.0), (1.0 if on else 0.0), 0.0, 0.0
                     st.pixels = ()
+                    st.extra[STROBE_GATE] = 1.0      # strobe panels on multi-part bars join in
             self._groups(order, out)
             fog = self._fog(m, section, now)
             self.laser_on = self._laser(m, section, now)

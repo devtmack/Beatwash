@@ -555,9 +555,49 @@
      "type": "Effect",
      "dmxRange": [
       40,
+      79
+     ],
+     "effectName": "Red on"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      80,
+      119
+     ],
+     "effectName": "Green on"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      120,
+      159
+     ],
+     "effectName": "Red + green on"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      160,
+      199
+     ],
+     "effectName": "Red on, green strobe"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      200,
+      239
+     ],
+     "effectName": "Green on, red strobe"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      240,
       255
      ],
-     "effectName": "Laser colours and strobes"
+     "effectName": "Red + green alternate strobe"
     }
    ]
   },
@@ -575,9 +615,17 @@
      "type": "Effect",
      "dmxRange": [
       10,
+      239
+     ],
+     "effectName": "Laser strobe, slow to fast"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      240,
       255
      ],
-     "effectName": "Laser strobe"
+     "effectName": "Laser strobe to sound"
     }
    ]
   },
@@ -868,15 +916,23 @@
       0,
       4
      ],
-     "comment": "Blackout"
+     "comment": "Off"
     },
     {
      "type": "Effect",
      "dmxRange": [
       5,
+      54
+     ],
+     "effectName": "Red on"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      55,
       255
      ],
-     "effectName": "On / strobe"
+     "effectName": "Red strobe, slow to fast"
     }
    ]
   },
@@ -888,15 +944,23 @@
       0,
       4
      ],
-     "comment": "Blackout"
+     "comment": "Off"
     },
     {
      "type": "Effect",
      "dmxRange": [
       5,
+      54
+     ],
+     "effectName": "Green on"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      55,
       255
      ],
-     "effectName": "On / strobe"
+     "effectName": "Green strobe, slow to fast"
     }
    ]
   },
