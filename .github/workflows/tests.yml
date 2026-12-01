@@ -86,8 +86,6 @@ jobs:
         run: python -m pytest -q tests/e2e
       - name: Screenshots
         run: python tools/screenshots.py --docs
-      - name: Swap fixture model (for the PR)
-        run: python tools/screenshots.py --pages patch --swap --sizes desktop,ipad-landscape,phone --scale 1 --out docs/screenshots/swap
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
