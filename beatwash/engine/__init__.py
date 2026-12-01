@@ -1,6 +1,30 @@
-"""The live engine (music in, light states out). Filled in by step 2."""
+"""The live engine (music in, light states out)."""
+
+from __future__ import annotations
+
+from typing import Dict, Optional
+
+from .core import ENERGY_MODES, LOOKS, LiveEngine, Settings
+from .music import MusicSource, SimMusic
+
+_engine: Optional[LiveEngine] = None
+
+
+def build_engine(music_sources: Dict[str, MusicSource]) -> LiveEngine:
+    global _engine
+    _engine = LiveEngine(music_sources)
+    return _engine
 
 
 def sources(show) -> dict:
-    """Extra show sources the control page can switch to, by name."""
-    return {}
+    """Show sources the control page can switch to, by name."""
+    if _engine is None:
+        return {}
+    return {"live": lambda: _engine}
+
+
+def current() -> Optional[LiveEngine]:
+    return _engine
+
+
+__all__ = ["LiveEngine", "Settings", "LOOKS", "ENERGY_MODES", "SimMusic", "build_engine", "sources", "current"]

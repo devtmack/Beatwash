@@ -22,7 +22,7 @@ from .show import Idle, Show, TestPattern
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
-def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict] = None) -> FastAPI:
+def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict] = None, engine=None) -> FastAPI:
     app = FastAPI(title="Beatwash", docs_url=None, redoc_url=None)
     sources = {"idle": Idle, "test": TestPattern}
     sources.update(extra_sources or {})
@@ -42,6 +42,23 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             "master": show.master,
             "identify": show.identify,
             "ports": list_serial_ports(),
+            "engine": engine_info(),
+        }
+
+    def engine_info():
+        if engine is None:
+            return None
+        from .engine import ENERGY_MODES, LOOKS
+        from .engine.audio import AudioInput
+        from .engine.effects import LIBRARY
+        return {
+            "settings": vars(engine.settings),
+            "looks": LOOKS,
+            "energy_modes": list(ENERGY_MODES),
+            "music_sources": {k: v.describe() for k, v in engine.music_sources.items()},
+            "audio_devices": AudioInput.devices(),
+            "effects": [{"key": e.key, "name": e.name, "kind": e.kind, "description": e.description}
+                        for e in LIBRARY.values()],
         }
 
     @app.get("/")
@@ -135,6 +152,42 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def identify(data: dict = Body(...)):
         show.identify = data.get("id") or None
         return {"ok": True, "identify": show.identify}
+
+    @app.post("/api/engine")
+    def set_engine(data: dict = Body(...)):
+        if engine is None:
+            raise HTTPException(400, "The live engine isn't running")
+        from .engine import ENERGY_MODES, LOOKS
+        st = engine.settings
+        if "look" in data:
+            if data["look"] not in LOOKS:
+                raise HTTPException(400, f"Unknown look {data['look']!r}")
+            st.look = data["look"]
+        if "energy" in data:
+            if data["energy"] not in ENERGY_MODES:
+                raise HTTPException(400, f"Unknown energy mode {data['energy']!r}")
+            st.energy = data["energy"]
+        for k in ("hold", "strobe", "blackout"):
+            if k in data:
+                setattr(st, k, bool(data[k]))
+        if "music" in data:
+            st.music = str(data["music"])
+        if data.get("next_scene") and engine.scene:
+            engine.scene = None     # the next tick picks a fresh scene
+        return {"ok": True, "settings": vars(st)}
+
+    @app.post("/api/audio")
+    def set_audio(data: dict = Body(...)):
+        if engine is None:
+            raise HTTPException(400, "The live engine isn't running")
+        from .engine.audio import AudioInput
+        old = engine.music_sources.get("audio")
+        if old:
+            old.stop()
+        src = AudioInput(data.get("device"))
+        src.start()
+        engine.music_sources["audio"] = src
+        return {"ok": True, "audio": src.describe()}
 
     @app.websocket("/ws")
     async def ws(sock: WebSocket):

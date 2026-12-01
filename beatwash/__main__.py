@@ -34,6 +34,11 @@ def main(argv=None) -> int:
     ap.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to allow phones on the network")
     ap.add_argument("--http-port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--audio-device", help="sound input to listen to (name or number; default: system default)")
+    ap.add_argument("--no-audio", action="store_true", help="don't open a sound input")
+    ap.add_argument("--music-file", help="play a WAV file through the beat tracker instead of a live input")
+    ap.add_argument("--start", choices=["live", "test", "idle"], default="live",
+                    help="what drives the lights at startup (default: live engine)")
     args = ap.parse_args(argv)
 
     show_path = args.show or (data_dir() / "show.json")
@@ -49,12 +54,29 @@ def main(argv=None) -> int:
     if args.artnet:
         outputs.append(ArtNetOutput(args.artnet))
 
-    from .show import Show
+    from .show import Idle, Show, TestPattern
     from .server import create_app
-    from .engine import sources as engine_sources
+    from .engine import build_engine, sources as engine_sources
+    from .engine.music import SimMusic
+    from .engine.audio import AudioInput, FileInput
+
+    music = {}
+    if args.sim:
+        music["sim"] = SimMusic()
+    if args.music_file:
+        music["file"] = FileInput(args.music_file)
+    if not args.no_audio:
+        dev = args.audio_device
+        if dev is not None and dev.isdigit():
+            dev = int(dev)
+        music["audio"] = AudioInput(dev)
+    for src in music.values():
+        src.start()
+    engine = build_engine(music)
 
     show = Show(patch, library, outputs, show_path=show_path)
-    app = create_app(show, user_profiles, engine_sources(show))
+    app = create_app(show, user_profiles, engine_sources(show), engine=engine)
+    show.set_source({"live": engine, "test": TestPattern(), "idle": Idle()}[args.start])
     show.start()
 
     url = f"http://{'127.0.0.1' if args.host == '0.0.0.0' else args.host}:{args.http_port}/"
@@ -69,6 +91,8 @@ def main(argv=None) -> int:
         uvicorn.run(app, host=args.host, port=args.http_port, log_level="warning")
     finally:
         show.stop()
+        for src in music.values():
+            src.stop()
     return 0
 
 
