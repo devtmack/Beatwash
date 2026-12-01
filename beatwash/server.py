@@ -93,7 +93,7 @@ def _same_origin(conn) -> bool:
 
 def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict] = None, engine=None,
                catalog: Optional[Catalog] = None, remote: Optional[RemoteAccess] = None, midi=None,
-               venues=None, setup=None) -> FastAPI:
+               venues=None, setup=None, updater=None) -> FastAPI:
     app = FastAPI(title="Beatwash", docs_url=None, redoc_url=None)
     remote = remote or RemoteAccess(None, listening_on_network=False, announce=False)
 
@@ -448,6 +448,9 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     @app.delete("/api/timeline/{index}")
     def timeline_delete(index: int):
         return cue_call(need_cues().delete_entry, index)
+
+    if updater is not None:
+        add_update_routes(app, show, updater)
 
     if setup is not None:
         from .setup_api import add_routes as add_setup_routes
@@ -855,3 +858,54 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         add_effect_routes(app, show, engine)
 
     return app
+
+
+def add_update_routes(app: FastAPI, show: Show, updater) -> None:
+    """Is a newer Beatwash out, and (Windows build, this laptop only) install it once closed."""
+    from .remote import is_local
+    from .updater import lights_live
+
+    def laptop_only(request: Request) -> None:
+        if not is_local(request.client.host if request.client else None):
+            raise HTTPException(403, "Updates are handled on the laptop")
+
+    def describe() -> dict:
+        return {**updater.describe(), "lights_live": lights_live(show)}
+
+    @app.get("/api/updates")
+    def get_updates():
+        return describe()
+
+    @app.post("/api/updates")
+    def set_updates(request: Request, data: dict = Body(...)):
+        laptop_only(request)
+        if "check_on_launch" in data:
+            updater.set_check_on_launch(bool(data["check_on_launch"]))
+        return describe()
+
+    @app.post("/api/updates/install")
+    def install_update(request: Request, data: dict = Body(default={})):
+        """Download the installer and close Beatwash so it can run. While the lights are live
+        this only answers ``needs_confirm``: it never ends a show without the DJ saying so."""
+        laptop_only(request)
+        info = updater.describe()
+        if not info["can_install"]:
+            raise HTTPException(400, "This copy of Beatwash can't install updates itself")
+        if lights_live(show) and data.get("confirm") is not True:
+            return {**describe(), "needs_confirm": True}
+        confirmed = data.get("confirm") is True
+
+        def go() -> None:
+            try:
+                if updater.installer is None:
+                    updater.download()
+                if lights_live(show) and not confirmed:
+                    return              # the show went live while downloading: ask first
+                updater.install_after_exit()
+            except Exception:
+                pass                    # the error is in updater.state / updater.error
+
+        if updater.state != "downloading":
+            threading.Thread(target=go, name="update-install", daemon=True).start()
+        return {**describe(), "needs_confirm": False}
+

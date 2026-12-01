@@ -47,6 +47,8 @@ def main(argv=None) -> int:
                     help="turn on following rekordbox desktop on this computer (saved; reads its memory, read-only)")
     ap.add_argument("--start", choices=["live", "test", "idle"], default="live",
                     help="what drives the lights at startup (default: live engine)")
+    ap.add_argument("--no-update-check", action="store_true",
+                    help="don't ask GitHub whether a newer Beatwash is out (also a switch on Live)")
     args = ap.parse_args(argv)
     if args.pixel_demo and (not args.sim or args.show or args.artnet):
         ap.error("--pixel-demo requires --sim without --show or --artnet")
@@ -134,8 +136,12 @@ def main(argv=None) -> int:
     venues = VenueStore(data_dir() / "venues", show, engine=engine, midi=midi, user_profile_dir=user_profiles)
     from .setup import SetupFlow
     setup = SetupFlow(data_dir() / "setup.json", fresh=fresh)
+    from .updater import Updater
+    # The simulator never phones out, unless a test points it at a fake release feed.
+    updater = Updater(data_dir() / "updates.json",
+                      enabled_here=not args.no_update_check and (not args.sim or bool(Updater.feed_override())))
     app = create_app(show, user_profiles, engine_sources(show), engine=engine, remote=remote, midi=midi,
-                     venues=venues, setup=setup)
+                     venues=venues, setup=setup, updater=updater)
     show.set_source({"live": engine, "test": TestPattern(), "idle": Idle()}[args.start])
     show.start()
 
@@ -149,9 +155,13 @@ def main(argv=None) -> int:
     if not args.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
 
+    updater.start()
+
     import uvicorn
+    server = uvicorn.Server(uvicorn.Config(app, host=args.host, port=args.http_port, log_level="warning"))
+    updater.request_exit = lambda: setattr(server, "should_exit", True)
     try:
-        uvicorn.run(app, host=args.host, port=args.http_port, log_level="warning")
+        server.run()
     finally:
         show.stop()
         for src in music.values():
@@ -159,6 +169,7 @@ def main(argv=None) -> int:
         keep_awake(False)
         remote.stop()
         midi.stop()
+        updater.launch_pending()      # after an "install update": the installer opens once we've gone
     return 0
 
 

@@ -1102,7 +1102,58 @@
     }
   };
 
+  // ------------------------------------------------------------------ updates (beatwash/updater.py)
+  var upd = {info: null, dismissed: null, timer: null, installing: false};
+  function renderUpdate(u) {
+    if (!u || u._status >= 400) return;
+    upd.info = u;
+    $("updatecheck").checked = u.check_on_launch;
+    var show = u.available && upd.dismissed !== u.version;
+    $("update").hidden = !show;
+    if (!show) return;
+    $("update-t").textContent = "Beatwash " + u.version + " available";
+    var busy = u.state === "downloading";
+    $("update-go").hidden = !u.can_install;
+    $("update-go").disabled = busy;
+    $("update-go").textContent = busy ? "Downloading " + Math.round(u.progress * 100) + "%" :
+      u.state === "downloaded" ? "Close and install" : "Download and install";
+    $("update-link").hidden = u.can_install;
+    if (u.download_url) $("update-link").href = u.download_url;
+    $("update-d").textContent = u.state === "error" ? "The download didn't work: " + u.error :
+      u.can_install ? "It installs once Beatwash closes. Your show and settings stay." :
+      "You have " + u.current + ". Download it and install it like the last one.";
+    clearTimeout(upd.timer);
+    if (busy) upd.timer = setTimeout(loadUpdate, 1000);
+  }
+  function loadUpdate() {
+    return api("GET", "/api/updates").then(renderUpdate).catch(function () {
+      if (!upd.installing) return;
+      // Beatwash has closed for the installer: say so instead of leaving a stale page.
+      $("update-go").hidden = true; $("update-later").hidden = true;
+      $("update-d").textContent = "Beatwash closed to install the update. Open it again once the installer finishes.";
+    });
+  }
+  function installUpdate(confirm) {
+    $("update-confirm").hidden = true;
+    api("POST", "/api/updates/install", {confirm: confirm}).then(function (r) {
+      if (r.needs_confirm) { $("update-confirm").hidden = false; $("update-yes").focus(); return; }
+      upd.installing = r._status < 400;
+      renderUpdate(r);
+      setTimeout(loadUpdate, 500);
+    });
+  }
+  $("update-go").onclick = function () { installUpdate(false); };
+  $("update-yes").onclick = function () { installUpdate(true); };
+  $("update-no").onclick = function () { $("update-confirm").hidden = true; };
+  $("update-later").onclick = function () { if (upd.info) upd.dismissed = upd.info.version; $("update").hidden = true; };
+  $("updatecheck").onchange = function () {
+    api("POST", "/api/updates", {check_on_launch: $("updatecheck").checked}).then(renderUpdate);
+  };
+  // The check runs in the background just after launch, so look again a little later.
+  [3000, 15000].forEach(function (ms) { setTimeout(loadUpdate, ms); });
+
   refresh().then(connect);
   loadRemote();
   loadMidi();
+  loadUpdate();
 })();

@@ -34,6 +34,14 @@
 
 <main id="v-live">
   <div class="alert" id="alert" role="alert" hidden><b id="alert-t"></b><span id="alert-d"></span></div>
+  <div class="bw-banner green" id="update" role="status" hidden>
+    <b id="update-t"></b><span id="update-d"></span>
+    <div class="row"><button class="btn small" id="update-go" type="button">Download and install</button><a class="btn small" id="update-link" target="_blank" rel="noopener" hidden>Download</a><button class="btn small" id="update-later" type="button">Not now</button></div>
+    <div class="confirm" id="update-confirm" hidden>
+      <p>The lights are live. Installing closes Beatwash, so the show stops until the new version starts. Install now?</p>
+      <div class="row"><button class="act" id="update-yes" type="button">Stop the show and install</button><button class="act" id="update-no" type="button">Keep the show running</button></div>
+    </div>
+  </div>
   <section class="deck" aria-label="Now playing">
     <div class="deckhead">
       <div class="srctile" id="srctile"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/></svg><span id="srcname">–</span></div>
@@ -122,6 +130,7 @@
       <label class="f">Sound input<select id="audiosel"></select></label>
       <label class="switch" title="The show keeps running from the music on this screen and the stage view. USB, Art-Net and sACN get nothing."><input type="checkbox" id="previewonly"> Preview only (no lights)</label>
       <label class="switch" title="Saves the music data and the engine's choices (no audio) so you can replay the set with Music from: Recording."><input type="checkbox" id="recon"> Record this set</label>
+      <label class="switch" title="One request to GitHub when Beatwash starts. Nothing about you or your show is sent."><input type="checkbox" id="updatecheck"> Check for updates when Beatwash starts</label>
       <label class="f" id="recpick" hidden>Recording<select id="recsel"></select></label>
       <div class="rbctl" id="rbctl" hidden>
         <label class="switch"><input type="checkbox" id="rbon"> Follow rekordbox on this laptop</label>
