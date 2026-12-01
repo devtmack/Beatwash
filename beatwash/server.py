@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .catalog import Catalog, profile_key
@@ -23,17 +23,72 @@ from .console import ConsoleHub
 from .fixtures import parse_profile
 from .outputs import list_serial_ports
 from .patch import Patch, PatchedFixture
-from .remote import RemoteAccess
+from .remote import TOKEN_COOKIE, TOKEN_DAYS, RemoteAccess, device_name, is_local
 from .show import Idle, Show, TestPattern
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 
-NOT_ALLOWED = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Beatwash</title><body style="font:17px/1.5 system-ui;background:#1a1b1d;color:#eee;padding:24px;max-width:36em">
-<h1 style="font-size:22px">Beatwash isn't open to other devices yet</h1>
-<p>On the laptop running Beatwash, open the Live page and turn on <b>Allow tablets and phones</b>
-under Tablets and phones. Then reload this page.</p></body>"""
+PAIR_PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Pair with Beatwash</title>
+<link rel="stylesheet" href="/web/tokens.css"><link rel="icon" href="/web/icon.svg">
+<style>
+body{margin:0;padding:var(--bw-6) var(--bw-4)}main{max-width:30em}
+h1{font-weight:300;font-size:var(--bw-fs-title);margin:0 0 var(--bw-3)}p{color:var(--bw-dim);margin:0 0 var(--bw-4)}
+form{display:flex;gap:var(--bw-2);flex-wrap:wrap}
+input{font:300 28px/1 var(--bw-font);letter-spacing:.3em;width:7.5em;min-height:var(--bw-key-h);padding:0 var(--bw-3);
+border-radius:var(--bw-radius);border:1px solid var(--bw-faint);background:var(--bw-key-lo);color:var(--bw-text)}
+button{font:300 var(--bw-fs-key)/1 var(--bw-font);text-transform:uppercase;min-height:var(--bw-key-h);padding:0 var(--bw-4);
+border-radius:var(--bw-radius);border:0;background:var(--bw-blue);color:var(--bw-text)}
+#msg{min-height:1.5em;margin-top:var(--bw-3)}#msg.err{color:var(--bw-red)}
+</style>
+<body class="bw"><main><h1>Pair this device with Beatwash</h1>
+<p>On the laptop running Beatwash, open Live, go to Tablets and phones and press <b>Pair a device</b>.
+Then scan the code with this device's camera, or type the 6-digit PIN here.</p>
+<form id="f"><input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"
+ placeholder="PIN" aria-label="6-digit PIN" required><button>Pair</button></form>
+<p id="msg" role="status"></p></main>
+<script>
+(function () {
+  var msg = document.getElementById("msg");
+  function pair(body) {
+    msg.className = ""; msg.textContent = "Pairing...";
+    fetch("/api/pair", {method: "POST", headers: {"Content-Type": "application/json"}, credentials: "same-origin",
+                        body: JSON.stringify(body)})
+      .then(function (r) { return r.json().then(function (j) { return [r.ok, j]; }); })
+      .then(function (a) {
+        if (a[0]) { msg.textContent = "Paired. Opening the console..."; location.replace("/console"); return; }
+        msg.className = "err"; msg.textContent = a[1].detail || "That didn't work.";
+      })
+      .catch(function () { msg.className = "err"; msg.textContent = "Can't reach the laptop. Check the Wi-Fi."; });
+  }
+  var code = location.hash.slice(1);
+  if (code) { history.replaceState(null, "", "/pair"); pair({code: code}); }
+  document.getElementById("f").onsubmit = function (e) {
+    e.preventDefault(); pair({pin: document.getElementById("pin").value});
+  };
+})();
+</script></html>"""
+
+# Open to devices that aren't paired: the pairing page and what it needs to draw itself.
+PAIRING_PATHS = ("/pair", "/api/pair", "/web/tokens.css", "/web/icon.svg")
+CHANGES = ("POST", "PUT", "PATCH", "DELETE")
+NOT_PAIRED = "This device isn't paired with Beatwash"
+LOCKED = "Remote control is locked on the laptop. Only Kill works."
+WS_NOT_PAIRED = 4401          # close code: the page should go to /pair
+
+
+def _token(conn) -> Optional[str]:
+    return conn.cookies.get(TOKEN_COOKIE)
+
+
+def _same_origin(conn) -> bool:
+    """Refuse other websites driving Beatwash from a browser (cross-site requests and
+    WebSockets carry an Origin that doesn't match the Host)."""
+    origin = conn.headers.get("origin")
+    if not origin or origin == "null":
+        return origin is None
+    return origin.split("://", 1)[-1].rstrip("/") == conn.headers.get("host", "")
 
 
 def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict] = None, engine=None,
@@ -43,12 +98,21 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     remote = remote or RemoteAccess(None, listening_on_network=False, announce=False)
 
     @app.middleware("http")
-    async def only_allowed_devices(request: Request, call_next):
+    async def only_paired_devices(request: Request, call_next):
         host = request.client.host if request.client else None
-        if not remote.permits(host):
-            if request.url.path.startswith("/api/"):
-                return JSONResponse({"detail": "Tablets and phones aren't allowed yet"}, status_code=403)
-            return HTMLResponse(NOT_ALLOWED, status_code=403)
+        path = request.url.path
+        changes = request.method in CHANGES
+        if changes and not _same_origin(request):
+            return JSONResponse({"detail": "Requests from other websites aren't accepted"}, status_code=403)
+        if path in PAIRING_PATHS or path.startswith("/web/fonts/"):
+            return await call_next(request)
+        token = _token(request)
+        if not remote.permits(host, token):
+            if path.startswith("/api/") or path.startswith("/ws"):
+                return JSONResponse({"detail": NOT_PAIRED}, status_code=401)
+            return RedirectResponse("/pair", status_code=303)
+        if changes and path != "/api/kill" and not remote.may_change(host, token):
+            return JSONResponse({"detail": LOCKED}, status_code=403)
         return await call_next(request)
     catalog = catalog or Catalog()
     hub = ConsoleHub(engine)
@@ -155,14 +219,50 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def manifest():
         return FileResponse(WEB_DIR / "manifest.webmanifest", media_type="application/manifest+json")
 
+    def laptop_only(request: Request) -> None:
+        if not is_local(request.client.host if request.client else None):
+            raise HTTPException(403, "Only the laptop can do that")
+
     @app.get("/api/remote")
-    def get_remote():
-        return remote.describe()
+    def get_remote(request: Request):
+        return remote.describe(local=is_local(request.client.host if request.client else None))
 
     @app.post("/api/remote")
-    def set_remote(data: dict = Body(...)):
-        remote.set_allowed(bool(data.get("allowed")))
+    def set_remote(request: Request, data: dict = Body(...)):
+        laptop_only(request)
+        if "locked" in data:
+            remote.set_locked(bool(data["locked"]))
         return remote.describe()
+
+    @app.post("/api/remote/pairing")
+    def set_pairing(request: Request, data: dict = Body(...)):
+        laptop_only(request)
+        if data.get("on", True):
+            remote.start_pairing()
+        else:
+            remote.cancel_pairing()
+        return remote.describe()
+
+    @app.post("/api/remote/revoke")
+    def revoke_device(request: Request, data: dict = Body(...)):
+        laptop_only(request)
+        if not remote.revoke(str(data.get("id", ""))):
+            raise HTTPException(404, "No such device")
+        return remote.describe()
+
+    @app.get("/pair")
+    def pair_page():
+        return HTMLResponse(PAIR_PAGE, headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
+    @app.post("/api/pair")
+    def pair(request: Request, data: dict = Body(...)):
+        token = remote.pair(code=str(data.get("code") or ""), pin=str(data.get("pin") or ""),
+                            name=device_name(request.headers.get("user-agent", "")))
+        if token is None:
+            raise HTTPException(403, "That code didn't work. On the laptop, press Pair a device for a new one.")
+        r = JSONResponse({"ok": True})
+        r.set_cookie(TOKEN_COOKIE, token, max_age=TOKEN_DAYS * 86400, httponly=True, samesite="strict")
+        return r
 
     def need_midi():
         if midi is None:
@@ -490,8 +590,11 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         return {"ok": True, **state()}
 
     @app.post("/api/kill")
-    def kill(data: dict = Body(...)):
-        show.killed = bool(data.get("on", True))
+    def kill(request: Request, data: dict = Body(...)):
+        on = bool(data.get("on", True))
+        if not on and not remote.may_change(request.client.host if request.client else None, _token(request)):
+            raise HTTPException(403, LOCKED)          # a paired device can always kill, but not undo it
+        show.killed = on
         return {"ok": True, "killed": show.killed}
 
     @app.post("/api/preview")
@@ -581,15 +684,18 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
 
     @app.websocket("/ws")
     async def ws(sock: WebSocket):
-        host = sock.client.host if sock.client else None
-        if not remote.permits(host):
+        host, token = (sock.client.host if sock.client else None), _token(sock)
+        if not _same_origin(sock):
             await sock.close(code=1008)
             return
-        await sock.accept()
+        await sock.accept()                     # accept first so the page sees why it was closed
+        if not remote.permits(host, token):
+            await sock.close(code=WS_NOT_PAIRED)
+            return
         try:
             while True:
-                if not remote.permits(host):        # access was switched off
-                    await sock.close(code=1008)
+                if not remote.permits(host, token):        # the device was revoked
+                    await sock.close(code=WS_NOT_PAIRED)
                     return
                 frames = show.frames
                 await sock.send_json({
@@ -616,7 +722,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             d.update(looks=LOOKS, key_look=KEY_LOOK, energy_modes=list(ENERGY_MODES), speeds=list(SPEEDS))
         return d
 
-    def console_state(cid: int) -> dict:
+    def console_state(cid: int, may_change: bool = True) -> dict:
         lib = show.library
         out = getattr(engine, "last_out", {}) if engine is not None else {}
         fixtures, groups = [], {}
@@ -648,7 +754,8 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         d = {"t": "state", "killed": show.killed, "preview_only": show.preview_only, "master": show.master, "fixtures": fixtures,
              "playbacks": pbs,
              "groups": [{"name": g, "level": round(sum(v) / len(v), 3)} for g, v in groups.items()],
-             "hazards": hazards, "source": show.source.name, "clients": hub.describe(cid), "engine": None}
+             "hazards": hazards, "source": show.source.name, "clients": hub.describe(cid), "engine": None,
+             "remote_locked": not may_change}
         if engine is not None:
             e = engine.describe()
             d["engine"] = {k: e[k] for k in ("music", "music_source", "scene", "palette", "settings",
@@ -693,21 +800,24 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
 
     @app.websocket("/ws/console")
     async def ws_console(sock: WebSocket):
-        host = sock.client.host if sock.client else None
-        if not remote.permits(host):
+        host, token = (sock.client.host if sock.client else None), _token(sock)
+        if not _same_origin(sock):
             await sock.close(code=1008)
             return
-        await sock.accept()
+        await sock.accept()                     # accept first so the page sees why it was closed
+        if not remote.permits(host, token):
+            await sock.close(code=WS_NOT_PAIRED)
+            return
         me = hub.join(host or "")
         await sock.send_json({**console_static(), "you": me.id})
 
         async def push():
             while True:
-                if not remote.permits(host):
-                    await sock.close(code=1008)
+                if not remote.permits(host, token):        # the device was revoked
+                    await sock.close(code=WS_NOT_PAIRED)
                     return
                 hub.sweep()
-                await sock.send_json(console_state(me.id))
+                await sock.send_json(console_state(me.id, remote.may_change(host, token)))
                 await asyncio.sleep(1 / 20)
 
         pusher = asyncio.create_task(push())
@@ -721,6 +831,13 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
                     await sock.send_json({"t": "pong", "c": msg.get("c")})
                     continue
                 seq = msg.get("seq")
+                if not remote.permits(host, token):
+                    break
+                t = msg.get("t")
+                safe = (t == "kill" and msg.get("on", True)) or (t == "hold" and not msg.get("on"))
+                if not safe and not remote.may_change(host, token):
+                    await sock.send_json({"t": "ack", "seq": seq, "ok": False, "error": LOCKED})
+                    continue
                 try:
                     console_command(me.id, msg)
                     if seq is not None:

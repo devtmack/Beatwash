@@ -293,8 +293,9 @@
       if (S && msg.preview_only !== S.preview_only) { S.preview_only = msg.preview_only; setPreview(msg.preview_only); }
       paint();
     };
-    ws.onclose = function () {
+    ws.onclose = function (ev) {
       if (sock !== ws) return;
+      if (ev.code === 4401) { location.replace("/pair"); return; }     // this device isn't paired (any more)
       sock = null; lostOnce = true;
       $("status").textContent = "Lost connection to Beatwash. Reconnecting…";
       setAlert("bad", "This page lost Beatwash.", "Check this device is on the same Wi-Fi as the laptop, and that Beatwash is running there. The page reconnects by itself.");
@@ -359,30 +360,63 @@
   $("midiclear").onclick = function () { api("POST", "/api/midi/clear").then(renderMidi); };
 
   // ------------------------------------------------------------------ tablets and phones
+  // Devices pair once (QR code or PIN), then stay paired until revoked here.
+  var remoteTimer = 0;
   function loadRemote() {
     return api("GET", "/api/remote").then(renderRemote).catch(function () {});
   }
+  function ago(t) {
+    var s = Math.max(0, Date.now() / 1000 - t);
+    return s < 90 ? "seen just now" : s < 5400 ? "seen " + Math.round(s / 60) + " min ago" : "seen " + Math.round(s / 3600) + " h ago";
+  }
   function renderRemote(r) {
-    if (!r || r.allowed === undefined) return;
+    if (!r || r.locked === undefined) return;
     var box = $("remotepanel");
-    $("remoteallow").checked = r.allowed;
-    var note, ul = $("remoteurls"); ul.textContent = "";
+    box.hidden = r.devices === undefined;                // only the laptop pairs and revokes
+    if (box.hidden) return;
+    var p = r.pairing, note, ul = $("remoteurls"), devs = $("remotedevices");
+    ul.textContent = ""; devs.textContent = "";
+    $("remotelock").checked = r.locked;
+    $("pairbtn").textContent = p ? "Stop pairing" : "Pair a device";
+    $("pairbtn").disabled = !r.network || !r.urls.length;
     if (!r.network) note = "Beatwash was started for this laptop only (--host 127.0.0.1). Start it normally to use a tablet.";
     else if (!r.urls.length) note = "This laptop isn't on a network yet. Connect it to the travel router, then reopen this page.";
-    else if (!r.allowed) note = "Off. Only this laptop can run the show. Turn it on, then scan the code with the iPad's camera.";
-    else note = "On. Any device on this Wi-Fi can run the show: scan the code, or type one of these addresses. On the iPad, Share > Add to Home Screen makes it a full-screen app.";
+    else if (p) note = "Scan the code with the iPad's camera, or open " + p.url + " on it and type the PIN. The code works once, for " + Math.ceil(p.seconds / 60) + " min.";
+    else if (!r.devices.length) note = "Only this laptop can run the show. Press Pair a device, then scan the code with the iPad's camera.";
+    else note = r.locked ? "Locked. Paired devices can watch and hit Kill, nothing else."
+      : "Paired devices can run the show at these addresses. On the iPad, Share > Add to Home Screen makes it a full-screen app.";
     $("remotenote").textContent = note;
-    if (r.network && r.allowed) {
+    $("pairpin").hidden = !p;
+    $("pairpin").textContent = p ? "PIN " + p.pin.slice(0, 3) + " " + p.pin.slice(3) : "";
+    if (r.network && r.devices.length && !p) {
       (r.local_name ? [{url: r.local_name, iface: "name on the network"}] : []).concat(r.urls).forEach(function (u) {
         var li = el("li"); li.appendChild(el("b", null, u.url)); li.appendChild(el("small", null, " " + u.iface)); ul.appendChild(li);
       });
     }
-    $("remoteqr").innerHTML = r.allowed && r.qr ? r.qr : "";
-    $("remoteqr").hidden = !(r.allowed && r.qr);
-    box.dataset.on = String(r.allowed);
+    r.devices.forEach(function (d) {
+      var li = el("li");
+      var txt = el("span"); txt.appendChild(el("b", null, d.name));
+      txt.appendChild(el("small", null, " paired " + d.paired + (d.seen ? ", " + ago(d.seen) : "")));
+      var rv = el("button", {"class": "btn small"}, "Revoke");
+      rv.onclick = function () {
+        if (!confirm("Revoke " + d.name + "? It stops working at once and has to pair again.")) return;
+        api("POST", "/api/remote/revoke", {id: d.id}).then(renderRemote);
+      };
+      li.appendChild(txt); li.appendChild(rv); devs.appendChild(li);
+    });
+    devs.hidden = !r.devices.length;
+    $("remoteqr").innerHTML = p && p.qr ? p.qr : "";
+    $("remoteqr").hidden = !(p && p.qr);
+    box.dataset.on = String(r.devices.length > 0);
+    clearTimeout(remoteTimer);
+    if (p) remoteTimer = setTimeout(loadRemote, 2000);       // notice when the device has paired
   }
-  $("remoteallow").onchange = function () {
-    api("POST", "/api/remote", {allowed: $("remoteallow").checked}).then(renderRemote);
+  $("pairbtn").onclick = function () {
+    var on = $("pairbtn").textContent === "Pair a device";
+    api("POST", "/api/remote/pairing", {on: on}).then(renderRemote);
+  };
+  $("remotelock").onchange = function () {
+    api("POST", "/api/remote", {locked: $("remotelock").checked}).then(renderRemote);
   };
 
   // ------------------------------------------------------------------ patch table

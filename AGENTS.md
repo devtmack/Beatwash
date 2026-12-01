@@ -125,7 +125,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/cues.py` | Manual cues: `CueEngine` records cues (a snapshot of fixtures, never fog or lasers), runs 8 playbacks (GO/BACK/pause, fade and delay, HTP/LTP, a fader each), Auto/Manual/Blend per group, and per-track timelines that fire playback actions on rekordbox beats as the followed deck plays (filed by `TrackInfo.track_id`, found again by title and artist); saved in `<data dir>/cues.json` and in venue files. Merged into `LiveEngine.states()` after movement and before flash, strobe, group levels, fog and lasers; page `/cues` (`web/cues.*`), linked from Live |
 | `beatwash/venues.py` | Venue profiles: a whole rig per gig (patch, stage, group levels, look/energy/speed/fills, MIDI presets, cues and playbacks) in `<data dir>/venues/*.json`; page `/venues` (`web/venues.*`), linked from the Patch view |
 | `beatwash/setup.py`, `setup_api.py` | First-run setup wizard: `SetupFlow` (steps welcome, output, fixtures, place, test, save; saved in `<data dir>/setup.json`; runs on first launch, every step skippable), music and output detection, `plan()` auto-addressing with overlap warnings, `build_patch()`, and the `SetupTest` source (colour sweep and stage-order chase, never fog or lasers). Routes `/api/setup/*`; UI is the `#setup` view in `web/setup.*`, re-run from Live > More settings > Music and output |
-| `beatwash/remote.py` | Tablet and phone access: allow-list, QR code, `beatwash.local` mDNS |
+| `beatwash/remote.py` | Tablet and phone access: pairing (QR one-time code or PIN), device tokens, lock, `beatwash.local` mDNS |
 | `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
 | `beatwash/outputs/` | Dedicated USB, Art-Net and sACN workers, ArtPoll discovery, and the simulator. `routing.py` applies the show's `output_routing` dict. |
 | `beatwash/check.py` | Hardware check (`check_hardware.bat`) |
@@ -219,8 +219,16 @@ explicit approval in writing.
    not include arming either (`midi_presets.load_presets` rejects any action outside the
    required set and the optional `pb:N:*` playback actions). A preset's Kill only
    engages; restoring output takes the screen.
-7. **Remote access:** tablets and phones are refused (HTTP 403, WebSocket close 1008)
-   until the laptop allows them.
+7. **Remote access:** the laptop (loopback) is always trusted. Every other device must
+   pair once (QR one-time code or 6-digit PIN, five minutes, single use, five wrong PINs
+   void it) and then sends a long-lived token in the `bw_device` cookie (HttpOnly,
+   SameSite=Strict; only its SHA-256 is saved in `remote.json`). Unpaired devices get only
+   `/pair` (HTTP 401 on the API, redirect to `/pair` for pages, WebSocket close 4401).
+   Every HTTP change and every `/ws/console` command checks the token; open sockets
+   re-check it every frame, so Revoke cuts them at once. With "Lock remote control" on,
+   paired devices can watch and engage Kill, nothing else; releasing Kill, pairing,
+   revoking and the lock itself are laptop-only. State-changing requests and WebSockets
+   whose `Origin` doesn't match `Host` are refused (stops other websites driving it).
 8. **Cue output goes through the same limits.** Cues never store fog or laser state;
    cue strobe is capped at `MAX_FLASH_HZ`, counts toward the strobe budget and lets go
    after `MANUAL_MAX_S`; Kill, blackout and master sit above cues. Playback state

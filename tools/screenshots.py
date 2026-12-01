@@ -28,7 +28,8 @@ SIZES = {"desktop": (1440, 900), "ipad-landscape": (1180, 820),
          "ipad-portrait": (820, 1180), "phone": (390, 844)}
 PAGES = {"live": "/#live", "stage": "/#stage", "patch": "/#patch", "effects": "/#effects",
          "setup": "/#setup", "cues": "/cues", "venues": "/venues", "midi": "/midi",
-         "outputs": "/outputs", "console": "/console"}
+         "outputs": "/outputs", "console": "/console", "pairing": "/#live", "pair": "/pair"}
+IPAD_UA = "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148"
 
 
 def wait_up(base: str, proc: subprocess.Popen, timeout: float = 30.0) -> None:
@@ -44,13 +45,27 @@ def wait_up(base: str, proc: subprocess.Popen, timeout: float = 30.0) -> None:
     raise SystemExit("Beatwash didn't come up in time")
 
 
-def post(base: str, path: str, body: dict) -> None:
+def post(base: str, path: str, body: dict, headers: dict = None) -> dict:
     req = urllib.request.Request(base + path, data=json.dumps(body).encode(), method="POST",
-                                 headers={"Content-Type": "application/json"})
+                                 headers={"Content-Type": "application/json", **(headers or {})})
     try:
-        urllib.request.urlopen(req, timeout=5)
-    except OSError:
-        pass
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return json.loads(r.read() or b"{}")
+    except (OSError, ValueError):
+        return {}
+
+
+def show_pairing(base: str, on: bool) -> None:
+    """The "pairing" page shows Live with one iPad paired and a pairing code up."""
+    if not on:
+        post(base, "/api/remote/pairing", {"on": False})
+        return
+    r = post(base, "/api/remote", {})
+    if not r.get("devices"):
+        pin = (post(base, "/api/remote/pairing", {"on": True}).get("pairing") or {}).get("pin")
+        if pin:
+            post(base, "/api/pair", {"pin": pin}, {"User-Agent": IPAD_UA})
+    post(base, "/api/remote/pairing", {"on": True})
 
 
 def capture(pg, path: Path) -> None:
@@ -103,12 +118,15 @@ def main(argv=None) -> int:
                     for page in args.pages.split(","):
                         # The wizard opens by itself on a fresh install; only the setup page wants it.
                         post(base, "/api/setup", {"action": "restart" if page == "setup" else "skip_all"})
+                        show_pairing(base, page == "pairing")
                         pg = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=args.scale)
                         errors = []
                         pg.on("pageerror", lambda e, errors=errors: errors.append(str(e)))
                         pg.on("console", lambda m, errors=errors: m.type == "error" and errors.append(m.text))
                         pg.goto(base + PAGES[page])
                         pg.wait_for_timeout(2000)
+                        if page == "pairing":
+                            pg.evaluate("document.getElementById('remotepanel').scrollIntoView()")
                         wide = pg.evaluate("document.documentElement.scrollWidth")
                         path = args.out / f"{page}-{size}.png"
                         capture(pg, path)
