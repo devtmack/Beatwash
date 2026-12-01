@@ -2,8 +2,8 @@
   "name": "Flat PAR 7x18W RGBWA+UV (SHE-RCFP0718F)",
   "manufacturer": "SHEHDS",
   "categories": ["Color Changer"],
-  "comment": "From the printed manual and rear label. Strobe 'open' value and CH9 = 0 being 'no program' are assumptions to confirm on Thursday's hardware test.",
-  "physical": {"lens": {"degreesMinMax": [40, 40]}, "power": 126},
+  "comment": "From the printed manual and rear label. Strobe 'open' value and CH9 = 0 being 'no program' are assumptions to confirm on Thursday's hardware test. Size from SHEHDS's product page (179 x 178 x 113 mm, 0.9 kg).",
+  "physical": {"dimensions": [179, 178, 113], "lens": {"degreesMinMax": [40, 40]}, "power": 126},
   "availableChannels": {
     "Dimmer": {"capability": {"type": "Intensity"}},
     "Red": {"capability": {"type": "ColorIntensity", "color": "Red"}},

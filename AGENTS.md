@@ -371,6 +371,15 @@ Notes on what's merged:
   (drag once picked), arrow keys nudge 10 cm (Shift 50 cm) and R turns 45 degrees, drags
   snap to 10 cm on a 1 m floor grid, picking from the rig list turns the camera to it, and
   an empty rig shows "No fixtures yet" with a link to Patch.
+  Models are low-poly archetypes built in code (no meshes or textures to download), sized
+  from the profile's `physical.dimensions` and LED count in the name ("7x18W"): flat LED
+  PAR, PAR can, LED wash, LED bar, strobe panel, blinder, derby (a fan of beams, a pair per
+  LED colour, each lit by its own channel), laser (a fan of lines with dots where they land),
+  fog, hazer, and spot, wash or beam moving heads (`moverStyle()`: name or beam angle).
+  LEDs are instanced meshes. Tight beams read brighter (`beamBoost`), and a running hazer
+  fills the room's haze over seconds. The GigBAR model follows Chauvet's data (1.1 m bar,
+  heads 17°, PARs 22°, derbies 131°, strobe 30°, laser 93°). `BeatwashStage.stats()` gives
+  the last frame's draw calls and triangles.
   `run_sim.bat --pixel-demo` adds a catalog Mega Bar RGBA to a separate simulated show.
 - **MIDI presets**: six presets (APC mini, APC mini mk2, APC40 mkII, Launchpad Mini MK3,
   Launchpad X, a generic 8-fader/16-pad layout). Choice per port is saved in `midi.json`
