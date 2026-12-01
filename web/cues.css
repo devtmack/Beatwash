@@ -54,6 +54,32 @@ p{margin:0}
 .c-mode{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(0,1fr));gap:var(--bw-1);align-items:center}
 .c-mode>span{font:300 var(--bw-fs-body)/1.2 var(--bw-font);text-transform:uppercase;overflow:hidden;text-overflow:ellipsis}
 
+/* timeline: the track's phrases under a bar grid, as on Live's deck screen (style.css) */
+.c-tl{display:grid;gap:var(--bw-2)}
+.c-tl-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:var(--bw-6);align-items:end}
+.c-tl-track{display:grid;gap:var(--bw-1);min-width:0}
+.c-tl-track b{font:300 var(--bw-fs-title)/1.1 var(--bw-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-tl-head .bw-readout b{font-size:var(--bw-fs-title);text-transform:uppercase}
+.c-ticks{position:relative;height:10px}
+.c-ticks i{position:absolute;top:3px;width:1px;height:7px;background:var(--bw-tick)}
+.c-ticks i.p{background:var(--bw-marker);top:0;height:10px;width:2px}
+.c-strip{position:relative;height:56px;display:flex;gap:2px;overflow:hidden;background:var(--bw-screen)}
+.c-strip>button{all:unset;cursor:pointer;display:flex;align-items:flex-end;padding:0 6px 5px;font:300 12px var(--bw-font);text-transform:uppercase;min-width:0;overflow:hidden;white-space:nowrap;color:var(--bw-text);
+  background:linear-gradient(to top,var(--c) 0,var(--c) var(--h),transparent var(--h))}
+.c-strip>button:focus-visible{outline:2px solid var(--bw-text);outline-offset:-2px}
+.c-strip>button.done{opacity:.45}
+.c-s-intro,.c-s-outro,.c-s-idle{--c:var(--bw-key);--h:40%}
+.c-s-groove{--c:var(--bw-key-hi);--h:60%}
+.c-s-build{--c:var(--bw-wave-blue);--h:78%}
+.c-s-drop{--c:var(--bw-wave-orange);--h:100%}
+.c-s-break{--c:var(--bw-key-lo);--h:30%}
+.c-head{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--bw-text);pointer-events:none}
+.c-mark{position:absolute;top:0;height:22px;min-width:16px;margin-left:-1px;padding:0 3px;border-left:2px solid var(--bw-green);color:var(--bw-green);font:300 var(--bw-fs-caption)/18px var(--bw-font);pointer-events:none}
+.c-tl-form{display:grid;grid-template-columns:5.5rem 5rem minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;gap:var(--bw-1);align-items:end}
+.c-tl-form .bw-select{width:100%}
+.c-tl-keys{flex-wrap:nowrap}
+.c-tl-list td:last-child{text-align:right;padding:4px 8px}
+
 /* iPad landscape: four playbacks a row */
 @media (max-width:1240px){
   .c-pbs{grid-template-columns:repeat(4,minmax(0,1fr))}
@@ -61,6 +87,10 @@ p{margin:0}
 /* iPad portrait and phones: one column */
 @media (max-width:900px){
   .c-cols{grid-template-columns:1fr}
+  .c-tl-head{grid-template-columns:minmax(0,1fr) auto auto}
+  .c-tl-head .bw-key{grid-column:1/-1}
+  .c-tl-form{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .c-tl-keys{grid-column:1/-1}
 }
 @media (max-width:520px){
   .c-top{flex-wrap:wrap}
@@ -69,6 +99,9 @@ p{margin:0}
   .c-form{grid-template-columns:1fr 1fr}
   .c-form .c-wide{grid-column:1/-1}
   .c-tags{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .c-tl-form{grid-template-columns:1fr 1fr}
+  .c-tl-head{gap:var(--bw-3)}
+  .c-tl-list th:nth-child(2),.c-tl-list td:nth-child(2){display:none}
   .c-cues th:nth-child(3),.c-cues td:nth-child(3),.c-cues th:nth-child(5),.c-cues td:nth-child(5){display:none}
 }
 dialog.bw-modal::backdrop{background:var(--bw-screen);opacity:.7}

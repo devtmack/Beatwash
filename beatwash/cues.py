@@ -14,6 +14,14 @@ Beatwash builds the show itself. Manual mode is for gigs where someone is at the
   nothing is up) or Blend (a playback takes over in proportion to its fader and hands back
   to the engine as the fader comes down). Groups are Blend unless set otherwise.
 
+A **timeline** (per track) places playback actions on the track's beat grid, against its
+rekordbox phrases. As the deck the lights follow plays over Pro DJ Link, each entry fires
+when the playhead crosses its beat: GO, BACK or release a playback, or go to one cue.
+Timelines are saved per rekordbox track id, checked against the title, and found again
+by title and artist when the id differs (another USB stick or a re-export). Seeking or
+loading a track never fires anything; only playing forward through a beat does, and
+nothing fires while Kill is on.
+
 The merge runs inside the live engine's frame (``LiveEngine.states``), before the
 engine's flash, strobe button, group levels, fog, lasers and blackout, so all of those
 and every safety limit still apply to cue output. Kill sits above everything in ``Show``.
@@ -27,7 +35,7 @@ import logging
 import re
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -46,6 +54,11 @@ TAGS = ("pink", "red", "orange", "yellow", "green", "aqua", "blue", "purple")   
 MODES = ("auto", "manual", "blend")
 DEFAULT_MODE = "blend"
 MERGES = ("htp", "ltp")
+TIMELINE_ACTIONS = ("go", "back", "goto", "release")
+MAX_TIMELINES = 500
+MAX_ENTRIES = 64           # per track
+MAX_BEAT = 20000           # about 2.5 hours at 130 BPM
+JUMP_BEATS = 8.0           # a bigger jump forward is a seek, not playing through
 _LEVELS = ("intensity", "white", "amber", "uv", "pan", "tilt")
 _ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
@@ -141,6 +154,67 @@ def clean_cue(d) -> Cue:
                round(_f(d.get("delay", 0.0), 0.0, MAX_DELAY_S, 0.0), 2), states)
 
 
+def _text(v, n: int = 120) -> str:
+    return " ".join(str(v or "").split())[:n]
+
+
+def track_key(track) -> str:
+    """Where a track's timeline is filed: its rekordbox id, or its title and artist."""
+    tid = _text(getattr(track, "track_id", ""), 60)
+    if tid:
+        return "id:" + tid
+    title = _text(getattr(track, "title", ""))
+    if not title:
+        return ""
+    return ("t:" + title + "|" + _text(getattr(track, "artist", ""))).casefold()
+
+
+def clean_entry(d, cues: Optional[Dict[str, "Cue"]] = None) -> dict:
+    """One timeline entry: at ``beat`` (0-based, on the track's beat grid), do ``do`` on
+    playback ``pb``; ``goto`` also names a cue."""
+    if not isinstance(d, dict):
+        raise ValueError("Bad timeline entry")
+    beat = _f(d.get("beat"), -1.0, MAX_BEAT, -1.0)
+    if beat < 0:
+        raise ValueError("Pick a beat in the track")
+    try:
+        pb = int(d.get("pb"))
+    except (TypeError, ValueError):
+        raise ValueError("Pick a playback") from None
+    if not 1 <= pb <= PLAYBACKS:
+        raise ValueError("Pick a playback")
+    do = d.get("do")
+    if do not in TIMELINE_ACTIONS:
+        raise ValueError("Pick what the timeline does")
+    e = {"beat": int(round(beat)), "pb": pb, "do": do}
+    if do == "goto":
+        cue = str(d.get("cue") or "")
+        if not cue or (cues is not None and cue not in cues):
+            raise ValueError("Pick a cue to go to")
+        e["cue"] = cue
+    return e
+
+
+def clean_timelines(data, cues: Dict[str, "Cue"]) -> Dict[str, dict]:
+    raw = data.get("timelines") if isinstance(data, dict) and isinstance(data.get("timelines"), dict) else {}
+    out: Dict[str, dict] = {}
+    for k, t in list(raw.items())[:MAX_TIMELINES]:
+        key = str(k)[:200]
+        if not key or not isinstance(t, dict):
+            continue
+        entries = []
+        for d in (t.get("entries") or [])[:MAX_ENTRIES] if isinstance(t.get("entries"), list) else ():
+            try:
+                e = clean_entry(d, cues)
+            except ValueError:
+                continue
+            if e not in entries:
+                entries.append(e)
+        entries.sort(key=lambda e: (e["beat"], e["pb"]))
+        out[key] = {"title": _text(t.get("title")), "artist": _text(t.get("artist")), "entries": entries}
+    return out
+
+
 @dataclass
 class Playback:
     """One cue stack on one fader. ``name``, ``cues`` and ``merge`` are saved; the rest is
@@ -218,6 +292,11 @@ class CueEngine:
         self._strobe_key: frozenset = frozenset()
         self._strobe_blocked: frozenset = frozenset()
         self._strobe_key_now: frozenset = frozenset()
+        self.timelines: Dict[str, dict] = {}
+        self.timeline_on = True
+        self.fired: List[dict] = []          # the last few timeline entries that fired
+        self._music = None                   # the music state the timeline last saw
+        self._tl_pos: Optional[Tuple[str, float]] = None
         self._lock = threading.RLock()
         if self.path and self.path.exists():
             try:
@@ -231,7 +310,10 @@ class CueEngine:
             return {"format": FORMAT, "version": VERSION,
                     "cues": [c.to_dict() for c in self.cues.values()],
                     "playbacks": [p.config() for p in self.playbacks],
-                    "modes": dict(self.modes)}
+                    "modes": dict(self.modes),
+                    "timeline_on": self.timeline_on,
+                    "timelines": {k: {**t, "entries": [dict(e) for e in t["entries"]]}
+                                  for k, t in self.timelines.items()}}
 
     def load_dict(self, data, save: bool = True) -> None:
         """Replace every cue, playback and group mode (a venue load). Everything running stops."""
@@ -239,6 +321,9 @@ class CueEngine:
         with self._lock:
             self.cues = cues
             self.modes = modes
+            self.timelines = clean_timelines(data, cues)
+            self.timeline_on = bool(data.get("timeline_on", True))
+            self._tl_pos = None
             for p, conf in zip(self.playbacks, pbs):
                 self._stop(p)
                 p.name, p.cues, p.merge, p.fader = conf["name"], conf["cues"], conf["merge"], 1.0
@@ -334,6 +419,8 @@ class CueEngine:
                 p.cues = [c for c in p.cues if c != cid]
                 if p.index >= len(p.cues):
                     p.index = len(p.cues) - 1
+            for t in self.timelines.values():
+                t["entries"] = [e for e in t["entries"] if e.get("cue") != cid]
             self._save()
 
     # ------------------------------------------------------------------ playbacks
@@ -495,6 +582,120 @@ class CueEngine:
                 out[fid] = (a[0], a[1] * (1.0 - k))
         return out
 
+    # ------------------------------------------------------------------ timeline
+    def _find(self, track) -> str:
+        """The key of this track's timeline: its own, else one saved under the same title and
+        artist (another USB stick), else where a new one would go."""
+        key = track_key(track)
+        if not key:
+            return ""
+        title = _text(getattr(track, "title", "")).casefold()
+        t = self.timelines.get(key)
+        if t is not None and (not t["title"] or t["title"].casefold() == title):
+            return key
+        if title:
+            artist = _text(getattr(track, "artist", "")).casefold()
+            for k, t in self.timelines.items():
+                if t["title"].casefold() == title and t["artist"].casefold() == artist:
+                    return k
+        if t is not None:           # same id, different track (another stick): don't mix them
+            return ("t:" + _text(getattr(track, "title", "")) + "|" + _text(getattr(track, "artist", ""))).casefold()
+        return key
+
+    def _here(self):
+        """(key, music) for the track the lights follow, if it has a beat grid and phrases."""
+        m = self._music
+        if m is None or not getattr(m, "phrases", None):
+            return "", m
+        return self._find(m.track), m
+
+    def timeline_tick(self, music, now: float, killed: bool = False) -> None:
+        """Called every frame with the music the engine follows. Fires the entries whose
+        beat the playhead crossed since the last frame, only when playing forward."""
+        with self._lock:
+            self._music = music
+            key, m = self._here()
+            prev, self._tl_pos = self._tl_pos, ((key, m.beat) if key else None)
+            t = self.timelines.get(key) if key else None
+            if not (t and t["entries"] and self.timeline_on and m.playing and not killed
+                    and prev and prev[0] == key):
+                return
+            a, b = prev[1], m.beat
+            if not 0 < b - a <= JUMP_BEATS:
+                return
+            for e in t["entries"]:
+                if a <= e["beat"] < b:
+                    self._run(e, now)
+
+    def _run(self, e: dict, now: float) -> None:
+        try:
+            if e["do"] == "goto":
+                self.goto(e["pb"], e["cue"], now)
+            else:
+                getattr(self, e["do"])(e["pb"], now)
+            ok = True
+        except (KeyError, ValueError) as err:
+            log.warning("Timeline entry at beat %s skipped: %s", e["beat"], err)
+            ok = False
+        self.fired = (self.fired + [{**e, "ok": ok}])[-5:]
+
+    def _timeline_here(self, create: bool = False) -> dict:
+        key, m = self._here()
+        if not key:
+            raise ValueError("Play a track with rekordbox phrases first")
+        t = self.timelines.get(key)
+        if t is None:
+            if not create:
+                raise ValueError("This track has no timeline yet")
+            if len(self.timelines) >= MAX_TIMELINES:
+                raise ValueError(f"Up to {MAX_TIMELINES} tracks can have a timeline")
+            t = self.timelines[key] = {"title": "", "artist": "", "entries": []}
+        t["title"], t["artist"] = _text(m.track.title), _text(m.track.artist)
+        return t
+
+    def add_entry(self, data: dict) -> None:
+        """Add an entry to the timeline of the track playing now."""
+        with self._lock:
+            e = clean_entry(data, self.cues)
+            t = self._timeline_here(create=True)
+            if e in t["entries"]:
+                return
+            if len(t["entries"]) >= MAX_ENTRIES:
+                raise ValueError(f"Up to {MAX_ENTRIES} entries a track")
+            t["entries"] = sorted(t["entries"] + [e], key=lambda x: (x["beat"], x["pb"]))
+            self._save()
+
+    def delete_entry(self, index) -> None:
+        with self._lock:
+            t = self._timeline_here()
+            try:
+                i = int(index)
+                if i < 0:
+                    raise IndexError
+                del t["entries"][i]
+            except (TypeError, ValueError, IndexError):
+                raise KeyError(index) from None
+            if not t["entries"]:
+                self.timelines = {k: v for k, v in self.timelines.items() if v is not t}
+            self._save()
+
+    def set_timeline_on(self, on: bool) -> None:
+        with self._lock:
+            self.timeline_on = bool(on)
+            self._save()
+
+    def describe_timeline(self) -> dict:
+        with self._lock:
+            key, m = self._here()
+            t = self.timelines.get(key) if key else None
+            out = {"on": self.timeline_on, "saved": len(self.timelines), "fired": list(self.fired),
+                   "available": bool(key), "entries": [dict(e) for e in t["entries"]] if t else []}
+            if m is not None:
+                out.update(playing=bool(m.playing), beat=round(m.beat, 2), bpm=m.bpm, source=m.source,
+                           track={"title": m.track.title, "artist": m.track.artist, "deck": m.track.deck},
+                           phrases=[asdict(p) for p in m.phrases] if key else [])
+            return out
+
     # ------------------------------------------------------------------ the frame
     def frame(self, show, order, now: float) -> Optional[CueFrame]:
         """Merge every running playback for this frame. None when nothing is running and no
@@ -583,7 +784,8 @@ class CueEngine:
                     "modes": dict(self.modes), "default_mode": DEFAULT_MODE, "tags": list(TAGS),
                     "limits": {"playbacks": PLAYBACKS, "cues": MAX_CUES, "fade_s": MAX_FADE_S,
                                "delay_s": MAX_DELAY_S},
-                    "strobe_held_off": bool(self._strobe_blocked)}
+                    "strobe_held_off": bool(self._strobe_blocked),
+                    "timeline": self.describe_timeline()}
 
 
 def _hazard(show, f) -> bool:
@@ -627,4 +829,5 @@ def clean_doc(data) -> dict:
     """A cues document reduced to what Beatwash keeps (for venue files)."""
     cues, pbs, modes = clean(data)
     return {"format": FORMAT, "version": VERSION, "cues": [c.to_dict() for c in cues.values()],
-            "playbacks": [{"number": n + 1, **p} for n, p in enumerate(pbs)], "modes": modes}
+            "playbacks": [{"number": n + 1, **p} for n, p in enumerate(pbs)], "modes": modes,
+            "timeline_on": bool(data.get("timeline_on", True)), "timelines": clean_timelines(data, cues)}

@@ -92,7 +92,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/controls.py` | `change_engine()`: the single place settings change; shared by the web API and MIDI |
 | `beatwash/midi.py` | MIDI controllers: hot-plug, learn mode, mappings in `midi.json` |
 | `beatwash/midi_presets.py` | Built-in controller presets (`beatwash/presets/midi/*.json`), picked per port on `/midi`; each must map exactly the required action set (plus optional `pb:N:*` playback actions) and never arming |
-| `beatwash/cues.py` | Manual cues: `CueEngine` records cues (a snapshot of fixtures, never fog or lasers), runs 8 playbacks (GO/BACK/pause, fade and delay, HTP/LTP, a fader each) and Auto/Manual/Blend per group; saved in `<data dir>/cues.json` and in venue files. Merged into `LiveEngine.states()` after movement and before flash, strobe, group levels, fog and lasers; page `/cues` (`web/cues.*`), linked from Live |
+| `beatwash/cues.py` | Manual cues: `CueEngine` records cues (a snapshot of fixtures, never fog or lasers), runs 8 playbacks (GO/BACK/pause, fade and delay, HTP/LTP, a fader each), Auto/Manual/Blend per group, and per-track timelines that fire playback actions on rekordbox beats as the followed deck plays (filed by `TrackInfo.track_id`, found again by title and artist); saved in `<data dir>/cues.json` and in venue files. Merged into `LiveEngine.states()` after movement and before flash, strobe, group levels, fog and lasers; page `/cues` (`web/cues.*`), linked from Live |
 | `beatwash/venues.py` | Venue profiles: a whole rig per gig (patch, stage, group levels, look/energy/speed/fills, MIDI presets, cues and playbacks) in `<data dir>/venues/*.json`; page `/venues` (`web/venues.*`), linked from the Patch view |
 | `beatwash/remote.py` | Tablet and phone access: allow-list, QR code, `beatwash.local` mDNS |
 | `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
@@ -224,8 +224,8 @@ When the hardware is in hand:
   feedback and setup sysex), mDNS `beatwash.local` on
   Windows.
 
-In review: manual cue mode at `/cues` (`claude/manual-cues`). Not built yet: the cue
-timeline on the beat grid against rekordbox phrases (the spec's stretch goal).
+In review: manual cue mode at `/cues` (`claude/manual-cues`, #35), including the per-track
+cue timeline on the beat grid against rekordbox phrases.
 
 Later: phrase-color overview, more fixture types (movers are supported),
 pixel effects on bars, laser pattern control.

@@ -506,3 +506,168 @@ def test_ipad_console_triggers_playbacks(tmp_path):
         assert acks == {1: True, 2: True}
         assert state["playbacks"] == [{"n": 2, "name": "Playback 2", "active": True, "cue": "Hit",
                                        "fader": 0.3, "paused": False}]
+
+
+# ------------------------------------------------------------------ timeline
+def tune(beat, playing=True, track=TRACK, phrases=PHRASES):
+    return MusicState(source="xdj", playing=playing, bpm=128.0, beat=beat, track=track, phrases=phrases)
+
+
+def timeline(ce, *entries, beat=0.0, track=TRACK):
+    ce.timeline_tick(tune(beat, track=track), 0.0)
+    for e in entries:
+        ce.add_entry(e)
+
+
+def test_timeline_fires_once_when_the_playhead_crosses_its_beat(tmp_path):
+    _, _, ce = rig(tmp_path)
+    add(ce, "a", {"par-1": RED})
+    stack(ce, 1, "a")
+    timeline(ce, {"beat": 64, "pb": 1, "do": "go"})
+    ce.timeline_tick(tune(63.9), 1.0)
+    assert not ce.is_active(1)
+    ce.timeline_tick(tune(64.02), 1.1)
+    assert ce.is_active(1) and ce.playbacks[0].t0 == 1.1
+    ce.timeline_tick(tune(64.2), 1.2)
+    ce.timeline_tick(tune(65.0), 1.3)
+    assert len(ce.fired) == 1 and ce.fired[0]["ok"]
+
+
+def test_timeline_never_fires_on_load_seek_or_backwards(tmp_path):
+    _, _, ce = rig(tmp_path)
+    add(ce, "a", {"par-1": RED})
+    stack(ce, 1, "a")
+    timeline(ce, {"beat": 64, "pb": 1, "do": "go"}, {"beat": 0, "pb": 1, "do": "go"})
+    ce.timeline_tick(tune(0.0, playing=False), 0.0)        # loaded, cued at the start
+    ce.timeline_tick(tune(70.0), 1.0)                     # jumped forward over 64
+    ce.timeline_tick(tune(60.0), 2.0)                     # and back
+    assert not ce.fired
+    other = TrackInfo(title="Other", track_id="2")
+    ce.timeline_tick(tune(63.9, track=other), 3.0)        # the lights move to another deck...
+    ce.timeline_tick(tune(64.1), 3.1)                     # ...and back, past 64: not played through
+    assert not ce.fired
+    ce.timeline_tick(tune(64.2), 4.0)
+    ce.timeline_tick(tune(63.5), 5.0)                     # a loop jumps back...
+    ce.timeline_tick(tune(64.3), 5.5)                     # ...and plays through 64 again
+    assert [e["beat"] for e in ce.fired] == [64]
+    ce.timeline_tick(tune(0.0, playing=False), 6.0)       # cued at the top, then play: beat 0 fires
+    ce.timeline_tick(tune(0.05), 6.1)
+    assert [e["beat"] for e in ce.fired] == [64, 0]
+
+
+def test_timeline_holds_off_while_killed_or_switched_off(tmp_path):
+    _, _, ce = rig(tmp_path)
+    add(ce, "a", {"par-1": RED})
+    stack(ce, 1, "a")
+    timeline(ce, {"beat": 64, "pb": 1, "do": "go"}, {"beat": 128, "pb": 1, "do": "go"})
+    ce.timeline_tick(tune(63.9), 1.0, killed=True)
+    ce.timeline_tick(tune(64.1), 1.1, killed=True)
+    assert not ce.is_active(1)
+    ce.set_timeline_on(False)
+    ce.timeline_tick(tune(127.9), 2.0)
+    ce.timeline_tick(tune(128.1), 2.1)
+    assert not ce.is_active(1)
+    assert CueEngine(tmp_path / "cues.json").timeline_on is False
+
+
+def test_timeline_actions(tmp_path):
+    _, _, ce = rig(tmp_path)
+    add(ce, "a", {"par-1": RED})
+    add(ce, "b", {"par-1": BLUE})
+    add(ce, "c", {"par-2": RED})
+    stack(ce, 1, "a", "b")
+    timeline(ce, {"beat": 4, "pb": 1, "do": "go"}, {"beat": 8, "pb": 1, "do": "go"},
+             {"beat": 12, "pb": 1, "do": "back"}, {"beat": 16, "pb": 1, "do": "goto", "cue": "c"},
+             {"beat": 20, "pb": 1, "do": "release"}, {"beat": 24, "pb": 2, "do": "go"})
+    seen = []
+    for k in range(1, 26):
+        ce.timeline_tick(tune(k + 0.01), float(k))
+        seen.append(ce.playbacks[0].cue)
+    assert seen[3:4] == ["a"] and seen[7] == "b" and seen[11] == "a" and seen[15] == "c"
+    assert not ce.is_active(1)
+    assert ce.fired[-1] == {"beat": 24, "pb": 2, "do": "go", "ok": False}     # playback 2 is empty: skipped
+    with pytest.raises(ValueError):
+        ce.add_entry({"beat": 4, "pb": 1, "do": "goto", "cue": "nope"})
+    with pytest.raises(ValueError):
+        ce.add_entry({"beat": 4, "pb": 9, "do": "go"})
+    with pytest.raises(ValueError):
+        ce.add_entry({"beat": 4, "pb": 1, "do": "fog"})
+
+
+def test_timeline_is_per_track_and_found_again_on_another_stick(tmp_path):
+    _, _, ce = rig(tmp_path)
+    add(ce, "a", {"par-1": RED})
+    stack(ce, 1, "a")
+    track = TrackInfo(title="Hard", artist="DJ", track_id="7")
+    timeline(ce, {"beat": 64, "pb": 1, "do": "go"}, track=track)
+    assert list(ce.timelines) == ["id:7"]
+    same_id_other_song = TrackInfo(title="Soft", artist="DJ", track_id="7")
+    ce.timeline_tick(tune(1.0, track=same_id_other_song), 1.0)
+    assert ce.describe_timeline()["entries"] == []
+    other_stick = TrackInfo(title="Hard", artist="DJ", track_id="391")
+    ce.timeline_tick(tune(63.9, track=other_stick), 2.0)
+    ce.timeline_tick(tune(64.1, track=other_stick), 2.1)
+    assert ce.is_active(1)
+    ce.timeline_tick(tune(1.0, phrases=[]), 3.0)          # no rekordbox phrases: no timeline
+    assert not ce.describe_timeline()["available"]
+    with pytest.raises(ValueError):
+        ce.add_entry({"beat": 4, "pb": 1, "do": "go"})
+
+
+def test_timeline_is_saved_with_cues_and_venues(tmp_path):
+    show, eng, ce = rig(tmp_path)
+    add(ce, "a", {"par-1": RED})
+    add(ce, "b", {"par-1": BLUE})
+    stack(ce, 1, "a")
+    timeline(ce, {"beat": 64, "pb": 1, "do": "go"}, {"beat": 96, "pb": 1, "do": "goto", "cue": "b"})
+    again = CueEngine(tmp_path / "cues.json")
+    assert again.timelines == ce.timelines
+    store = VenueStore(tmp_path / "venues", show, engine=eng)
+    vid = store.save_current("Club")
+    ce.delete("b")                                         # goes out of the timeline too
+    assert [e["beat"] for e in ce.timelines["t:hard|"]["entries"]] == [64]
+    store.load(vid)
+    assert [e["beat"] for e in ce.timelines["t:hard|"]["entries"]] == [64, 96]
+    ce.timeline_tick(tune(64.0), 0.0)
+    ce.delete_entry(0)
+    ce.delete_entry(0)
+    assert ce.timelines == {}
+    with pytest.raises(ValueError):
+        ce.delete_entry(0)
+
+
+def test_timeline_fires_through_the_engine(tmp_path):
+    show, eng, ce = rig(tmp_path)
+    add(ce, "a", {"par-1": RED})
+    stack(ce, 1, "a")
+    show.compute(now=1.0)
+    ce.add_entry({"beat": 64, "pb": 1, "do": "go"})       # beat 64 is t = 30 s on the test clock
+    assert at(show, 29.9).color != (1.0, 0.0, 0.0)
+    st = at(show, 30.05)
+    assert st.color == (1.0, 0.0, 0.0) and st.intensity == 1.0
+    show.killed = True                                      # Kill still wins over a fired cue
+    assert not any(show.compute(now=30.1)[1])
+
+
+def test_timeline_api(tmp_path):
+    show, eng, ce = rig(tmp_path)
+    add(ce, "a", {"par-1": RED})
+    stack(ce, 1, "a")
+    client = TestClient(create_app(show, tmp_path / "profiles", engine=eng))
+    assert client.post("/api/timeline", json={"beat": 64, "pb": 1, "do": "go"}).status_code == 400   # no music yet
+    show.compute(now=1.0)
+    tl = client.get("/api/cues").json()["timeline"]
+    assert tl["available"] and tl["track"]["title"] == "Hard" and len(tl["phrases"]) == 4
+    r = client.post("/api/timeline", json={"beat": 64, "pb": 1, "do": "go"})
+    assert r.json()["timeline"]["entries"] == [{"beat": 64, "pb": 1, "do": "go"}]
+    assert client.post("/api/timeline", json={"beat": 64, "pb": 0, "do": "go"}).status_code == 400
+    assert client.put("/api/timeline", json={"on": False}).json()["timeline"]["on"] is False
+    assert client.delete("/api/timeline/5").status_code == 404
+    assert client.delete("/api/timeline/0").json()["timeline"]["entries"] == []
+
+
+def test_simulated_xdj_tracks_have_ids(tmp_path):
+    from beatwash.xdj.sim import XdjSim
+    sim = XdjSim(tmp_path / "sim", t0=0.0)
+    m = sim.state(now=10.0)
+    assert m.track.track_id and m.phrases

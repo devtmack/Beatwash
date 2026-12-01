@@ -90,6 +90,39 @@
         <p class="bw-caption">Auto: the engine only. Manual: playbacks only, dark when nothing is up. Blend: a playback takes over as its fader comes up.</p>
       </section>
     </div>
+
+    <section class="c-block" aria-label="Timeline">
+      <p class="bw-bracket">Timeline</p>
+      <div class="bw-panel c-tl">
+        <div class="c-tl-head">
+          <div class="c-tl-track"><b id="c-tl-title">Waiting for a track</b><span class="bw-caption" id="c-tl-artist"></span></div>
+          <div class="bw-readout"><small>Bar</small><b id="c-tl-pos">–</b></div>
+          <div class="bw-readout"><small>Phrase</small><b id="c-tl-sec">–</b></div>
+          <button class="bw-key small" id="c-tl-on" type="button" aria-pressed="true">Timeline<small>Fires on the beat</small></button>
+        </div>
+        <div class="c-ticks" id="c-tl-ticks" aria-hidden="true"></div>
+        <div class="c-strip" id="c-tl-strip"><i class="c-head" id="c-tl-head" hidden></i></div>
+        <p class="bw-caption" id="c-tl-note">The timeline follows the deck the lights follow on the XDJ-XZ.</p>
+        <form class="c-tl-form" id="c-tl-form">
+          <label class="c-field"><span class="bw-caption">Bar</span><input class="bw-input" id="c-tl-bar" type="number" min="1" max="5000" step="1" value="1" inputmode="numeric"></label>
+          <label class="c-field"><span class="bw-caption">Beat</span><select class="bw-select" id="c-tl-beat"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+          <label class="c-field"><span class="bw-caption">Playback</span><select class="bw-select" id="c-tl-pb"></select></label>
+          <label class="c-field"><span class="bw-caption">Do</span><select class="bw-select" id="c-tl-do">
+            <option value="go">GO</option><option value="back">Back</option><option value="goto">Go to cue</option><option value="release">Release</option>
+          </select></label>
+          <label class="c-field" id="c-tl-cue-f" hidden><span class="bw-caption">Cue</span><select class="bw-select" id="c-tl-cue"></select></label>
+          <div class="c-keys c-tl-keys">
+            <button class="bw-key small lo" id="c-tl-here" type="button">Playhead<small>Next beat</small></button>
+            <button class="bw-key small" type="submit">Add</button>
+          </div>
+        </form>
+        <p class="bw-caption">Tap a phrase to start there. Entries fire as the track plays through their beat, never when it loads or you jump.</p>
+        <table class="bw-table c-tl-list">
+          <thead><tr><th>Bar</th><th>Phrase</th><th>Playback</th><th>Do</th><th><span class="c-sr">Delete</span></th></tr></thead>
+          <tbody id="c-tl-rows"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
 
   <dialog class="bw-modal" id="c-confirm">

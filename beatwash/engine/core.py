@@ -436,6 +436,10 @@ class LiveEngine(Source):
         if self.manual is None:
             return None
         try:
+            self.manual.timeline_tick(self.music, now, bool(getattr(show, "killed", False)))
+        except Exception as e:      # a timeline bug must not stop the cues or the show
+            log.error("Cue timeline skipped a frame: %s", e)
+        try:
             return self.manual.frame(show, order, now)
         except Exception as e:      # a cue bug must never take the auto show down
             log.error("Cue playback skipped a frame: %s", e)

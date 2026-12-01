@@ -1,7 +1,8 @@
 "use strict";
 
 // Manual cues: playback strips (GO, back, pause, release, fader), the cue list, recording,
-// the selected playback's stack and each group's Auto / Manual / Blend mode.
+// the selected playback's stack, each group's Auto / Manual / Blend mode, and the timeline
+// of the track playing now (playback actions on its beat grid, against its phrases).
 const $ = sel => document.querySelector(sel);
 const status = $("#c-status"), kill = $("#c-kill");
 const TAG_NAMES = {pink: "Pink", red: "Red", orange: "Orange", yellow: "Yellow", green: "Green",
@@ -294,6 +295,105 @@ function renderModes() {
   }
 }
 
+// ------------------------------------------------------------------ timeline
+const SECTION_NAMES = {intro: "Intro", groove: "Groove", build: "Build", drop: "Drop", "break": "Break", outro: "Outro"};
+const ACTION_NAMES = {go: "GO", back: "Back", goto: "Go to", release: "Release"};
+const barBeat = b => `${Math.floor(b / 4) + 1}.${Math.floor(b) % 4 + 1}`;
+const phraseAt = (t, b) => (t.phrases || []).find(p => p.start_beat <= b && b < p.start_beat + p.beats);
+let tlKey = "", optKey = "";
+
+function setOptions(sel, items) {
+  const keep = sel.value;
+  sel.replaceChildren(...items.map(([v, text]) => { const o = el("option", "", text); o.value = v; return o; }));
+  if (items.some(([v]) => v === keep)) sel.value = keep;
+}
+
+function renderTimeline() {
+  const t = S.timeline || {};
+  const playing = !!t.playing, beat = t.beat || 0, track = t.track || {};
+  $("#c-tl-title").textContent = track.title || (playing ? "Unknown track" : "Waiting for a track");
+  $("#c-tl-artist").textContent = [track.artist, track.deck ? `deck ${track.deck}` : ""].filter(Boolean).join(" · ");
+  $("#c-tl-pos").textContent = t.available ? barBeat(beat) : "–";
+  const ph = t.available ? phraseAt(t, beat) : null;
+  $("#c-tl-sec").textContent = ph ? (SECTION_NAMES[ph.section] || ph.section) : "–";
+  const on = $("#c-tl-on");
+  on.setAttribute("aria-pressed", String(!!t.on));
+  on.lastChild.textContent = t.on ? "Fires on the beat" : "Off, nothing fires";
+  const n = (t.entries || []).length;
+  $("#c-tl-note").textContent = !t.available ?
+    "The timeline needs a track with rekordbox phrases, playing on the XDJ-XZ. Cues stay manual until then." :
+    `${n} entr${n === 1 ? "y" : "ies"} on this track. ${t.saved} track${t.saved === 1 ? " has" : "s have"} a timeline.`;
+  for (const f of $("#c-tl-form").elements) f.disabled = !t.available;
+
+  const opts = JSON.stringify([S.playbacks.map(pbLabel), S.cues.map(c => [c.id, c.name])]);
+  if (opts !== optKey) {
+    optKey = opts;
+    setOptions($("#c-tl-pb"), S.playbacks.map(p => [String(p.number), `${p.number} ${p.name || ""}`.trim()]));
+    setOptions($("#c-tl-cue"), S.cues.map(c => [c.id, c.name]));
+  }
+
+  const strip = $("#c-tl-strip"), ticks = $("#c-tl-ticks"), head = $("#c-tl-head");
+  const phrases = t.available ? t.phrases : [];
+  const last = phrases[phrases.length - 1], total = last ? last.start_beat + last.beats : 0;
+  const k = JSON.stringify([phrases, t.entries, S.playbacks.map(pbLabel), S.cues.map(c => c.name)]);
+  if (k !== tlKey) {
+    tlKey = k;
+    strip.querySelectorAll("button,.c-mark").forEach(e => e.remove());
+    ticks.textContent = "";
+    if (!phrases.length) {
+      const d = el("button", "c-s-idle", "No song structure yet");
+      d.type = "button"; d.disabled = true; d.style.flex = "1";
+      strip.insertBefore(d, head);
+    }
+    for (const p of phrases) {
+      const d = el("button", `c-s-${p.section}`, SECTION_NAMES[p.section] || p.section);
+      d.type = "button";
+      d.style.flex = String(p.beats);
+      d.dataset.end = String(p.start_beat + p.beats);
+      d.title = `${SECTION_NAMES[p.section] || p.section} from bar ${barBeat(p.start_beat)}`;
+      d.addEventListener("click", () => {
+        $("#c-tl-bar").value = String(Math.floor(p.start_beat / 4) + 1);
+        $("#c-tl-beat").value = String(Math.floor(p.start_beat) % 4 + 1);
+      });
+      strip.insertBefore(d, head);
+    }
+    if (total) {
+      const starts = new Set(phrases.map(p => Math.round(p.start_beat)));
+      const bars = Math.floor(total / 4), every = bars > 240 ? 4 : bars > 120 ? 2 : 1;
+      for (let b = 0; b <= bars; b++) {
+        const phrase = starts.has(b * 4);
+        if (!phrase && b % every) continue;
+        const i = el("i", phrase ? "p" : "");
+        i.style.left = `${100 * b * 4 / total}%`;
+        ticks.append(i);
+      }
+      for (const e of t.entries) {
+        const m = el("span", "c-mark", String(e.pb));
+        m.style.left = `${100 * e.beat / total}%`;
+        strip.append(m);
+      }
+    }
+    $("#c-tl-rows").replaceChildren(...(t.entries || []).map((e, i) => {
+      const tr = el("tr");
+      const p = S.playbacks[e.pb - 1];
+      const at = phraseAt(t, e.beat);
+      const del = key("Delete", "small lo");
+      del.addEventListener("click", () => run(() => call("DELETE", `/api/timeline/${i}`), "Entry deleted."));
+      const cell = el("td");
+      cell.append(del);
+      tr.append(el("td", "", barBeat(e.beat)), el("td", "", at ? (SECTION_NAMES[at.section] || at.section) : "–"),
+        el("td", "", p ? pbLabel(p) : String(e.pb)),
+        el("td", "", e.do === "goto" ? `Go to ${cueName(e.cue) || e.cue}` : ACTION_NAMES[e.do]), cell);
+      return tr;
+    }));
+  }
+  head.hidden = !total;
+  if (total) {
+    head.style.left = `${100 * beat / total}%`;
+    for (const d of strip.querySelectorAll("button[data-end]")) d.classList.toggle("done", +d.dataset.end <= beat);
+  }
+}
+
 function render(data) {
   if (!data || !data.playbacks) return;
   S = data;
@@ -310,6 +410,7 @@ function render(data) {
   renderGroups();
   renderPlayback();
   renderModes();
+  renderTimeline();
 }
 
 // ------------------------------------------------------------------ actions
@@ -366,6 +467,23 @@ $("#c-pb-name").addEventListener("change", () => {
 });
 $("#c-pb-htp").addEventListener("click", () => run(() => call("PUT", `/api/playbacks/${pbSel}`, {merge: "htp"})));
 $("#c-pb-ltp").addEventListener("click", () => run(() => call("PUT", `/api/playbacks/${pbSel}`, {merge: "ltp"})));
+$("#c-tl-on").addEventListener("click", () => {
+  const on = !(S && S.timeline && S.timeline.on);
+  run(() => call("PUT", "/api/timeline", {on}), on ? "Timeline on." : "Timeline off. Nothing fires from it.");
+});
+$("#c-tl-do").addEventListener("change", () => { $("#c-tl-cue-f").hidden = $("#c-tl-do").value !== "goto"; });
+$("#c-tl-here").addEventListener("click", () => {
+  const b = Math.ceil((S && S.timeline && S.timeline.beat) || 0);
+  $("#c-tl-bar").value = String(Math.floor(b / 4) + 1);
+  $("#c-tl-beat").value = String(b % 4 + 1);
+});
+$("#c-tl-form").addEventListener("submit", e => {
+  e.preventDefault();
+  const bar = Math.max(1, Math.round(+$("#c-tl-bar").value || 1));
+  const entry = {beat: (bar - 1) * 4 + (+$("#c-tl-beat").value - 1), pb: +$("#c-tl-pb").value, do: $("#c-tl-do").value};
+  if (entry.do === "goto") entry.cue = $("#c-tl-cue").value;
+  run(() => call("POST", "/api/timeline", entry), `Added at bar ${barBeat(entry.beat)}.`);
+});
 $("#c-release-all").addEventListener("click", () => run(() => call("POST", "/api/cues/release-all"), "Every playback released."));
 
 // Kill stays one press (or Esc) away on every page. Space is GO on the selected playback.

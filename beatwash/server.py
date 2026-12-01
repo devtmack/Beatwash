@@ -322,6 +322,18 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             raise HTTPException(400, f"Unknown playback action {action!r}")
         return cue_call(getattr(cues, action), n)
 
+    @app.put("/api/timeline")
+    def timeline_switch(data: dict = Body(...)):
+        return cue_call(need_cues().set_timeline_on, bool(data.get("on")))
+
+    @app.post("/api/timeline")
+    def timeline_add(data: dict = Body(...)):
+        return cue_call(need_cues().add_entry, data)
+
+    @app.delete("/api/timeline/{index}")
+    def timeline_delete(index: int):
+        return cue_call(need_cues().delete_entry, index)
+
     @app.get("/api/state")
     def get_state():
         return state()
