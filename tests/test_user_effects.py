@@ -223,6 +223,19 @@ def test_preview_runs_on_its_own_clock_and_lapses(tmp_path):
     assert eng.preview is None and eng.describe()["preview"] is None
 
 
+
+def test_preview_shows_only_the_effect_not_the_pixel_look(tmp_path):
+    from beatwash.catalog import Catalog
+    from beatwash.fixtures import parse_profile
+    show, eng = rig(tmp_path)
+    show.library.profiles["mega"] = parse_profile("mega", Catalog().profile("ofl:american-dj/mega-bar-rgba"))
+    show.patch.fixtures.append(PatchedFixture("px", "Pixel bar", "mega", "34ch", 1, 400, x=0.5, groups=["Bars"]))
+    show.compute(now=1.0)
+    assert len(show.states["px"].pixels) == 8      # the engine's own pixel look runs on the bar
+    preview(eng, clean_effect(fx("Try", layers=[layer(base="fill")])), now=2.0)
+    show.compute(now=2.5)
+    assert show.states["px"].pixels == ()
+
 # ------------------------------------------------------------------ safety
 def test_user_strobe_is_the_engine_strobe(tmp_path):
     layers = compile_layers(clean_effect(fx(layers=[layer(base="strobe", speed=0.25)])))
