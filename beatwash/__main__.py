@@ -32,7 +32,9 @@ def main(argv=None) -> int:
     ap.add_argument("--port", help="COM port of the USB-DMX cable (default: find it)")
     ap.add_argument("--artnet", metavar="HOST", help="also send Art-Net to this address")
     ap.add_argument("--show", type=Path, help="show file (default: your saved show)")
-    ap.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to allow phones on the network")
+    ap.add_argument("--host", default="0.0.0.0",
+                    help="address to listen on (default: the network, but only this laptop is answered "
+                         "until tablets are allowed on the Live page; 127.0.0.1 keeps it to this laptop)")
     ap.add_argument("--http-port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
     ap.add_argument("--audio-device", help="sound input to listen to (name or number; default: system default)")
@@ -92,7 +94,10 @@ def main(argv=None) -> int:
     engine = build_engine(music, settings_path=data_dir() / "settings.json")
 
     show = Show(patch, library, outputs, show_path=show_path)
-    app = create_app(show, user_profiles, engine_sources(show), engine=engine)
+    from .remote import RemoteAccess
+    remote = RemoteAccess(data_dir() / "remote.json", port=args.http_port,
+                          listening_on_network=args.host not in ("127.0.0.1", "localhost"))
+    app = create_app(show, user_profiles, engine_sources(show), engine=engine, remote=remote)
     show.set_source({"live": engine, "test": TestPattern(), "idle": Idle()}[args.start])
     show.start()
 
@@ -114,6 +119,7 @@ def main(argv=None) -> int:
         for src in music.values():
             src.stop()
         keep_awake(False)
+        remote.stop()
     return 0
 
 

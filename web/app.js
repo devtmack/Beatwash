@@ -226,9 +226,18 @@
   }
 
   // ------------------------------------------------------------------ websocket
+  // Tablets drop sockets quietly (screen lock, Wi-Fi roaming), so watch for silence too.
+  var sock = null, lastMsg = 0, lostOnce = false, retryMs = 500;
   function connect() {
-    var ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    if (sock && (sock.readyState === 0 || sock.readyState === 1)) return;
+    var ws = sock = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+    lastMsg = Date.now();
+    ws.onopen = function () {
+      retryMs = 500;
+      if (lostOnce) { lostOnce = false; refresh(); loadRemote(); }   // pick up anything changed meanwhile
+    };
     ws.onmessage = function (ev) {
+      lastMsg = Date.now();
       var msg = JSON.parse(ev.data);
       if (msg.t !== "frame") return;
       Object.keys(msg.frames).forEach(function (u) {
@@ -242,11 +251,53 @@
       paint();
     };
     ws.onclose = function () {
+      if (sock !== ws) return;
+      sock = null; lostOnce = true;
       $("status").textContent = "Lost connection to Beatwash. Reconnecting…";
-      setAlert("bad", "This page lost Beatwash.", "If the Beatwash window was closed, start it again. The page reconnects by itself.");
-      setTimeout(connect, 1000);
+      setAlert("bad", "This page lost Beatwash.", "Check this device is on the same Wi-Fi as the laptop, and that Beatwash is running there. The page reconnects by itself.");
+      setTimeout(connect, retryMs);
+      retryMs = Math.min(4000, retryMs * 2);
     };
   }
+  setInterval(function () {
+    if (sock && sock.readyState === 1 && Date.now() - lastMsg > 4000) sock.close();   // silent socket
+  }, 1000);
+  var wakeLock = null;
+  function keepScreenOn() {
+    if (!navigator.wakeLock || document.visibilityState !== "visible" || wakeLock) return;
+    navigator.wakeLock.request("screen").then(function (l) { wakeLock = l; l.addEventListener("release", function () { wakeLock = null; }); }).catch(function () {});
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (document.visibilityState === "visible") { connect(); keepScreenOn(); }
+  });
+  document.addEventListener("pointerdown", keepScreenOn, {passive: true});
+
+  // ------------------------------------------------------------------ tablets and phones
+  function loadRemote() {
+    return api("GET", "/api/remote").then(renderRemote).catch(function () {});
+  }
+  function renderRemote(r) {
+    if (!r || r.allowed === undefined) return;
+    var box = $("remotepanel");
+    $("remoteallow").checked = r.allowed;
+    var note, ul = $("remoteurls"); ul.textContent = "";
+    if (!r.network) note = "Beatwash was started for this laptop only (--host 127.0.0.1). Start it normally to use a tablet.";
+    else if (!r.urls.length) note = "This laptop isn't on a network yet. Connect it to the travel router, then reopen this page.";
+    else if (!r.allowed) note = "Off. Only this laptop can run the show. Turn it on, then scan the code with the iPad's camera.";
+    else note = "On. Any device on this Wi-Fi can run the show: scan the code, or type one of these addresses. On the iPad, Share > Add to Home Screen makes it a full-screen app.";
+    $("remotenote").textContent = note;
+    if (r.network && r.allowed) {
+      (r.local_name ? [{url: r.local_name, iface: "name on the network"}] : []).concat(r.urls).forEach(function (u) {
+        var li = el("li"); li.appendChild(el("b", null, u.url)); li.appendChild(el("small", null, " " + u.iface)); ul.appendChild(li);
+      });
+    }
+    $("remoteqr").innerHTML = r.allowed && r.qr ? r.qr : "";
+    $("remoteqr").hidden = !(r.allowed && r.qr);
+    box.dataset.on = String(r.allowed);
+  }
+  $("remoteallow").onchange = function () {
+    api("POST", "/api/remote", {allowed: $("remoteallow").checked}).then(renderRemote);
+  };
 
   // ------------------------------------------------------------------ patch table
   function savePatch(fixtures) {
@@ -858,11 +909,10 @@
       });
       box.appendChild(g);
     });
-    box.appendChild(el("h3", {"class": "group"}, "Coming after the gig"));
+    box.appendChild(el("h3", {"class": "group"}, "Coming next"));
     var later = el("div", {"class": "fxgrid"});
-    [["Mover sweeps", "Pan and tilt figures for moving heads"], ["Laser patterns", "Pattern and zoom on the beat, kept above head height"],
-     ["Fog bursts", "Timed to drops, with a cooldown and hourly cap"], ["Pixel effects", "Per-lens control on bars that support it"],
-     ["Color from key", "Look picked from the track's key"], ["Fake-out", "Tease a drop, then pull back"]].forEach(function (x) {
+    [["MIDI controllers", "Pads and faders on an APC, Launchpad or any MIDI controller"], ["Laser patterns", "Pattern and zoom on the beat, inside a zone kept above head height"],
+     ["Pixel effects", "Per-lens control on bars that support it"], ["Fake-out", "Tease a drop, then pull back"]].forEach(function (x) {
       var d = el("div", {"class": "fxi"}); d.appendChild(el("b", null, x[0])); d.appendChild(el("small", null, x[1])); d.appendChild(el("span", {"class": "tag"}, "Planned"));
       later.appendChild(d);
     });
@@ -870,4 +920,5 @@
   }
 
   refresh().then(connect);
+  loadRemote();
 })();
