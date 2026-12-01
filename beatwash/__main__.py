@@ -90,6 +90,8 @@ def main(argv=None) -> int:
     for src in music.values():
         src.start()
     engine = build_engine(music, settings_path=data_dir() / "settings.json")
+    from .cues import CueEngine
+    engine.manual = CueEngine(data_dir() / "cues.json")
 
     show = Show(patch, library, outputs, show_path=show_path, blackout=lambda: engine.settings.blackout)
     from .remote import RemoteAccess

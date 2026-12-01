@@ -298,9 +298,33 @@
   }
   var phrKey = "";
   var SECTION_SHADE = {build: "var(--bw-wave-blue)", drop: "var(--bw-wave-orange)", groove: "var(--bw-key)", intro: "var(--bw-key-lo)", outro: "var(--bw-key-lo)", break: "var(--bw-faint)"};
+  // GO keys for the first four cue playbacks that have cues (set them up on /cues)
+  var pbKey = "";
+  function renderPlaybacks(list) {
+    list = (list || []).slice(0, 4);
+    var box = $("pbkeys");
+    var key = list.map(function (p) { return p.n + ":" + p.name; }).join("|");
+    if (key !== pbKey) {
+      pbKey = key;
+      box.textContent = "";
+      list.forEach(function (p) {
+        var b = el("button", {"class": "bw-key", "data-pb": String(p.n)}, p.name);
+        b.appendChild(el("small", null, "Go"));
+        press(b, function () { send({t: "pb", n: p.n, do: "go"}); });
+        box.appendChild(b);
+      });
+    }
+    $("pbhead").hidden = box.hidden = !list.length;
+    list.forEach(function (p, i) {
+      var b = box.children[i];
+      b.classList.toggle("is-live", p.active);
+      b.lastChild.textContent = p.active ? (p.cue || "Go") : "Go";
+    });
+  }
   function render() {
     if (!built) return;
     renderLink();
+    renderPlaybacks(S.playbacks);
     buildFaders(S.groups || []);
     var E = S.engine, st = E ? E.settings : {};
     var m = E ? E.music : null;

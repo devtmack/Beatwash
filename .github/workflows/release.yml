@@ -47,7 +47,7 @@ jobs:
           assert s["source"]["name"] == "live", s["source"]
           assert s["health"]["errors"] == 0, s["health"]
           assert len(s["show"]["fixtures"]) == 6
-          for page in ("/", "/venues", "/midi", "/console", "/outputs", "/web/tokens.css"):
+          for page in ("/", "/venues", "/midi", "/console", "/outputs", "/cues", "/web/tokens.css"):
               assert urllib.request.urlopen("http://127.0.0.1:8798" + page).status == 200, page
           print("exe up with", len(s["profiles"]), "profiles")
           PY

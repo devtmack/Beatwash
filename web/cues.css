@@ -1,0 +1,109 @@
+/* Cues page: layout only. Every colour, face and type style comes from tokens.css. */
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh}
+[hidden]{display:none!important}
+p{margin:0}
+.c-top{display:flex;align-items:center;gap:var(--bw-1);padding:var(--bw-3) var(--bw-4)}
+.c-top .bw-caption{flex:1;margin:0 var(--bw-2)}
+.c-main{max-width:90rem;margin:0 auto var(--bw-6);padding-bottom:var(--bw-4)}
+.c-main h1{margin:0}
+.c-main>.bw-banner{margin:var(--bw-3) var(--bw-4) 0}
+.c-block{display:grid;gap:var(--bw-2);align-content:start;padding:var(--bw-4) var(--bw-4) 0;min-width:0}
+.c-block>.bw-bracket{margin-top:var(--bw-2)}
+.c-block>.bw-bracket:first-child{margin-top:0}
+.c-hint{margin-top:var(--bw-1)}
+.c-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* playbacks: one strip per fader, like a wing */
+.c-pbs{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:var(--bw-1)}
+.c-pb{display:grid;gap:var(--bw-2);align-content:start;padding:var(--bw-2);min-width:0}
+.c-pb>.bw-key{width:100%;min-width:0}
+.c-pb .c-name{justify-content:center;overflow:hidden}
+.c-pb .c-name span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-pb .bw-readout{min-width:0}
+.c-pb .bw-readout>b{font-size:var(--bw-fs-key);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.1em}
+.c-pb .c-next{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-pb .c-go{min-height:72px;font-size:var(--bw-fs-title)}
+.c-pb .c-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--bw-1)}
+.c-pb .c-row .bw-key{padding:0;min-width:0;font-size:var(--bw-fs-caption)}
+.c-level{display:flex;justify-content:space-between;align-items:baseline}
+.c-level b{font:300 var(--bw-fs-key)/1 var(--bw-font)}
+
+/* cue list and editors */
+.c-cols{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:0}
+.c-cues tbody tr{cursor:pointer}
+.c-cues td:nth-child(2){white-space:normal}
+.c-cues td:last-child{text-align:right;padding:4px 8px}
+.c-cues .bw-pill{min-width:44px;text-align:center}
+.c-empty{color:var(--bw-dim)}
+.c-edit,.c-record,.c-pb-edit{display:grid;gap:var(--bw-2)}
+.c-edit>h3{margin:0}
+.c-form{display:grid;grid-template-columns:minmax(0,1fr) 6.5rem 6.5rem;gap:var(--bw-1)}
+.c-field{display:grid;gap:var(--bw-1);min-width:0}
+.c-field .bw-input{width:100%}
+.c-wide:only-child{grid-column:1/-1}
+.c-tags{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:var(--bw-1)}
+.c-tags .bw-pad{min-height:52px;font-size:var(--bw-fs-caption);padding:6px 6px 0}
+.c-tags .bw-pad .bar{margin:6px 0 8px;height:8px}
+.c-keys{display:flex;flex-wrap:wrap;gap:var(--bw-1)}
+.c-pair{display:grid;grid-template-columns:1fr 1fr}
+.c-stack>li{gap:var(--bw-2);padding-right:var(--bw-1)}
+.c-stack>li>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-stack>li .bw-key{min-width:44px;padding:0 var(--bw-2)}
+.c-modes{display:grid;gap:var(--bw-1)}
+.c-mode{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,minmax(0,1fr));gap:var(--bw-1);align-items:center}
+.c-mode>span{font:300 var(--bw-fs-body)/1.2 var(--bw-font);text-transform:uppercase;overflow:hidden;text-overflow:ellipsis}
+
+/* timeline: the track's phrases under a bar grid, as on Live's deck screen (style.css) */
+.c-tl{display:grid;gap:var(--bw-2)}
+.c-tl-head{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:var(--bw-6);align-items:end}
+.c-tl-track{display:grid;gap:var(--bw-1);min-width:0}
+.c-tl-track b{font:300 var(--bw-fs-title)/1.1 var(--bw-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-tl-head .bw-readout b{font-size:var(--bw-fs-title);text-transform:uppercase}
+.c-ticks{position:relative;height:10px}
+.c-ticks i{position:absolute;top:3px;width:1px;height:7px;background:var(--bw-tick)}
+.c-ticks i.p{background:var(--bw-marker);top:0;height:10px;width:2px}
+.c-strip{position:relative;height:56px;display:flex;gap:2px;overflow:hidden;background:var(--bw-screen)}
+.c-strip>button{all:unset;cursor:pointer;display:flex;align-items:flex-end;padding:0 6px 5px;font:300 12px var(--bw-font);text-transform:uppercase;min-width:0;overflow:hidden;white-space:nowrap;color:var(--bw-text);
+  background:linear-gradient(to top,var(--c) 0,var(--c) var(--h),transparent var(--h))}
+.c-strip>button:focus-visible{outline:2px solid var(--bw-text);outline-offset:-2px}
+.c-strip>button.done{opacity:.45}
+.c-s-intro,.c-s-outro,.c-s-idle{--c:var(--bw-key);--h:40%}
+.c-s-groove{--c:var(--bw-key-hi);--h:60%}
+.c-s-build{--c:var(--bw-wave-blue);--h:78%}
+.c-s-drop{--c:var(--bw-wave-orange);--h:100%}
+.c-s-break{--c:var(--bw-key-lo);--h:30%}
+.c-head{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--bw-text);pointer-events:none}
+.c-mark{position:absolute;top:0;height:22px;min-width:16px;margin-left:-1px;padding:0 3px;border-left:2px solid var(--bw-green);color:var(--bw-green);font:300 var(--bw-fs-caption)/18px var(--bw-font);pointer-events:none}
+.c-tl-form{display:grid;grid-template-columns:5.5rem 5rem minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto;gap:var(--bw-1);align-items:end}
+.c-tl-form .bw-select{width:100%}
+.c-tl-keys{flex-wrap:nowrap}
+.c-tl-list td:last-child{text-align:right;padding:4px 8px}
+
+/* iPad landscape: four playbacks a row */
+@media (max-width:1240px){
+  .c-pbs{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+/* iPad portrait and phones: one column */
+@media (max-width:900px){
+  .c-cols{grid-template-columns:1fr}
+  .c-tl-head{grid-template-columns:minmax(0,1fr) auto auto}
+  .c-tl-head .bw-key{grid-column:1/-1}
+  .c-tl-form{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .c-tl-keys{grid-column:1/-1}
+}
+@media (max-width:520px){
+  .c-top{flex-wrap:wrap}
+  .c-top .bw-caption{order:5;flex-basis:100%;margin:0}
+  .c-pbs{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .c-form{grid-template-columns:1fr 1fr}
+  .c-form .c-wide{grid-column:1/-1}
+  .c-tags{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .c-tl-form{grid-template-columns:1fr 1fr}
+  .c-tl-head{gap:var(--bw-3)}
+  .c-tl-list th:nth-child(2),.c-tl-list td:nth-child(2){display:none}
+  .c-cues th:nth-child(3),.c-cues td:nth-child(3),.c-cues th:nth-child(5),.c-cues td:nth-child(5){display:none}
+}
+dialog.bw-modal::backdrop{background:var(--bw-screen);opacity:.7}
+dialog.bw-modal p{margin:0}
+dialog.bw-modal:not([open]){display:none}

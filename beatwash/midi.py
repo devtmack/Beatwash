@@ -5,7 +5,8 @@ touch the pad or move the fader. Mappings are saved. Controllers can be plugged 
 pulled out while the show runs.
 
 Pads can flash, strobe, black out, hold the look, pick a look, energy or speed, trigger
-a new scene or a fog burst, and kill. A fader can drive the master. Arming fog or lasers
+a new scene or a fog burst, kill, and GO, back, pause or release a cue playback. A fader
+can drive the master, a group or a playback. Arming fog or lasers
 is deliberately not available on MIDI: that takes the screen.
 """
 
@@ -53,6 +54,20 @@ def actions() -> List[Action]:
     out += [Action(f"speed:{v:g}", {0.5: "Half time", 1.0: "Normal speed", 2.0: "Double time"}.get(v, f"Speed {v:g}x"), "select")
             for v in SPEEDS]
     out += [Action(f"look:{k}", f"Look: {k}", "select") for k in list(LOOKS) + [KEY_LOOK]]
+    out += playback_actions()
+    return out
+
+
+def playback_actions() -> List[Action]:
+    """Manual cue playbacks: GO, BACK, pause, release and a fader for each."""
+    from .cues import PLAYBACKS
+    out = []
+    for n in range(1, PLAYBACKS + 1):
+        out += [Action(f"pb:{n}:go", f"Playback {n}: GO", "trigger"),
+                Action(f"pb:{n}:back", f"Playback {n}: back", "trigger"),
+                Action(f"pb:{n}:pause", f"Playback {n}: pause", "trigger"),
+                Action(f"pb:{n}:release", f"Playback {n}: release", "trigger"),
+                Action(f"pb:{n}:fader", f"Playback {n}: fader", "fader")]
     return out
 
 
@@ -349,6 +364,9 @@ class Midi:
 
     def _do(self, act: Action, ev: Event) -> None:
         press = ev.press if ev.press is not None else ev.value >= 0.5   # buttons that send CC
+        if act.id.startswith("pb:"):
+            self._playback(act, ev, press)
+            return
         if act.kind == "fader":
             if act.id == "master":
                 self.show.master = max(0.0, min(1.0, ev.value))
@@ -369,6 +387,19 @@ class Midi:
         elif act.kind == "select":
             what, val = act.id.split(":", 1)
             change_engine(self.engine, {what: float(val) if what == "speed" else val})
+
+    def _playback(self, act: Action, ev: Event, press: bool) -> None:
+        cues = getattr(self.engine, "manual", None)
+        if cues is None:
+            return
+        _, n, what = act.id.split(":")
+        try:
+            if what == "fader":
+                cues.set_fader(n, ev.value)
+            elif press:
+                getattr(cues, what)(n)
+        except (KeyError, ValueError) as e:      # an empty playback: nothing to do
+            log.debug("MIDI %s: %s", act.id, e)
 
     def _open_feedback(self, port: str) -> None:
         preset = self.presets.get(self.selected.get(port, ""))
@@ -421,6 +452,10 @@ class Midi:
             return False
         settings = self.engine.settings
         kind, _, value = action.partition(":")
+        if kind == "pb":
+            cues = getattr(self.engine, "manual", None)
+            n, _, what = value.partition(":")
+            return what == "go" and cues is not None and cues.is_active(n)
         if kind == "group":
             return binding.level is not None and abs(settings.groups.get(value, 1.0) - binding.level) < 0.01
         if kind in {"look", "energy", "speed"}:
