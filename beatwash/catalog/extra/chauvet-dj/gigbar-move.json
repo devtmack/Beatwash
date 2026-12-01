@@ -1,0 +1,1744 @@
+{
+ "name": "GigBAR Move",
+ "manufacturer": "Chauvet DJ",
+ "categories": [
+  "Moving Head",
+  "Color Changer",
+  "Effect",
+  "Strobe",
+  "Laser"
+ ],
+ "source": {
+  "library": "beatwash",
+  "path": "chauvet-dj/gigbar-move",
+  "manual": "https://www.chauvetdj.com/wp-content/uploads/2020/01/GigBarMove_UM_1-9-20.pdf",
+  "replaces": [
+   "qlc:Chauvet/Chauvet-GigBAR-Move"
+  ]
+ },
+ "availableChannels": {
+  "Par 1 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Par 1"
+  },
+  "Par 1 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Par 1"
+  },
+  "Par 1 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Par 1"
+  },
+  "Par 1 UV": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Uv"
+   },
+   "pixelKey": "Par 1"
+  },
+  "Par 1 Dimmer / Strobe": {
+   "capabilities": [
+    {
+     "type": "Intensity",
+     "dmxRange": [
+      0,
+      127
+     ],
+     "brightnessStart": "off",
+     "brightnessEnd": "bright"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      128,
+      239
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      240,
+      249
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      250,
+      255
+     ],
+     "shutterEffect": "Open",
+     "comment": "Full on"
+    }
+   ],
+   "pixelKey": "Par 1"
+  },
+  "Par 2 Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   },
+   "pixelKey": "Par 2"
+  },
+  "Par 2 Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   },
+   "pixelKey": "Par 2"
+  },
+  "Par 2 Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   },
+   "pixelKey": "Par 2"
+  },
+  "Par 2 UV": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Uv"
+   },
+   "pixelKey": "Par 2"
+  },
+  "Par 2 Dimmer / Strobe": {
+   "capabilities": [
+    {
+     "type": "Intensity",
+     "dmxRange": [
+      0,
+      127
+     ],
+     "brightnessStart": "off",
+     "brightnessEnd": "bright"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      128,
+      239
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      240,
+      249
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      250,
+      255
+     ],
+     "shutterEffect": "Open",
+     "comment": "Full on"
+    }
+   ],
+   "pixelKey": "Par 2"
+  },
+  "Derby 1 Color": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      24
+     ],
+     "comment": "Blackout"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      25,
+      49
+     ],
+     "colors": [
+      "#ff0000"
+     ],
+     "comment": "Red"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      50,
+      74
+     ],
+     "colors": [
+      "#00ff00"
+     ],
+     "comment": "Green"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      75,
+      99
+     ],
+     "colors": [
+      "#0000ff"
+     ],
+     "comment": "Blue"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      100,
+      124
+     ],
+     "colors": [
+      "#ff0000",
+      "#00ff00"
+     ],
+     "comment": "Red + Green"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      125,
+      149
+     ],
+     "colors": [
+      "#ff0000",
+      "#0000ff"
+     ],
+     "comment": "Red + Blue"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      150,
+      174
+     ],
+     "colors": [
+      "#00ff00",
+      "#0000ff"
+     ],
+     "comment": "Green + Blue"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      175,
+      199
+     ],
+     "colors": [
+      "#ff0000",
+      "#00ff00",
+      "#0000ff"
+     ],
+     "comment": "Red + Green + Blue"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      200,
+      224
+     ],
+     "effectPreset": "ColorJump",
+     "comment": "Auto, single colours"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      225,
+      255
+     ],
+     "effectPreset": "ColorJump",
+     "comment": "Auto, two colours at a time"
+    }
+   ],
+   "pixelKey": "Derby 1"
+  },
+  "Derby 1 Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      9
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      10,
+      239
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      240,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true
+    }
+   ],
+   "pixelKey": "Derby 1"
+  },
+  "Derby 1 Rotation": {
+   "capabilities": [
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      0,
+      4
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      5,
+      127
+     ],
+     "speedStart": "slow CW",
+     "speedEnd": "fast CW"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      128,
+      133
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      134,
+      255
+     ],
+     "speedStart": "slow CCW",
+     "speedEnd": "fast CCW"
+    }
+   ],
+   "pixelKey": "Derby 1"
+  },
+  "Derby 2 Color": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      24
+     ],
+     "comment": "Blackout"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      25,
+      49
+     ],
+     "colors": [
+      "#ff0000"
+     ],
+     "comment": "Red"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      50,
+      74
+     ],
+     "colors": [
+      "#00ff00"
+     ],
+     "comment": "Green"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      75,
+      99
+     ],
+     "colors": [
+      "#0000ff"
+     ],
+     "comment": "Blue"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      100,
+      124
+     ],
+     "colors": [
+      "#ff0000",
+      "#00ff00"
+     ],
+     "comment": "Red + Green"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      125,
+      149
+     ],
+     "colors": [
+      "#ff0000",
+      "#0000ff"
+     ],
+     "comment": "Red + Blue"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      150,
+      174
+     ],
+     "colors": [
+      "#00ff00",
+      "#0000ff"
+     ],
+     "comment": "Green + Blue"
+    },
+    {
+     "type": "ColorPreset",
+     "dmxRange": [
+      175,
+      199
+     ],
+     "colors": [
+      "#ff0000",
+      "#00ff00",
+      "#0000ff"
+     ],
+     "comment": "Red + Green + Blue"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      200,
+      224
+     ],
+     "effectPreset": "ColorJump",
+     "comment": "Auto, single colours"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      225,
+      255
+     ],
+     "effectPreset": "ColorJump",
+     "comment": "Auto, two colours at a time"
+    }
+   ],
+   "pixelKey": "Derby 2"
+  },
+  "Derby 2 Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      9
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      10,
+      239
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      240,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true
+    }
+   ],
+   "pixelKey": "Derby 2"
+  },
+  "Derby 2 Rotation": {
+   "capabilities": [
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      0,
+      4
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      5,
+      127
+     ],
+     "speedStart": "slow CW",
+     "speedEnd": "fast CW"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      128,
+      133
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      134,
+      255
+     ],
+     "speedStart": "slow CCW",
+     "speedEnd": "fast CCW"
+    }
+   ],
+   "pixelKey": "Derby 2"
+  },
+  "Laser Color": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      39
+     ],
+     "comment": "Blackout"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      40,
+      255
+     ],
+     "effectName": "Laser colours"
+    }
+   ]
+  },
+  "Laser Strobe": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      9
+     ],
+     "comment": "No strobe"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      10,
+      255
+     ],
+     "effectName": "Laser strobe"
+    }
+   ]
+  },
+  "Laser Pattern": {
+   "capabilities": [
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      0,
+      4
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      5,
+      127
+     ],
+     "speedStart": "slow CW",
+     "speedEnd": "fast CW"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      128,
+      133
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      134,
+      255
+     ],
+     "speedStart": "slow CCW",
+     "speedEnd": "fast CCW"
+    }
+   ]
+  },
+  "Strobe Pattern": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      9
+     ],
+     "shutterEffect": "Closed",
+     "comment": "Blackout"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      10,
+      29
+     ],
+     "effectName": "Auto strobe program 1"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      30,
+      49
+     ],
+     "effectName": "Auto strobe program 2"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      50,
+      69
+     ],
+     "effectName": "Auto strobe program 3"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      70,
+      89
+     ],
+     "effectName": "Auto strobe program 4"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      90,
+      109
+     ],
+     "effectName": "Auto strobe program 5"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      110,
+      129
+     ],
+     "effectName": "Auto strobe program 6"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      130,
+      149
+     ],
+     "effectName": "Auto strobe program 7"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      150,
+      169
+     ],
+     "effectName": "Auto strobe program 8"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      170,
+      189
+     ],
+     "effectName": "Auto strobe program 9"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      190,
+      209
+     ],
+     "shutterEffect": "Strobe",
+     "comment": "All strobing"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      210,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true,
+     "comment": "Strobe to sound"
+    }
+   ]
+  },
+  "White Strobe Dimmer": {
+   "capability": {
+    "type": "Intensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "brightnessStart": "off",
+    "brightnessEnd": "bright"
+   }
+  },
+  "UV Strobe Dimmer": {
+   "capability": {
+    "type": "Intensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "brightnessStart": "off",
+    "brightnessEnd": "bright"
+   }
+  },
+  "Strobe Speed": {
+   "capabilities": [
+    {
+     "type": "StrobeSpeed",
+     "dmxRange": [
+      0,
+      255
+     ],
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    }
+   ]
+  },
+  "Moving Head 1 Pan": {
+   "capability": {
+    "type": "Pan",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "angleStart": "0deg",
+    "angleEnd": "540deg"
+   },
+   "pixelKey": "Moving Head 1"
+  },
+  "Moving Head 1 Tilt": {
+   "capability": {
+    "type": "Tilt",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "angleStart": "0deg",
+    "angleEnd": "180deg"
+   },
+   "pixelKey": "Moving Head 1"
+  },
+  "Moving Head 1 Dimmer": {
+   "capability": {
+    "type": "Intensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "brightnessStart": "off",
+    "brightnessEnd": "bright"
+   },
+   "pixelKey": "Moving Head 1"
+  },
+  "Moving Head 1 Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      9
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      10,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    }
+   ],
+   "pixelKey": "Moving Head 1"
+  },
+  "Moving Head 1 Color Wheel": {
+   "capabilities": [
+    {
+     "type": "Generic",
+     "dmxRange": [
+      0,
+      31
+     ],
+     "comment": "Color 1"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      32,
+      63
+     ],
+     "comment": "Color 2"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      64,
+      95
+     ],
+     "comment": "Color 3"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      96,
+      127
+     ],
+     "comment": "Color 4"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      128,
+      159
+     ],
+     "comment": "Color 5"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      160,
+      191
+     ],
+     "comment": "Color 6"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      192,
+      223
+     ],
+     "comment": "Color 7"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      224,
+      255
+     ],
+     "comment": "Color 8"
+    }
+   ],
+   "pixelKey": "Moving Head 1"
+  },
+  "Moving Head 1 Gobo Wheel": {
+   "capabilities": [
+    {
+     "type": "Generic",
+     "dmxRange": [
+      0,
+      31
+     ],
+     "comment": "Gobo 1"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      32,
+      63
+     ],
+     "comment": "Gobo 2"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      64,
+      95
+     ],
+     "comment": "Gobo 3"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      96,
+      127
+     ],
+     "comment": "Gobo 4"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      128,
+      159
+     ],
+     "comment": "Gobo 5"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      160,
+      191
+     ],
+     "comment": "Gobo 6"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      192,
+      223
+     ],
+     "comment": "Gobo 7"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      224,
+      255
+     ],
+     "comment": "Gobo 8"
+    }
+   ],
+   "pixelKey": "Moving Head 1"
+  },
+  "Moving Head 2 Pan": {
+   "capability": {
+    "type": "Pan",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "angleStart": "0deg",
+    "angleEnd": "540deg"
+   },
+   "pixelKey": "Moving Head 2"
+  },
+  "Moving Head 2 Tilt": {
+   "capability": {
+    "type": "Tilt",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "angleStart": "0deg",
+    "angleEnd": "180deg"
+   },
+   "pixelKey": "Moving Head 2"
+  },
+  "Moving Head 2 Dimmer": {
+   "capability": {
+    "type": "Intensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "brightnessStart": "off",
+    "brightnessEnd": "bright"
+   },
+   "pixelKey": "Moving Head 2"
+  },
+  "Moving Head 2 Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      9
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      10,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    }
+   ],
+   "pixelKey": "Moving Head 2"
+  },
+  "Moving Head 2 Color Wheel": {
+   "capabilities": [
+    {
+     "type": "Generic",
+     "dmxRange": [
+      0,
+      31
+     ],
+     "comment": "Color 1"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      32,
+      63
+     ],
+     "comment": "Color 2"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      64,
+      95
+     ],
+     "comment": "Color 3"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      96,
+      127
+     ],
+     "comment": "Color 4"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      128,
+      159
+     ],
+     "comment": "Color 5"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      160,
+      191
+     ],
+     "comment": "Color 6"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      192,
+      223
+     ],
+     "comment": "Color 7"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      224,
+      255
+     ],
+     "comment": "Color 8"
+    }
+   ],
+   "pixelKey": "Moving Head 2"
+  },
+  "Moving Head 2 Gobo Wheel": {
+   "capabilities": [
+    {
+     "type": "Generic",
+     "dmxRange": [
+      0,
+      31
+     ],
+     "comment": "Gobo 1"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      32,
+      63
+     ],
+     "comment": "Gobo 2"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      64,
+      95
+     ],
+     "comment": "Gobo 3"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      96,
+      127
+     ],
+     "comment": "Gobo 4"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      128,
+      159
+     ],
+     "comment": "Gobo 5"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      160,
+      191
+     ],
+     "comment": "Gobo 6"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      192,
+      223
+     ],
+     "comment": "Gobo 7"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      224,
+      255
+     ],
+     "comment": "Gobo 8"
+    }
+   ],
+   "pixelKey": "Moving Head 2"
+  },
+  "Pars / Derbies Red": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Red"
+   }
+  },
+  "Pars / Derbies Green": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Green"
+   }
+  },
+  "Pars / Derbies Blue": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Blue"
+   }
+  },
+  "Pars / Derbies UV": {
+   "capability": {
+    "type": "ColorIntensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "color": "Uv"
+   }
+  },
+  "Pars / Derbies Dimmer / Strobe": {
+   "capabilities": [
+    {
+     "type": "Intensity",
+     "dmxRange": [
+      0,
+      127
+     ],
+     "brightnessStart": "off",
+     "brightnessEnd": "bright"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      128,
+      239
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      240,
+      249
+     ],
+     "shutterEffect": "Strobe",
+     "soundControlled": true
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      250,
+      255
+     ],
+     "shutterEffect": "Open",
+     "comment": "Full on"
+    }
+   ]
+  },
+  "Derbies Rotation": {
+   "capabilities": [
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      0,
+      4
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      5,
+      127
+     ],
+     "speedStart": "slow CW",
+     "speedEnd": "fast CW"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      128,
+      133
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      134,
+      255
+     ],
+     "speedStart": "slow CCW",
+     "speedEnd": "fast CCW"
+    }
+   ]
+  },
+  "Red Laser": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      4
+     ],
+     "comment": "Off"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      5,
+      255
+     ],
+     "effectName": "On / strobe"
+    }
+   ]
+  },
+  "Green Laser": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      4
+     ],
+     "comment": "Off"
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      5,
+      255
+     ],
+     "effectName": "On / strobe"
+    }
+   ]
+  },
+  "Laser Movement": {
+   "capabilities": [
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      0,
+      4
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      5,
+      127
+     ],
+     "speedStart": "slow CW",
+     "speedEnd": "fast CW"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      128,
+      133
+     ],
+     "speed": "stop",
+     "comment": "Stop"
+    },
+    {
+     "type": "Rotation",
+     "dmxRange": [
+      134,
+      255
+     ],
+     "speedStart": "slow CCW",
+     "speedEnd": "fast CCW"
+    }
+   ]
+  },
+  "White Strobe Dimmer / Speed": {
+   "capabilities": [
+    {
+     "type": "Intensity",
+     "dmxRange": [
+      0,
+      54
+     ],
+     "comment": "White strobe dimmer"
+    },
+    {
+     "type": "StrobeSpeed",
+     "dmxRange": [
+      55,
+      255
+     ],
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    }
+   ]
+  },
+  "UV Strobe Dimmer / Speed": {
+   "capabilities": [
+    {
+     "type": "Intensity",
+     "dmxRange": [
+      0,
+      54
+     ],
+     "comment": "UV strobe dimmer"
+    },
+    {
+     "type": "StrobeSpeed",
+     "dmxRange": [
+      55,
+      255
+     ],
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    }
+   ]
+  },
+  "Moving Heads Pan": {
+   "capability": {
+    "type": "Pan",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "angleStart": "0deg",
+    "angleEnd": "540deg"
+   }
+  },
+  "Moving Heads Tilt": {
+   "capability": {
+    "type": "Tilt",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "angleStart": "0deg",
+    "angleEnd": "180deg"
+   }
+  },
+  "Moving Heads Dimmer": {
+   "capability": {
+    "type": "Intensity",
+    "dmxRange": [
+     0,
+     255
+    ],
+    "brightnessStart": "off",
+    "brightnessEnd": "bright"
+   }
+  },
+  "Moving Heads Strobe": {
+   "capabilities": [
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      0,
+      9
+     ],
+     "shutterEffect": "Open",
+     "comment": "No strobe"
+    },
+    {
+     "type": "ShutterStrobe",
+     "dmxRange": [
+      10,
+      255
+     ],
+     "shutterEffect": "Strobe",
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    }
+   ]
+  },
+  "Moving Heads Color Wheel": {
+   "capabilities": [
+    {
+     "type": "Generic",
+     "dmxRange": [
+      0,
+      31
+     ],
+     "comment": "Color 1"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      32,
+      63
+     ],
+     "comment": "Color 2"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      64,
+      95
+     ],
+     "comment": "Color 3"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      96,
+      127
+     ],
+     "comment": "Color 4"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      128,
+      159
+     ],
+     "comment": "Color 5"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      160,
+      191
+     ],
+     "comment": "Color 6"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      192,
+      223
+     ],
+     "comment": "Color 7"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      224,
+      255
+     ],
+     "comment": "Color 8"
+    }
+   ]
+  },
+  "Moving Heads Gobo Wheel": {
+   "capabilities": [
+    {
+     "type": "Generic",
+     "dmxRange": [
+      0,
+      31
+     ],
+     "comment": "Gobo 1"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      32,
+      63
+     ],
+     "comment": "Gobo 2"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      64,
+      95
+     ],
+     "comment": "Gobo 3"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      96,
+      127
+     ],
+     "comment": "Gobo 4"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      128,
+      159
+     ],
+     "comment": "Gobo 5"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      160,
+      191
+     ],
+     "comment": "Gobo 6"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      192,
+      223
+     ],
+     "comment": "Gobo 7"
+    },
+    {
+     "type": "Generic",
+     "dmxRange": [
+      224,
+      255
+     ],
+     "comment": "Gobo 8"
+    }
+   ]
+  },
+  "Auto Programs": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      9
+     ]
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      10,
+      255
+     ],
+     "effectName": "Auto / sound / show"
+    }
+   ]
+  },
+  "Operation": {
+   "capabilities": [
+    {
+     "type": "NoFunction",
+     "dmxRange": [
+      0,
+      9
+     ]
+    },
+    {
+     "type": "Effect",
+     "dmxRange": [
+      10,
+      255
+     ],
+     "effectName": "Show"
+    }
+   ]
+  },
+  "Auto Speed": {
+   "capabilities": [
+    {
+     "type": "EffectSpeed",
+     "dmxRange": [
+      0,
+      255
+     ],
+     "speedStart": "slow",
+     "speedEnd": "fast"
+    }
+   ]
+  }
+ },
+ "modes": [
+  {
+   "name": "35-channel",
+   "shortName": "35ch",
+   "channels": [
+    "Par 1 Red",
+    "Par 1 Green",
+    "Par 1 Blue",
+    "Par 1 UV",
+    "Par 1 Dimmer / Strobe",
+    "Par 2 Red",
+    "Par 2 Green",
+    "Par 2 Blue",
+    "Par 2 UV",
+    "Par 2 Dimmer / Strobe",
+    "Derby 1 Color",
+    "Derby 1 Strobe",
+    "Derby 1 Rotation",
+    "Derby 2 Color",
+    "Derby 2 Strobe",
+    "Derby 2 Rotation",
+    "Laser Color",
+    "Laser Strobe",
+    "Laser Pattern",
+    "Strobe Pattern",
+    "White Strobe Dimmer",
+    "UV Strobe Dimmer",
+    "Strobe Speed",
+    "Moving Head 1 Pan",
+    "Moving Head 1 Tilt",
+    "Moving Head 1 Dimmer",
+    "Moving Head 1 Strobe",
+    "Moving Head 1 Color Wheel",
+    "Moving Head 1 Gobo Wheel",
+    "Moving Head 2 Pan",
+    "Moving Head 2 Tilt",
+    "Moving Head 2 Dimmer",
+    "Moving Head 2 Strobe",
+    "Moving Head 2 Color Wheel",
+    "Moving Head 2 Gobo Wheel"
+   ]
+  },
+  {
+   "name": "17-channel",
+   "shortName": "17ch",
+   "channels": [
+    "Pars / Derbies Red",
+    "Pars / Derbies Green",
+    "Pars / Derbies Blue",
+    "Pars / Derbies UV",
+    "Pars / Derbies Dimmer / Strobe",
+    "Derbies Rotation",
+    "Red Laser",
+    "Green Laser",
+    "Laser Movement",
+    "White Strobe Dimmer / Speed",
+    "UV Strobe Dimmer / Speed",
+    "Moving Heads Pan",
+    "Moving Heads Tilt",
+    "Moving Heads Dimmer",
+    "Moving Heads Strobe",
+    "Moving Heads Color Wheel",
+    "Moving Heads Gobo Wheel"
+   ]
+  },
+  {
+   "name": "3-channel",
+   "shortName": "3ch",
+   "channels": [
+    "Auto Programs",
+    "Operation",
+    "Auto Speed"
+   ]
+  }
+ ],
+ "comment": "2 white LED moving heads (8-slot colour and gobo wheels), 2 RGB+UV PARs, 2 RGB derbies, red/green laser, 4 white+UV strobes. The manual names the wheel slots only 'Color 1-8' and 'Gobo 1-8', so the heads stay on slot 1; their strobe 000-009 is taken as open, as in QLC+."
+}

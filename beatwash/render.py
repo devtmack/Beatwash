@@ -66,7 +66,7 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
         common = min(r, g, b)
         r, g, b = r - common, g - common, b - common
         w = _clamp(w + common)
-    has_master = mode.has("intensity")
+    has_master = any(c.role == "intensity" and not _part_dimmer(mode, c) for c in mode.channels)
     level = _clamp(s.intensity)
     scale = 1.0 if has_master else level
     colors = {"red": r, "green": g, "blue": b, "white": w,
@@ -88,7 +88,7 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
         elif role in ("intensity_fine", "pan_fine", "tilt_fine"):
             out[i] = 0     # filled in below, once the coarse channel is known
         elif role == "color_wheel":
-            out[i] = ch.default if mixes else _wheel_value(ch, (r, g, b), w)
+            out[i] = ch.default if mixes and not _own_wheel(mode, ch) else _wheel_value(ch, (r, g, b), w)
         elif role in colors:
             v = colors[role]
             if role in ("cyan", "magenta", "yellow"):
@@ -109,9 +109,27 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
             out[i] = fine[ch.fine_of] & 0xFF
     if len(mode.pixels) > 1:
         _render_pixels(mode, s, out, pull_white)
-    if len(mode.pixels) > 1 or any(LASER_KEY.search(c.key) for c in mode.channels):
+    if len(mode.pixels) > 1 or any(LASER_KEY.search(c.key) or DERBY_KEY.search(c.key) or
+                                   STROBE_PATTERN_KEY.search(c.key) for c in mode.channels):
         _render_parts(mode, s, out)
     return bytes(out)
+
+
+PART_DIMMER_KEY = re.compile(r"spot|mover|moving head|\bheads?\b|beam|strobe (led|dimmer)|(white|uv) strobe|flash|laser", re.I)
+
+
+def _multipart(mode: Mode) -> bool:
+    """A GigBAR-style fixture: PARs beside derbies, a laser, strobe LEDs or spot heads."""
+    keys = [c.key for c in mode.channels]
+    return any(DERBY_KEY.search(k) or LASER_KEY.search(k) for k in keys) or (
+        any(re.search(r"\bpars?\b", k, re.I) for k in keys) and
+        any(re.search(r"spot|mover|moving head|beam|strobe led", k, re.I) for k in keys))
+
+
+def _part_dimmer(mode: Mode, ch: Channel) -> bool:
+    """The dimmer of one part of a multi-part fixture (a GigBAR's spot heads or strobe
+    LEDs), not a master: the other parts' colours still carry their own level."""
+    return bool(PART_DIMMER_KEY.search(ch.key)) and _multipart(mode)
 
 
 def _off_value(ch) -> int:
@@ -120,22 +138,133 @@ def _off_value(ch) -> int:
     return off.lo if off else 0
 
 
+# Parts of multi-part fixtures (GigBAR-style bars), found by channel name.
+DERBY_KEY = re.compile(r"derby|derbies|moon ?flower|kinta", re.I)
+STROBE_PATTERN_KEY = re.compile(r"strobes?\s*(pattern|program|control)", re.I)
+# Derbies have no dimmer: they light (and turn) only while the look is at least this bright.
+DERBY_ON = 0.15
+DERBY_TURN = 0.3        # where in the rotate range a lit derby turns: slow and steady
+_NAMED = {"red": (1, 0, 0), "green": (0, 1, 0), "blue": (0, 0, 1), "white": (1, 1, 1), "amber": (1, .75, 0)}
+_AUTO_WORDS = re.compile(r"auto|program|sound|chase|jump|random", re.I)
+
+
+def _text(r) -> str:
+    return f"{r.detail} {r.comment}"
+
+
+def _preset_rgb(r):
+    """The colour a colour-macro range shows, from its hex colours or its name."""
+    cols = [c for c in (_hex_rgb(h) for h in r.colors) if c is not None]
+    if not cols:
+        cols = [_NAMED[w] for w in re.findall(r"red|green|blue|white|amber", _text(r).lower())]
+    if not cols or r.kind not in ("ColorPreset", "Effect", "Generic") or _AUTO_WORDS.search(_text(r)):
+        return None
+    return tuple(sum(c[i] for c in cols) / len(cols) for i in range(3))
+
+
+def _derby_color_value(ch, rgb, white: float, lit: bool):
+    """A derby's colour macro channel: the preset nearest the look, or its blackout when dark."""
+    presets = [(r, c) for r in ch.ranges if (c := _preset_rgb(r)) is not None and max(c) > 0]
+    if len(presets) < 3:
+        return None                      # not a colour macro
+    if not lit or (max(rgb) <= 0 and white <= 0):
+        return _off_value(ch)
+    if white > 0.5 or max(rgb) <= 0:
+        rgb = (1.0, 1.0, 1.0)
+    peak = max(rgb)
+    want = tuple(c / peak for c in rgb)
+    best = min(presets, key=lambda rc: sum((a - b / max(rc[1])) ** 2 for a, b in zip(want, rc[1])))[0]
+    return (best.lo + best.hi) // 2
+
+
+def _rotation_value(ch, lit: bool):
+    """A derby motor: a slow turn while lit, stopped while dark."""
+    stop = [r for r in ch.ranges if re.search(r"stop|hold|no movement|no function", _text(r) + " " + r.start, re.I)
+            or r.kind == "NoFunction" or r.size <= 6]
+    turn = [r for r in ch.ranges if r not in stop and r.size > 20]
+    if not turn:
+        return None
+    if not lit:
+        return stop[0].lo if stop else 0
+    r = turn[0]
+    return int(round(r.lo + DERBY_TURN * (r.hi - r.lo)))
+
+
+def _pattern_value(ch, strobing: bool):
+    """A strobe panel's pattern channel. Returns (value, panel may light). Never a built-in
+    auto program (it would strobe outside Beatwash's limits): a steady "all on" range, or
+    the manual strobe range while the look asks to strobe; otherwise the panel stays dark."""
+    def is_auto(r):
+        return r.kind in ("Effect", "Generic") and _AUTO_WORDS.search(_text(r)) or \
+            re.search(r"program|auto", _text(r), re.I)
+    steady = next((r for r in ch.ranges if re.search(r"all on|steady", _text(r), re.I)), None)
+    manual = next((r for r in ch.ranges if r.kind == "ShutterStrobe" and r.detail.lower() not in ("open", "closed")
+                   and not re.search(r"blackout|no function|all on", _text(r), re.I) and not is_auto(r) and not re.search(r"sound", _text(r), re.I) and r.size >= 10), None)
+    dark = next((r for r in ch.ranges if re.search(r"blackout|no function|closed", _text(r), re.I)
+                 or r.kind == "NoFunction" or r.detail.lower() == "closed"), None)
+    if strobing and manual is not None:
+        return manual.lo, True
+    if steady is not None:
+        return steady.lo, True
+    # No dark range (a GigBAR 2): rest on the manual strobe range with the panel's dimmer at
+    # 0, never on a built-in program.
+    rest = dark or manual
+    return (rest.lo if rest else 0), False
+
+
+def _dual_panel_value(ch, v: float, hz: float):
+    """A strobe panel channel that is a dimmer at the bottom and a strobe speed above
+    ("000-054 dimmer, 055-255 strobe"). Never lets a bright look spill into the strobe."""
+    dim = next((r for r in ch.ranges if r.kind in ("Intensity", "ColorIntensity", "Generic") and r.lo == 0), None)
+    if dim is None or dim.hi >= 250:
+        return None
+    if hz > 0 and v > 0:
+        return _strobe_value(ch, hz)
+    top = max((r.hi for r in ch.ranges if r.kind in ("Intensity", "ColorIntensity", "Generic") and r.lo <= dim.hi + 1),
+              default=dim.hi)
+    return int(round(_clamp(v) * min(top, dim.hi)))
+
+
 def _render_parts(mode: Mode, s: LightState, out: bytearray) -> None:
-    """Multi-part fixtures (GigBAR-style bars): a built-in laser is always held off, and a
-    strobe panel lights only with the white (or UV) in the look, at the fixture's level."""
+    """Multi-part fixtures (GigBAR-style bars): a built-in laser is always held off, a
+    strobe panel lights only with the white (or UV) in the look, at the fixture's level and
+    never through a built-in strobe program, and derbies with a colour macro channel show
+    the preset nearest the look and turn slowly while lit."""
     level = _clamp(s.intensity)
     white = _clamp(_clamp(s.white) + min(_clamp(c) for c in s.color)) if level > 0 else 0.0
+    strobing = s.strobe_hz > 0 and level > 0
+    lit = level >= DERBY_ON
+    panel_ok = True
     for i, ch in enumerate(mode.channels):
-        if LASER_KEY.search(ch.key):
+        if STROBE_PATTERN_KEY.search(ch.key) and not LASER_KEY.search(ch.key):
+            out[i], ok = _pattern_value(ch, strobing)
+            panel_ok = panel_ok and ok
+    for i, ch in enumerate(mode.channels):
+        key = ch.key
+        if LASER_KEY.search(key):
             out[i] = _off_value(ch)
-        elif STROBE_PANEL_KEY.search(ch.key) and ch.role in ("intensity", "white", "uv"):
-            v = _clamp(s.uv) if re.search(r"\buv\b", ch.key, re.I) else white
-            out[i] = _byte(v * level)
+        elif STROBE_PATTERN_KEY.search(key):
+            continue
+        elif STROBE_PANEL_KEY.search(key) and not DERBY_KEY.search(key) and ch.role in ("intensity", "white", "uv", "strobe") \
+                and not re.search(r"\bpar|spot|beam|ring|strip|wash", key, re.I):
+            v = _clamp(s.uv) if re.search(r"\buv\b", key, re.I) else white
+            v = v * level if panel_ok else 0.0
+            dual = _dual_panel_value(ch, v, s.strobe_hz if panel_ok else 0.0)
+            if dual is not None:
+                out[i] = dual
+            elif ch.role != "strobe":
+                out[i] = _byte(v)
+        elif DERBY_KEY.search(key) and ch.role in ("program", "generic", "program_speed"):
+            val = _derby_color_value(ch, s.color, _clamp(s.white), lit)
+            if val is None:
+                val = _rotation_value(ch, lit and max(s.color) > 0)
+            if val is not None:
+                out[i] = val
 
 
 def _render_pixels(mode, state, out, pull_white):
     local_dimmers = {p.slots["intensity"] for p in mode.pixels if "intensity" in p.slots}
-    global_dimmer = any(ch.role == "intensity" and i not in local_dimmers
+    global_dimmer = any(ch.role == "intensity" and i not in local_dimmers and not _part_dimmer(mode, ch)
                         for i, ch in enumerate(mode.channels))
     fine_slots = {ch.fine_of: i for i, ch in enumerate(mode.channels) if ch.role == "intensity_fine"}
     level = _clamp(state.intensity)
@@ -185,6 +314,15 @@ def _hex_rgb(h: str):
         return None
 
 
+def _own_wheel(mode: Mode, ch: Channel) -> bool:
+    """A colour wheel on a head with no colour mixing of its own (a GigBAR's spot heads),
+    beside other parts that do mix: the wheel still follows the look."""
+    if not ch.pixel and not re.search(r"spot|head|mover|beam", ch.key, re.I):
+        return False
+    same = [c for c in mode.channels if c.pixel == ch.pixel] if ch.pixel else []
+    return not any(c.role in ("red", "green", "blue") for c in same)
+
+
 def _wheel_value(ch: Channel, rgb, white: float) -> int:
     """Pick the color wheel slot closest to the wanted color (open/white for pastels)."""
     if white > 0.5 or max(rgb) <= 0:
@@ -210,11 +348,11 @@ def _strobe_value(ch, hz: float) -> int:
     open_range = ch.value_for("ShutterStrobe", "Open")
     if hz <= 0:
         return open_range[0] if open_range else ch.default
-    strobe = ch.value_for("ShutterStrobe", "Strobe")
+    strobe = ch.value_for("ShutterStrobe", "Strobe") or ch.value_for("StrobeSpeed")
     if not strobe:
         return open_range[0] if open_range else ch.default
     lo, hi = strobe
-    rng = next((r for r in ch.ranges if r.lo == lo and r.kind == "ShutterStrobe"), None)
+    rng = next((r for r in ch.ranges if r.lo == lo and r.kind in ("ShutterStrobe", "StrobeSpeed")), None)
     a, b = (hz_of(rng.start), hz_of(rng.end)) if rng else (None, None)
     if a is not None and b is not None and a != b:     # the profile states real speeds
         t = _clamp((hz - a) / (b - a))

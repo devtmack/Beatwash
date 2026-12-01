@@ -11,3 +11,6 @@ capability types).
 - **QLC+ fixture definitions**, https://github.com/mcallegari/qlcplus (`resources/fixtures`)
   Apache License 2.0, Copyright (c) Massimo Callegari, Heikki Junnila and contributors.
   Full text: `LICENSE-QLCPLUS.txt`. Converted (modified) from the original `.qxf` files.
+
+`extra/` holds Beatwash's own profiles (GPL-3.0-or-later), written from the
+manufacturers' published DMX charts for fixtures the libraries lack or get wrong.
