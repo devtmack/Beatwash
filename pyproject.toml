@@ -26,6 +26,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "httpx>=0.27"]
+# Lint and type checks (CI's lint job); pinned so a new release can't fail a PR by itself.
+lint = ["ruff==0.16.9", "mypy==2.3.1"]
 # Screenshots for UI review (tools/screenshots.py). Kept out of [dev] so CI stays lean.
 screenshots = ["playwright>=1.47"]
 link = ["aalink>=0.1"]         # Ableton Link output from the rekordbox reader (GPL-3.0)
