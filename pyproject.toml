@@ -12,6 +12,7 @@ requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.110",
   "uvicorn>=0.29",
+  "websockets>=12",            # uvicorn needs it for the /ws frame stream; plain uvicorn has none
   "pyserial>=3.5",
   "numpy>=1.26",
   "sounddevice>=0.4.6",
