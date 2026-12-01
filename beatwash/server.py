@@ -53,12 +53,14 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def engine_info():
         if engine is None:
             return None
-        from .engine import ENERGY_MODES, LOOKS
+        from .engine import ENERGY_MODES, KEY_LOOK, LOOKS, SPEEDS
         from .engine.audio import AudioInput
         from .engine.effects import LIBRARY
         return {
             "settings": vars(engine.settings),
             "looks": LOOKS,
+            "key_look": KEY_LOOK,
+            "speeds": list(SPEEDS),
             "energy_modes": list(ENERGY_MODES),
             "music_sources": {k: v.describe() for k, v in engine.music_sources.items()},
             "audio_devices": AudioInput.devices(),
@@ -191,17 +193,21 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def set_engine(data: dict = Body(...)):
         if engine is None:
             raise HTTPException(400, "The live engine isn't running")
-        from .engine import ENERGY_MODES, LOOKS
+        from .engine import ENERGY_MODES, KEY_LOOK, LOOKS, SPEEDS
         st = engine.settings
         if "look" in data:
-            if data["look"] not in LOOKS:
+            if data["look"] not in LOOKS and data["look"] != KEY_LOOK:
                 raise HTTPException(400, f"Unknown look {data['look']!r}")
             st.look = data["look"]
         if "energy" in data:
             if data["energy"] not in ENERGY_MODES:
                 raise HTTPException(400, f"Unknown energy mode {data['energy']!r}")
             st.energy = data["energy"]
-        for k in ("hold", "strobe", "blackout"):
+        if "speed" in data:
+            if float(data["speed"]) not in SPEEDS:
+                raise HTTPException(400, f"Speed must be one of {list(SPEEDS)}")
+            st.speed = float(data["speed"])
+        for k in ("hold", "strobe", "blackout", "flash", "fills"):
             if k in data:
                 setattr(st, k, bool(data[k]))
         if "music" in data:

@@ -295,6 +295,8 @@ class XdjLink(MusicSource):
                     part.replace(ext)
             structure = read_structure(ext)
             phrases = to_phrases(structure) if structure else []
+            if structure:
+                info.mood = structure.mood
             self._info[key] = (info, phrases)
             log.info("Track %r: %d phrases", info.title, len(phrases))
         except Exception as e:

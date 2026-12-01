@@ -17,7 +17,8 @@ from typing import Dict, List, Optional
 
 from ..render import LightState
 from ..show import Source
-from .effects import Ctx, Layer, apply_layers, hex_rgb
+from .effects import Ctx, Layer, apply_layers, hex_rgb, strobe_active
+from .keys import key_palette
 from .music import MusicSource, MusicState
 from ..safety import StrobeGuard, max_per_beat
 
@@ -33,6 +34,8 @@ LOOKS: Dict[str, List[str]] = {
     "Neon": ["#ff2bd6", "#7a2bff", "#2bffea"],
     "Warm white": ["#fff1dc", "#ffd9a8", "#fff1dc"],
 }
+KEY_LOOK = "From the key"       # palette follows the playing track's key (Camelot wheel)
+SPEEDS = (0.5, 1.0, 2.0)
 ENERGY_MODES = ("auto", "chill", "groove", "peak")
 
 L = Layer
@@ -50,6 +53,7 @@ RECIPES: Dict[str, List[List[Layer]]] = {
         [L("wash", {"bars": 2}), L("wave", {"pattern": "center_out", "bars": 1}), L("pulse", {"depth": 0.3})],
         [L("split", {"bars": 2}), L("chase", {"pattern": "ping_pong", "beats": 0.5, "floor": 0.25})],
         [L("rainbow", {"bars": 4}), L("pulse", {"depth": 0.5})],
+        [L("spread", {"beats": 8}), L("punch", {"floor": 0.4})],
     ],
     "build": [
         [L("cycle", {"beats": 4}), L("chase", {"pattern": "left_to_right", "beats": 1, "floor": 0.1}),
@@ -66,6 +70,7 @@ RECIPES: Dict[str, List[List[Layer]]] = {
         [L("cycle", {"beats": 2}), L("chase", {"pattern": "center_out", "beats": 0.5, "floor": 0.2})],
         [L("rainbow", {"bars": 1}), L("chase", {"pattern": "ping_pong", "beats": 0.25, "floor": 0.3})],
         [L("split", {"bars": 1}), L("pulse", {"every": 0.5, "depth": 0.6})],
+        [L("cycle", {"beats": 4}), L("punch", {"floor": 0.25}), L("odd_even", {"beats": 2, "low": 0.5})],
     ],
     "break": [
         [L("snap"), L("wash", {"bars": 4}), L("wave", {"pattern": "center_out", "bars": 4}),
@@ -81,9 +86,13 @@ RECIPES: Dict[str, List[List[Layer]]] = {
         [L("wash", {"bars": 8}), L("breathe", {"bars": 4, "depth": 0.5})],
     ],
 }
+# Laid over the running scene during a rekordbox drum fill. Into a drop it gets harder.
+FILL = [L("chase", {"pattern": "random", "beats": 0.25, "floor": 0.3, "tail": 0.0})]
+FILL_INTO_DROP = [L("chase", {"pattern": "left_to_right", "beats": 0.25, "floor": 0.2}),
+                  L("strobe", {"per_beat": 2})]
 # Higher energy modes reach for strobes in drops; chill leaves them out.
 PEAK_EXTRAS: Dict[str, List[Layer]] = {
-    "drop": [L("random_strobe", {"per_beat": 2, "density": 0.6})],
+    "drop": [L("random_strobe", {"per_beat": 2, "density": 0.6, "for_beats": 16})],   # first 4 bars of a drop
 }
 
 
@@ -103,10 +112,13 @@ class Settings:
     hold: bool = False
     strobe: bool = False
     blackout: bool = False
+    flash: bool = False       # momentary: everything full white while held
+    speed: float = 1.0        # 0.5 half time, 1 normal, 2 double time
     music: str = "auto"       # auto | audio | xdj | sim | file
+    fills: bool = True        # react to rekordbox drum fills
 
-    # Only the choices that should survive a restart. hold/strobe/blackout are momentary.
-    SAVED = ("look", "energy", "music")
+    # Only the choices that should survive a restart. hold/strobe/blackout/flash are momentary.
+    SAVED = ("look", "energy", "music", "fills")
 
     def save(self, path) -> None:
         from pathlib import Path
@@ -123,12 +135,14 @@ class Settings:
             data = json.loads(Path(path).read_text())
         except (OSError, ValueError):
             return st
-        if data.get("look") in LOOKS:
+        if data.get("look") in LOOKS or data.get("look") == KEY_LOOK:
             st.look = data["look"]
         if data.get("energy") in ENERGY_MODES:
             st.energy = data["energy"]
         if isinstance(data.get("music"), str):
             st.music = data["music"]
+        if isinstance(data.get("fills"), bool):
+            st.fills = data["fills"]
         return st
 
 
@@ -142,6 +156,7 @@ class LiveEngine(Source):
         self.settings = settings or (Settings.load(settings_path) if settings_path else Settings())
         self.guard = StrobeGuard()
         self.strobe_allowed = True
+        self._flash_since = 0.0
         self.rng = random.Random(seed)
         self.scene: Optional[Scene] = None
         self.music = MusicState()
@@ -158,6 +173,29 @@ class LiveEngine(Source):
 
     # ------------------------------------------------------------------ music
     def pick_music(self, now: float) -> MusicState:
+        m = self._pick_music(now)
+        self._blend_audio(m, now)
+        return m
+
+    def _blend_audio(self, m: MusicState, now: float) -> None:
+        """With the XDJ (or a file) setting the beat and structure, let a live sound input add
+        the real punch: loudness and kick come from what the room is actually hearing."""
+        if self.active_music == "audio" or not m.playing:
+            return
+        src = self.music_sources.get("audio")
+        if src is None:
+            return
+        try:
+            a = src.state(now)
+        except Exception:
+            return
+        if not a.playing:
+            return
+        m.live_audio = True
+        m.energy = 0.5 * m.energy + 0.5 * a.energy
+        m.kick = a.kick
+
+    def _pick_music(self, now: float) -> MusicState:
         want = self.settings.music
         order = [want] if want != "auto" else ["xdj", "audio", "file", "sim"]
         fallback = None
@@ -185,7 +223,9 @@ class LiveEngine(Source):
         self._last_recipe[section] = i
         layers = list(options[i])
         mode = self.settings.energy
-        if mode == "peak" or (mode == "auto" and self.music.energy > 0.85):
+        mood = self.music.track.mood if self.music.playing else ""
+        # rekordbox's mid/low mood tracks (vocal, deeper) don't get the peak extras in auto.
+        if mode == "peak" or (mode == "auto" and self.music.energy > 0.85 and mood in ("", "high")):
             layers += PEAK_EXTRAS.get(section, [])
         if mode == "chill":
             layers = [ly for ly in layers if ly.effect not in ("strobe_ramp", "random_strobe", "strobe")]
@@ -215,20 +255,26 @@ class LiveEngine(Source):
             n = len(order)
             if not n or self.scene is None:
                 return {}
-            palette = [hex_rgb(h) for h in LOOKS.get(self.settings.look, LOOKS["Deep ocean"])]
+            palette = self.palette(m)
             if not m.playing:   # idle: keep time ourselves so the slow wash still moves
                 m = MusicState(beat=now * 0.5, bpm=30)
-            ctx = Ctx(n=n, xs=[f.x for f in order], groups=[f.groups for f in order], music=m,
+            fx_music = m
+            speed = self.settings.speed if self.settings.speed in SPEEDS else 1.0
+            if speed != 1.0:
+                # Effects see a faster or slower beat clock; scene boundaries stay on the real one.
+                fx_music = MusicState(**{**vars(m), "beat": self.scene.beat0 + (m.beat - self.scene.beat0) * speed,
+                                         "bpm": m.bpm * speed})
+            ctx = Ctx(n=n, xs=[f.x for f in order], groups=[f.groups for f in order], music=fx_music,
                       palette=palette, seed=self.scene.seed, beat0=self.scene.beat0)
             # Strobe safety: cap how long the room strobes, and let go of a stuck button.
             if self.guard.manual_expired(now, self.settings.strobe):
                 self.settings.strobe = False
+            layers = list(self.scene.layers) + self._fill_layers(m, section)
             strobing = self.settings.strobe or any(
-                ly.effect in STROBE_EFFECTS and (ly.effect != "strobe_ramp" or m.section_progress >= 0.75)
-                for ly in self.scene.layers)
+                ly.effect in STROBE_EFFECTS and strobe_active(ly, ctx) for ly in layers)
             self.strobe_allowed = self.guard.tick(now, strobing)
-            layers = self.scene.layers if self.strobe_allowed else \
-                [ly for ly in self.scene.layers if ly.effect not in STROBE_EFFECTS]
+            if not self.strobe_allowed:
+                layers = [ly for ly in layers if ly.effect not in STROBE_EFFECTS]
             colors, levels = apply_layers(ctx, layers)
 
             # Drop hit: a white flash on the first beat of a drop.
@@ -248,6 +294,15 @@ class LiveEngine(Source):
                     st.amber = 0.4 * st.intensity
                 out[f.id] = st
 
+            if self.settings.flash:
+                self._flash_since = self._flash_since or now
+                if now - self._flash_since > 5.0:      # a held flash is a hit, not a state
+                    self.settings.flash = False
+            else:
+                self._flash_since = 0.0
+            if self.settings.flash:
+                for st in out.values():
+                    st.color, st.intensity, st.uv, st.amber = (1.0, 1.0, 1.0), 1.0, 0.0, 0.0
             if self.settings.strobe and self.strobe_allowed:
                 on = (m.beat * max_per_beat(m.bpm, 4) if m.bpm else now * 8) % 1.0 < 0.35
                 for st in out.values():
@@ -256,6 +311,21 @@ class LiveEngine(Source):
                 for st in out.values():
                     st.intensity = 0.0
             return out
+
+    def palette(self, m: MusicState):
+        if self.settings.look == KEY_LOOK:
+            pal = key_palette(m.track.key) if m.playing else None
+            if pal:
+                return pal
+            return [hex_rgb(h) for h in LOOKS["Deep ocean"]]
+        return [hex_rgb(h) for h in LOOKS.get(self.settings.look, LOOKS["Deep ocean"])]
+
+    def _fill_layers(self, m: MusicState, section: str) -> List[Layer]:
+        if not (self.settings.fills and m.playing and m.in_fill) or self.settings.hold:
+            return []
+        if section == "build" or self.settings.energy == "chill":
+            return []           # builds already climb; chill stays calm
+        return FILL_INTO_DROP if m.next_section == "drop" else FILL
 
     def describe(self) -> dict:
         m = self.music
@@ -267,6 +337,7 @@ class LiveEngine(Source):
             "music_sources": {k: v.describe() for k, v in self.music_sources.items()},
             "scene": {"section": s.section, "layers": [ly.describe() for ly in s.layers], "accent": s.accent,
                       "since_beat": s.beat0} if s else None,
+            "palette": ["#%02x%02x%02x" % tuple(int(round(c * 255)) for c in rgb) for rgb in self.palette(m)],
             "settings": vars(self.settings),
             "safety": self.guard.describe(time.monotonic()),
         }

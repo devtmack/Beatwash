@@ -659,6 +659,18 @@
       b.onclick = function () { postEngine({look: k}); };
       lk.appendChild(b);
     });
+    var kb = el("button", {"class": "look", "data-look": E.key_look, id: "keylook", title: "Colors follow the playing track's key, so harmonic mixes drift to neighbouring colors"});
+    var kchips = el("span", {"class": "chips"});
+    for (var q = 0; q < 3; q++) kchips.appendChild(el("i"));
+    kb.appendChild(kchips); kb.appendChild(el("span", null, E.key_look));
+    kb.onclick = function () { postEngine({look: E.key_look}); };
+    lk.appendChild(kb);
+    var sp = $("speed"); sp.textContent = "";
+    E.speeds.forEach(function (v) {
+      var b = el("button", {"data-speed": String(v)}, {0.5: "Half time", 1: "Normal", 2: "Double time"}[v] || v + "x");
+      b.onclick = function () { postEngine({speed: v}); };
+      sp.appendChild(b);
+    });
     var en = $("energy"); en.textContent = "";
     E.energy_modes.forEach(function (k) {
       var b = el("button", {"data-energy": k}, k);
@@ -682,6 +694,7 @@
     var st = S.engine.settings;
     document.querySelectorAll(".look").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.look === st.look)); });
     document.querySelectorAll("#energy button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.energy === st.energy)); });
+    document.querySelectorAll("#speed button").forEach(function (b) { b.setAttribute("aria-pressed", String(parseFloat(b.dataset.speed) === st.speed)); });
     $("hold").setAttribute("aria-pressed", String(st.hold));
     $("black").setAttribute("aria-pressed", String(st.blackout));
     $("musicsel").value = st.music;
@@ -689,6 +702,16 @@
   $("hold").onclick = function () { postEngine({hold: !S.engine.settings.hold}); };
   $("black").onclick = function () { postEngine({blackout: !S.engine.settings.blackout}); };
   $("newscene").onclick = function () { postEngine({next_scene: true}); };
+  // Momentary buttons: on while pressed (mouse, touch or keyboard).
+  function momentary(btn, key) {
+    function on(e) { if (e) e.preventDefault(); btn.setAttribute("aria-pressed", "true"); var d = {}; d[key] = true; postEngine(d); }
+    function off() { if (btn.getAttribute("aria-pressed") === "true") { btn.setAttribute("aria-pressed", "false"); var d = {}; d[key] = false; postEngine(d); } }
+    btn.addEventListener("pointerdown", on);
+    ["pointerup", "pointerleave", "pointercancel"].forEach(function (ev) { btn.addEventListener(ev, off); });
+    btn.addEventListener("keydown", function (e) { if ((e.key === " " || e.key === "Enter") && !e.repeat) on(e); });
+    btn.addEventListener("keyup", off);
+  }
+  momentary($("flash"), "flash");
   var strobeBtn = $("strobe");
   function strobeOn(e) { if (e) e.preventDefault(); strobeBtn.setAttribute("aria-pressed", "true"); postEngine({strobe: true}); }
   function strobeOff() { if (strobeBtn.getAttribute("aria-pressed") === "true") { strobeBtn.setAttribute("aria-pressed", "false"); postEngine({strobe: false}); } }
@@ -708,7 +731,7 @@
     }
     var m = src.music, playing = m.playing;
     $("t-title").textContent = playing ? (m.track.title || "Unknown track") : "Waiting for music";
-    $("t-artist").textContent = playing ? [m.track.artist, m.track.deck ? "deck " + m.track.deck : ""].filter(Boolean).join(" · ") : "Playing a slow idle look until music starts";
+    $("t-artist").textContent = playing ? [m.track.artist, m.track.deck ? "deck " + m.track.deck : "", m.track.mood ? m.track.mood + " mood" : ""].filter(Boolean).join(" · ") : "Playing a slow idle look until music starts";
     $("t-bpm").textContent = m.bpm ? m.bpm.toFixed(1) : "–";
     $("t-key").textContent = m.track.key || "–";
     $("t-sec").textContent = playing ? (SECTION_NAMES[m.section] || m.section) : "Idle";
@@ -717,7 +740,11 @@
     document.querySelectorAll(".beatrow i").forEach(function (e, i) { e.classList.toggle("on", playing && i === m.beat_in_bar); });
     $("t-pos").textContent = playing ? "Bar " + (m.bar + 1) + "." + (m.beat_in_bar + 1) : "";
     var srcName = {xdj: "XDJ-XZ", audio: "sound input", file: "music file", sim: "simulated track", none: "nothing"}[src.music_source] || src.music_source;
-    $("t-src").textContent = "Following " + srcName + (m.source === "audio" || m.source === "file" ? (m.confidence > 0.6 ? ", locked" : ", finding the beat") : "");
+    $("t-src").textContent = (m.in_fill && playing ? "Fill · " : "") + "Following " + srcName + (m.live_audio ? " + sound input" : "") + (m.source === "audio" || m.source === "file" ? (m.confidence > 0.6 ? ", locked" : ", finding the beat") : "");
+    if (src.palette) {
+      var kc = document.querySelectorAll("#keylook .chips i");
+      src.palette.forEach(function (c, i) { if (kc[i]) kc[i].style.background = c; });
+    }
     // timeline
     var tl = $("timeline"), key = m.phrases.map(function (p) { return p.section + p.start_beat; }).join(",");
     if (key !== timelineKey) {
@@ -763,7 +790,7 @@
     // Pick up changes made from another screen (phone and laptop both open).
     if (S && S.engine) {
       var mine = S.engine.settings, theirs = src.settings, changed = false;
-      ["look", "energy", "hold", "blackout", "music"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
+      ["look", "energy", "hold", "blackout", "music", "speed"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
       if (changed) renderEngineSettings();
     }
     $("scenesub").textContent = src.settings.hold ? "Held" : (sc ? (SECTION_NAMES[sc.section] || sc.section) + " scene, picked by the engine" : "");

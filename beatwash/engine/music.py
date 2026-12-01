@@ -18,6 +18,7 @@ class TrackInfo:
     artist: str = ""
     key: str = ""
     deck: str = ""
+    mood: str = ""          # rekordbox track mood: high | mid | low ("" = unknown)
 
 
 @dataclass
@@ -25,6 +26,7 @@ class Phrase:
     section: str       # one of SECTIONS
     start_beat: float  # beat number where it starts
     beats: float       # length in beats
+    fill_start: Optional[float] = None   # beat where rekordbox marks a drum fill into the next phrase
 
 
 @dataclass
@@ -43,6 +45,8 @@ class MusicState:
     beats_to_next: Optional[float] = None
     beats_to_drop: Optional[float] = None
     confidence: float = 0.0     # how sure the source is about tempo and phase
+    in_fill: bool = False       # inside a drum fill leading into the next phrase
+    live_audio: bool = False    # energy and kick come from the live sound input
     track: TrackInfo = field(default_factory=TrackInfo)
     phrases: List[Phrase] = field(default_factory=list)
 
@@ -102,6 +106,7 @@ def place_in_phrases(m: MusicState) -> None:
         m.beats_to_next = nxt.start_beat - m.beat
     else:
         m.next_section, m.beats_to_next = "", None
+    m.in_fill = p.fill_start is not None and m.beat >= p.fill_start
     m.beats_to_drop = None
     if p.section != "drop":
         for q in m.phrases[cur + 1:]:
@@ -139,11 +144,12 @@ class SimMusic(MusicSource):
                  key: str = "8A", t0: Optional[float] = None) -> None:
         self.bpm = bpm
         self.t0 = time.monotonic() if t0 is None else t0
-        self.track = TrackInfo(title, artist, key, "sim")
+        self.track = TrackInfo(title, artist, key, "sim", mood="high")
         self.phrases: List[Phrase] = []
         b = 0.0
-        for section, bars in self.LAYOUT:
-            self.phrases.append(Phrase(section, b, bars * 4.0))
+        for i, (section, bars) in enumerate(self.LAYOUT):
+            fill = b + bars * 4.0 - 4 if i + 1 < len(self.LAYOUT) else None
+            self.phrases.append(Phrase(section, b, bars * 4.0, fill))
             b += bars * 4.0
         self.length = b
 
