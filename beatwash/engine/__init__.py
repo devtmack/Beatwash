@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Dict, Optional
 
-from .core import ENERGY_MODES, LOOKS, LiveEngine, Settings
+from .core import ENERGY_MODES, KEY_LOOK, LOOKS, SPEEDS, LiveEngine, Settings
 from .music import MusicSource, SimMusic
 
 _engine: Optional[LiveEngine] = None
@@ -27,4 +27,4 @@ def current() -> Optional[LiveEngine]:
     return _engine
 
 
-__all__ = ["LiveEngine", "Settings", "LOOKS", "ENERGY_MODES", "SimMusic", "build_engine", "sources", "current"]
+__all__ = ["LiveEngine", "Settings", "LOOKS", "KEY_LOOK", "SPEEDS", "ENERGY_MODES", "SimMusic", "build_engine", "sources", "current"]

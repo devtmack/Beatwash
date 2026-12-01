@@ -32,8 +32,10 @@ TRACKS = [
 def write_track(folder: Path, mood: str, layout: List[Tuple[int, int]]) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     phrases, beat = [], 1
-    for bars, kind in layout:
-        phrases.append((beat, kind))
+    for i, (bars, kind) in enumerate(layout):
+        # rekordbox marks a one-bar drum fill at the end of most phrases; leave the last one bare
+        fill = beat + bars * 4 - 4 if i + 1 < len(layout) else 0
+        phrases.append((beat, kind, fill))
         beat += bars * 4
     path = folder / "ANLZ0000.EXT"
     path.write_bytes(build_anlz([build_pssi(mood, beat, phrases, masked=True)]))
@@ -56,7 +58,7 @@ class XdjSim(MusicSource):
             s = read_structure(ext)
             phrases = to_phrases(s)
             length = phrases[-1].start_beat + phrases[-1].beats
-            self.tracks.append((TrackInfo(title, artist, key), bpm, phrases, length))
+            self.tracks.append((TrackInfo(title, artist, key, mood=s.mood), bpm, phrases, length))
         self.follower = DeckFollower()
         self.drop_link_every = drop_link_every
         self.status = "Simulated XDJ-XZ"
