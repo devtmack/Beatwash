@@ -348,7 +348,9 @@ def test_blackout_and_master_apply_to_cues(tmp_path):
     stack(ce, 1, "a")
     ce.go(1, now=0.0)
     eng.settings.blackout = True
-    assert at(show, 1.0).intensity == 0.0
+    frames = show.compute(now=1.0)
+    assert show.states.get("par-1") is None or show.states["par-1"].intensity == 0.0
+    assert not any(any(f) for f in frames.values())
     eng.settings.blackout = False
     show.master = 0.0
     assert not any(show.compute(now=1.0)[1])
