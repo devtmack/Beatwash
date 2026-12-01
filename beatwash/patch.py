@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .fixtures import Mode, ProfileLibrary
+from .outputs.routing import parse_routing
 
 UNIVERSE_SIZE = 512
 
@@ -78,10 +79,12 @@ def _fixture_from_dict(d: dict) -> PatchedFixture:
 
 class Patch:
     def __init__(self, fixtures: Optional[List[PatchedFixture]] = None, name: str = "Default show",
-                 stage: Optional[dict] = None):
+                 stage: Optional[dict] = None, output_routing: Optional[dict] = None):
         self.name = name
         self.fixtures: List[PatchedFixture] = list(fixtures or [])
         self.stage = clean_stage(stage)
+        self.output_routing = (None if output_routing is None else
+                               {"routes": [route.to_dict() for route in parse_routing(output_routing)]})
 
     # ---------------------------------------------------------------- ordering
     def ordered(self, group: Optional[str] = None) -> List[PatchedFixture]:
@@ -171,12 +174,15 @@ class Patch:
 
     # ---------------------------------------------------------------- files
     def to_dict(self) -> dict:
-        return {"name": self.name, "stage": dict(self.stage), "fixtures": [asdict(f) for f in self.fixtures]}
+        out = {"name": self.name, "stage": dict(self.stage), "fixtures": [asdict(f) for f in self.fixtures]}
+        if self.output_routing is not None:
+            out["output_routing"] = {"routes": [dict(route) for route in self.output_routing["routes"]]}
+        return out
 
     @classmethod
     def from_dict(cls, data: dict) -> "Patch":
         fixtures = [_fixture_from_dict(f) for f in data.get("fixtures", [])]
-        return cls(fixtures, data.get("name", "Show"), data.get("stage"))
+        return cls(fixtures, data.get("name", "Show"), data.get("stage"), data.get("output_routing"))
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)

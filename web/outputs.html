@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DMX outputs · Beatwash</title>
+  <link rel="icon" href="/web/icon.svg">
+  <link rel="stylesheet" href="/web/tokens.css">
+  <link rel="stylesheet" href="/web/outputs.css">
+  <script src="/web/outputs.js" defer></script>
+</head>
+<body class="bw">
+  <main class="bw-screen">
+    <h1 class="bw-titlebar">DMX outputs</h1>
+    <div class="output-panel">
+      <nav class="output-keys" aria-label="Show controls">
+        <a class="bw-key lo small" href="/#patch">Back to Patch</a>
+        <button class="bw-key kill small" id="output-kill" type="button">Kill</button>
+      </nav>
+      <p id="output-message" class="bw-banner" role="status" aria-live="polite">Reading outputs…</p>
+      <section class="bw-panel">
+        <h2>Routing</h2>
+        <form id="route-form">
+          <p id="route-mode"></p>
+          <div id="route-list"></div>
+          <div class="output-keys">
+            <button class="bw-key lo small" type="button" id="add-route" disabled>Add route</button>
+            <button class="bw-key small" id="save-routes" disabled>Save routes</button>
+            <button class="bw-key lo small" type="button" id="automatic-routes" disabled>Use automatic USB</button>
+          </div>
+        </form>
+      </section>
+      <section class="bw-panel">
+        <h2>Art-Net nodes</h2>
+        <button class="bw-key lo small" id="discover-nodes" type="button">Discover nodes</button>
+        <p id="node-status"></p>
+        <ul class="bw-list" id="node-list"></ul>
+        <datalist id="node-addresses"></datalist>
+        <datalist id="show-universes"></datalist>
+        <datalist id="serial-ports"></datalist>
+      </section>
+      <section class="bw-panel">
+        <h2>Output status</h2>
+        <div class="output-table">
+          <table class="bw-table">
+            <thead><tr><th>Show universe</th><th>Destination</th><th>Packets/s</th><th>Status</th></tr></thead>
+            <tbody id="route-status"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </main>
+  <template id="route-template">
+    <fieldset class="output-route">
+      <legend class="bw-caption">Route</legend>
+      <label class="bw-caption">Show universe
+        <input class="bw-input" name="universe" type="number" min="1" max="63999" list="show-universes" required>
+      </label>
+      <label class="bw-caption">Output
+        <select class="bw-select" name="kind">
+          <option value="usb-dmx">USB DMX</option>
+          <option value="art-net">Art-Net</option>
+          <option value="sacn">sACN</option>
+        </select>
+      </label>
+      <label class="bw-caption" data-kind="usb-dmx">Serial port (blank for auto)
+        <input class="bw-input" name="port" list="serial-ports">
+      </label>
+      <label class="bw-caption" data-kind="art-net sacn"><span data-label="target">Destination universe</span>
+        <input class="bw-input" name="target" type="number">
+      </label>
+      <label class="bw-caption" data-kind="art-net sacn"><span data-label="host">Node IPv4 address</span>
+        <input class="bw-input" name="host" list="node-addresses">
+      </label>
+      <label class="bw-caption" data-kind="sacn">Priority
+        <input class="bw-input" name="priority" type="number" min="0" max="200">
+      </label>
+      <label class="bw-caption" data-kind="sacn">Source name
+        <input class="bw-input" name="source_name" maxlength="63">
+      </label>
+      <button class="bw-key lo small" type="button" data-remove>Remove route</button>
+    </fieldset>
+  </template>
+</body>
+</html>

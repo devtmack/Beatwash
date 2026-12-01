@@ -136,7 +136,8 @@ def test_opendmx_writes_start_code_and_frame():
     out.start()
     time.sleep(0.1)
     out.stop()
-    assert written and written[-1][:4] == b"\x00\x01\x02\x03" and len(written[-1]) == 513
+    assert b"\x00\x01\x02\x03" + bytes(509) in written
+    assert written[-1] == bytes(513)
 
 
 def test_opendmx_reports_missing_cable():

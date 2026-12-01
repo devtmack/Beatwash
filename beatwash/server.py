@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import threading
 from pathlib import Path
 from typing import List, Optional
 
@@ -50,6 +51,8 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     catalog = catalog or Catalog()
     hub = ConsoleHub(engine)
     app.state.console = hub
+    routing_lock = threading.Lock()
+    routing = show.routing
     sources = {"idle": Idle, "test": TestPattern}
     sources.update(extra_sources or {})
 
@@ -61,7 +64,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             "issues": [vars(i) for i in show.patch.validate(lib)],
             "profiles": [p.to_summary() for p in sorted(lib.profiles.values(), key=lambda p: p.name)],
             "profile_errors": lib.errors,
-            "outputs": [o.describe() for o in show.outputs],
+            "outputs": show.describe_outputs(),
             "source": show.source.describe(),
             "sources": list(sources),
             "killed": show.killed,
@@ -118,6 +121,10 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     @app.get("/midi")
     def midi_page():
         return FileResponse(WEB_DIR / "midi.html")
+
+    @app.get("/outputs")
+    def outputs_page():
+        return FileResponse(WEB_DIR / "outputs.html")
 
     @app.get("/venues")
     def venues_page():
@@ -236,6 +243,39 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     def get_state():
         return state()
 
+    def output_state():
+        if routing is None:
+            raise HTTPException(503, "Output routing is unavailable")
+        return {"routing": show.patch.output_routing,
+                "universes": show.patch.universes(), "serial_ports": list_serial_ports(),
+                "nodes": routing.discovery.nodes(), "discovery_error": routing.discovery.error,
+                "killed": show.killed, **routing.describe()}
+
+    @app.get("/api/outputs")
+    def get_outputs():
+        with routing_lock:
+            return output_state()
+
+    @app.put("/api/outputs")
+    def put_outputs(data: dict = Body(...)):
+        if routing is None:
+            raise HTTPException(503, "Output routing is unavailable")
+        if "routing" not in data:
+            raise HTTPException(400, "Send a routing object or null for automatic USB")
+        with routing_lock:
+            try:
+                show.save_routing(data["routing"])
+            except (TypeError, ValueError) as e:
+                raise HTTPException(400, str(e)) from e
+            return output_state()
+
+    @app.post("/api/outputs/discover")
+    def discover_artnet():
+        if routing is None:
+            raise HTTPException(503, "Output routing is unavailable")
+        routing.discovery.request()
+        return {"ok": True}
+
     @app.put("/api/patch")
     def put_patch(data: dict = Body(...)):
         if "stage" not in data:          # the Patch table sends fixtures only
@@ -247,7 +287,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         issues = patch.validate(show.library)
         if issues:
             return JSONResponse({"ok": False, "issues": [vars(i) for i in issues]}, status_code=422)
-        show.set_patch(patch)
+        show.set_patch(patch, preserve_routing=True)
         return {"ok": True, **state()}
 
     @app.get("/api/catalog")
@@ -305,14 +345,14 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         issues = patch.validate(lib)
         if issues:
             return JSONResponse({"ok": False, "issues": [vars(i) for i in issues]}, status_code=422)
-        show.set_patch(patch)
+        show.set_patch(patch, preserve_routing=True)
         return {"ok": True, "added": added, **state()}
 
     @app.delete("/api/fixtures/{fid}")
     def remove_fixture(fid: str):
         patch = Patch.from_dict(show.patch.to_dict())
         patch.fixtures = [f for f in patch.fixtures if f.id != fid]
-        show.set_patch(patch)
+        show.set_patch(patch, preserve_routing=True)
         return {"ok": True, **state()}
 
     @app.post("/api/profiles")
@@ -393,7 +433,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
                     "killed": show.killed,
                     "master": show.master,
                     "health": show.health(),
-                    "outputs": [o.describe() for o in show.outputs],
+                    "outputs": show.describe_outputs(),
                     "midi": {"learning": midi.learning, "last": midi.last, "ports": len(midi.ports)} if midi else None,
                 })
                 await asyncio.sleep(1 / 25)

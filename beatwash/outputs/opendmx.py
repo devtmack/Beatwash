@@ -11,12 +11,11 @@ fixtures expect a steady stream and many black out or freeze when it stops.
 
 from __future__ import annotations
 
-import sys
 import threading
 import time
 from typing import Dict, List, Optional
 
-from .base import Output
+from .base import Output, windows_fine_timer
 
 FTDI_VID = 0x0403
 
@@ -39,18 +38,6 @@ def find_dmx_port() -> Optional[str]:
     return ports[0]["device"] if ports else None
 
 
-def _windows_fine_timer(enable: bool) -> None:
-    """Ask Windows for 1 ms sleep resolution (default can be 15.6 ms)."""
-    if sys.platform != "win32":
-        return
-    try:
-        import ctypes
-        winmm = ctypes.WinDLL("winmm")
-        (winmm.timeBeginPeriod if enable else winmm.timeEndPeriod)(1)
-    except Exception:
-        pass
-
-
 class OpenDmxOutput(Output):
     kind = "usb-dmx"
 
@@ -61,6 +48,7 @@ class OpenDmxOutput(Output):
         self.universe = universe
         self.rate_hz = rate_hz
         self._frame = bytearray(512)
+        self._updated = 0.0
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -72,7 +60,7 @@ class OpenDmxOutput(Output):
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
             return
-        _windows_fine_timer(True)
+        windows_fine_timer(True)
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="opendmx", daemon=True)
         self._thread.start()
@@ -82,16 +70,13 @@ class OpenDmxOutput(Output):
         if self._thread:
             self._thread.join(timeout=2)
         self._close()
-        _windows_fine_timer(False)
+        windows_fine_timer(False)
 
     def send(self, frames: Dict[int, bytes]) -> None:
         data = frames.get(self.universe)
         with self._lock:
-            if data is None:
-                self._frame[:] = bytes(512)
-            else:
-                n = min(512, len(data))
-                self._frame[:n] = data[:n]
+            self._frame[:] = (data or b"")[:512].ljust(512, b"\x00")
+            self._updated = time.monotonic()
 
     def describe(self) -> dict:
         d = super().describe()
@@ -148,7 +133,7 @@ class OpenDmxOutput(Output):
                     continue
             t0 = time.perf_counter()
             with self._lock:
-                frame = bytes(self._frame)
+                frame = bytes(self._frame) if time.monotonic() - self._updated <= 0.5 else bytes(512)
             try:
                 self.write_frame(self._serial, frame)
                 self.stats.mark()
@@ -160,3 +145,9 @@ class OpenDmxOutput(Output):
             left = period - (time.perf_counter() - t0)
             if left > 0:
                 self._stop.wait(left)
+        if self._serial is not None:
+            try:
+                self.write_frame(self._serial, bytes(512))
+            except Exception as e:
+                self.stats.errors += 1
+                self.stats.last_error = f"Couldn't send the final USB-DMX frame: {e}"

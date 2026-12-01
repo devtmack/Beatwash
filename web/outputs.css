@@ -1,0 +1,12 @@
+body { margin: 0; padding: var(--bw-4); }
+main { max-width: 58rem; margin: auto; }
+h1 { margin: 0; }
+.output-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--bw-3); padding: var(--bw-3); }
+.output-panel section { min-width: 0; }
+.output-keys { display: flex; flex-wrap: wrap; gap: var(--bw-1); }
+#route-form, #route-list { display: grid; gap: var(--bw-3); }
+.output-route { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); align-items: end; gap: var(--bw-2); min-width: 0; margin-inline: 0; }
+.output-route label { display: grid; gap: var(--bw-1); min-width: 0; }
+.output-route label[hidden] { display: none; }
+.output-route input, .output-route select { min-width: 0; }
+.output-table { overflow: auto; }

@@ -92,7 +92,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/venues.py` | Venue profiles: a whole rig per gig (patch, stage, group levels, look/energy/speed/fills, MIDI presets) in `<data dir>/venues/*.json`; page `/venues` (`web/venues.*`), linked from the Patch view |
 | `beatwash/remote.py` | Tablet and phone access: allow-list, QR code, `beatwash.local` mDNS |
 | `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
-| `beatwash/outputs/` | `opendmx.py` (the USB cable), `artnet.py`, `fake.py` (simulator) |
+| `beatwash/outputs/` | Dedicated USB, Art-Net and sACN workers, ArtPoll discovery, and the simulator. `routing.py` applies the show's `output_routing` dict. |
 | `beatwash/check.py` | Hardware check (`check_hardware.bat`) |
 | `web/` | Control page: `index.html`, `app.js`, `style.css`, fonts, PWA manifest and icons |
 | `web/stage3d.js`, `stage.css` | Stage tab: the rig in 3D (three.js r170, vendored in `web/vendor/three`), decoded from live frames; drag-and-drop placement |
@@ -107,9 +107,11 @@ User data is stored in `%APPDATA%\beatwash\` (or `~/.config/beatwash` elsewhere)
 These protect people at a real event. A change that weakens any of them needs Tyler's
 explicit approval in writing.
 
-1. **Kill always works.** Kill (the button, Esc on the control, `/midi` and `/venues` pages, MIDI "Kill all", and a preset's Kill pad)
+1. **Kill always works.** Kill (the button, Esc on the control, `/midi`, `/venues` and
+   `/outputs` pages, MIDI "Kill all", and a preset's Kill pad)
    zeroes every channel at once, whatever the engine is doing, and stays killed until
-   restored. Nothing may bypass `Show.killed`.
+   restored. Nothing may bypass `Show.killed`. USB and network routes use the same final
+   frames. Blackout also zeros every route. USB and network workers fail dark on stale frames.
 2. **Strobe limits** (`safety.py`): flashes are capped at `MAX_FLASH_HZ` = 10 Hz, with
    subdivisions kept on the beat grid. A manual strobe hold is capped at `MANUAL_MAX_S` =
    10 s. Strobing may use at most `BUDGET_S` = 40 s in any `WINDOW_S` = 120 s window.

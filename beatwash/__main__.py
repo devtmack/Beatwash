@@ -13,7 +13,8 @@ from pathlib import Path
 
 from . import __version__
 from .fixtures import ProfileLibrary
-from .outputs import ArtNetOutput, FakeOutput, OpenDmxOutput
+from .outputs import FakeOutput
+from .outputs.routing import RoutingOutput
 from .patch import Patch
 
 REPO_SHOWS = Path(__file__).resolve().parent.parent / "shows"
@@ -62,11 +63,8 @@ def main(argv=None) -> int:
     user_profiles = data_dir() / "profiles"
     library = ProfileLibrary([user_profiles])
 
-    outputs = [FakeOutput()]
-    if not args.sim:
-        outputs.append(OpenDmxOutput(port=args.port))
-    if args.artnet:
-        outputs.append(ArtNetOutput(args.artnet))
+    routing = RoutingOutput(patch.output_routing, sim=args.sim, port=args.port, legacy_artnet=args.artnet)
+    outputs = [FakeOutput(), routing]
 
     from .show import Idle, Show, TestPattern
     from .server import create_app
@@ -93,7 +91,7 @@ def main(argv=None) -> int:
         src.start()
     engine = build_engine(music, settings_path=data_dir() / "settings.json")
 
-    show = Show(patch, library, outputs, show_path=show_path)
+    show = Show(patch, library, outputs, show_path=show_path, blackout=lambda: engine.settings.blackout)
     from .remote import RemoteAccess
     remote = RemoteAccess(data_dir() / "remote.json", port=args.http_port,
                           listening_on_network=args.host not in ("127.0.0.1", "localhost"))
@@ -108,11 +106,11 @@ def main(argv=None) -> int:
     show.start()
 
     awake = keep_awake(True)
-    logging.getLogger("beatwash").info("Started %s, outputs %s, keep awake %s", __version__,
-                                       [o.kind for o in outputs], awake)
+    kinds = list(dict.fromkeys(o["kind"] for o in show.describe_outputs()))
+    logging.getLogger("beatwash").info("Started %s, outputs %s, keep awake %s", __version__, kinds, awake)
     print(f"Beatwash {__version__}  show: {show_path}")
     print(f"Log: {log_path}")
-    print(f"Outputs: {', '.join(o.kind for o in outputs)}")
+    print(f"Outputs: {', '.join(kinds)}")
     print(f"Control page: {url}")
     if not args.no_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()

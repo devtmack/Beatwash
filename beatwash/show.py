@@ -10,7 +10,8 @@ from typing import Callable, Dict, List, Optional
 
 from .fixtures import ProfileLibrary
 from .outputs.base import Output
-from .patch import Patch
+from .outputs.routing import RoutingOutput
+from .patch import Patch, UNIVERSE_SIZE
 from .laser import laser_values
 from .render import BLACK, LightState, render_mode
 
@@ -26,6 +27,7 @@ class Source:
     """Something that decides what the lights do: test pattern, live engine, ..."""
 
     name = "source"
+    fail_dark = False
 
     def states(self, show: "Show", now: float) -> States:
         raise NotImplementedError
@@ -76,14 +78,17 @@ class TestPattern(Source):
 
 class Show:
     def __init__(self, patch: Patch, library: ProfileLibrary, outputs: List[Output],
-                 rate_hz: float = 40.0, show_path: Optional[Path] = None) -> None:
+                 rate_hz: float = 40.0, show_path: Optional[Path] = None,
+                 blackout: Optional[Callable[[], bool]] = None) -> None:
         self.patch = patch
         self.library = library
         self.outputs = outputs
+        self.routing = next((out for out in outputs if isinstance(out, RoutingOutput)), None)
         self.rate_hz = rate_hz
         self.show_path = show_path
         self.source: Source = Idle()
-        self.killed = False
+        self._killed = False
+        self._blackout = blackout
         self.master = 1.0
         self.identify: Optional[str] = None      # fixture id to flash
         self.frames: Dict[int, bytes] = {}
@@ -93,26 +98,79 @@ class Show:
         self.last_error = ""
         self._last_logged = 0.0
         self._lock = threading.RLock()
+        self._publish_lock = threading.Lock()
+        self._patch_edit = threading.RLock()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
     # ------------------------------------------------------------------ control
+    @property
+    def killed(self) -> bool:
+        return self._killed
+
+    @killed.setter
+    def killed(self, value: bool) -> None:
+        with self._publish_lock:
+            self._killed = bool(value)
+            if self._killed:
+                self._publish(self._zero_frames())
+
+    def blackout(self) -> bool:
+        if self._blackout is not None:
+            return self._blackout()
+        return bool(getattr(getattr(self.source, "settings", None), "blackout", False))
+
+    def describe_outputs(self) -> list[dict]:
+        result = []
+        for out in self.outputs:
+            status = out.describe()
+            if status["kind"] == "routing":
+                result.extend(route for route in status["routes"] if route["active"])
+                if status["legacy_artnet"]:
+                    result.append(status["legacy_artnet"])
+            else:
+                result.append(status)
+        return result
+
     def set_source(self, source: Source) -> None:
         with self._lock:
             self.source = source
 
-    def set_patch(self, patch: Patch) -> None:
-        with self._lock:
-            self.patch = patch
-            if self.show_path:
-                patch.save(self.show_path)
+    def set_patch(self, patch: Patch, *, preserve_routing: bool = False) -> None:
+        with self._patch_edit:
+            if preserve_routing:
+                patch.output_routing = self.patch.output_routing
+            routing = self.routing if patch.output_routing != self.patch.output_routing else None
+            if routing:
+                routing.mute()
+            try:
+                with self._lock:
+                    if self.show_path:
+                        patch.save(self.show_path)
+                    self.patch = patch
+                if routing:
+                    routing.configure(patch.output_routing)
+            finally:
+                if routing:
+                    routing.resume()
+
+    def save_routing(self, data: dict | None) -> None:
+        with self._patch_edit:
+            patch = Patch(self.patch.fixtures, self.patch.name, self.patch.stage, data)
+            self.set_patch(patch)
 
     # ------------------------------------------------------------------ loop
     def compute(self, now: Optional[float] = None) -> Dict[int, bytes]:
         now = time.monotonic() if now is None else now
         with self._lock:
-            states = {} if self.killed else self._source_states(now)
-            if self.identify and not self.killed:
+            if self.killed:
+                with self._publish_lock:
+                    return self._zero_frames()
+            states = self._source_states(now)
+            if states is None or self.blackout():
+                with self._publish_lock:
+                    return self._zero_frames()
+            if self.identify:
                 on = int(now * 4) % 2 == 0
                 states[self.identify] = LightState(intensity=1.0 if on else 0.0, color=(1, 1, 1))
             values = {}
@@ -137,15 +195,25 @@ class Show:
             frames = self.patch.place(self.library, values)
             for u in self.patch.universes():
                 frames.setdefault(u, bytearray(512))
-            self.states = states
-            self.frames = {u: bytes(fr) for u, fr in frames.items()}
-            return self.frames
+            with self._publish_lock:
+                if self.killed or self.blackout():
+                    return self._zero_frames()
+                self.states = states
+                self.frames = {u: bytes(fr) for u, fr in frames.items()}
+                return self.frames
 
-    def _source_states(self, now: float) -> States:
+    def _zero_frames(self) -> Dict[int, bytes]:
+        self.states = {}
+        self.frames = dict.fromkeys(self.patch.universes(), bytes(UNIVERSE_SIZE))
+        return self.frames
+
+    def _source_states(self, now: float) -> Optional[States]:
         try:
             return self.source.states(self, now)
         except Exception as e:
             self._note_error(f"{self.source.name}: {type(e).__name__}: {e}", now, exc=True)
+            if self.source.fail_dark:
+                return None
             return {f.id: SAFE_LOOK.copy() for f in self.patch.fixtures}
 
     def _note_error(self, msg: str, now: float, exc: bool = False) -> None:
@@ -164,18 +232,24 @@ class Show:
             frames = self.compute()
         except Exception as e:
             self._note_error(f"frame: {e}", time.monotonic(), exc=True)
-            return
+            frames = None
+        with self._publish_lock:
+            if frames is None or self.killed or self.blackout():
+                frames = self._zero_frames()
+            self._publish(frames)
+        for cb in list(self.listeners):
+            try:
+                cb()
+            except Exception:
+                pass
+
+    def _publish(self, frames: Dict[int, bytes]) -> None:
         for out in self.outputs:
             try:
                 out.send(frames)
             except Exception as e:
                 out.stats.errors += 1
                 out.stats.last_error = str(e)
-        for cb in list(self.listeners):
-            try:
-                cb()
-            except Exception:
-                pass
 
     def start(self) -> None:
         for out in self.outputs:
@@ -189,24 +263,28 @@ class Show:
         if self._thread:
             self._thread.join(timeout=2)
         # Leave the rig dark on the way out.
-        self.killed = True
         try:
-            frames = self.compute()
-            for out in self.outputs:
-                out.send(frames)
-            time.sleep(0.1)
+            self.killed = True
         finally:
             for out in self.outputs:
-                out.stop()
+                try:
+                    out.stop()
+                except Exception as e:
+                    out.stats.errors += 1
+                    out.stats.last_error = str(e)
 
     def _run(self) -> None:
         period = 1.0 / self.rate_hz
         next_t = time.monotonic()
-        while not self._stop.is_set():
-            self.tick()
-            next_t += period
-            delay = next_t - time.monotonic()
-            if delay < -0.5:          # fell far behind (laptop slept): resync
-                next_t = time.monotonic()
-            elif delay > 0:
-                self._stop.wait(delay)
+        try:
+            while not self._stop.is_set():
+                self.tick()
+                next_t += period
+                delay = next_t - time.monotonic()
+                if delay < -0.5:          # fell far behind (laptop slept): resync
+                    next_t = time.monotonic()
+                elif delay > 0:
+                    self._stop.wait(delay)
+        finally:
+            if not self._stop.is_set():
+                self.killed = True

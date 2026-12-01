@@ -1,8 +1,21 @@
 from __future__ import annotations
 
+import sys
 import time
 from dataclasses import dataclass, field
 from typing import Dict
+
+
+def windows_fine_timer(enable: bool) -> None:
+    """Request 1 ms timing on Windows for a running DMX worker."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        winmm = ctypes.WinDLL("winmm")
+        (winmm.timeBeginPeriod if enable else winmm.timeEndPeriod)(1)
+    except Exception:
+        pass
 
 
 @dataclass
@@ -22,10 +35,12 @@ class FrameStats:
 
     @property
     def fps(self) -> float:
-        if len(self._times) < 2:
+        cutoff = time.monotonic() - 2.0
+        times = [t for t in self._times if t >= cutoff]
+        if len(times) < 2:
             return 0.0
-        span = self._times[-1] - self._times[0]
-        return (len(self._times) - 1) / span if span > 0 else 0.0
+        span = times[-1] - times[0]
+        return (len(times) - 1) / span if span > 0 else 0.0
 
 
 class Output:
