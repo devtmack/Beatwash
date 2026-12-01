@@ -53,6 +53,18 @@ def post(base: str, path: str, body: dict) -> None:
         pass
 
 
+def capture(pg, path: Path) -> None:
+    """Save a full-page shot. Headless Chromium sometimes can't capture while software GL is
+    busy with the 3D stage, so try a few times, then settle for the visible window."""
+    for _ in range(3):
+        try:
+            pg.screenshot(path=str(path), full_page=True)
+            return
+        except Exception:
+            pg.wait_for_timeout(1500)
+    pg.screenshot(path=str(path))
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=Path("screenshots"))
@@ -99,7 +111,7 @@ def main(argv=None) -> int:
                         pg.wait_for_timeout(2000)
                         wide = pg.evaluate("document.documentElement.scrollWidth")
                         path = args.out / f"{page}-{size}.png"
-                        pg.screenshot(path=str(path), full_page=True)
+                        capture(pg, path)
                         if wide > w:
                             problems.append(f"{page} at {size}: scrolls sideways ({wide}px wide)")
                         problems += [f"{page} at {size}: {e}" for e in errors]

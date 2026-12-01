@@ -82,6 +82,7 @@ Type scale (`--bw-fs-*`): caption and sub 11, body 15, key 18, title 24, value 3
 | `.bw-meter` (`.orange`, `.red`, `.green`) + `<i style="width:…">` | Level, budget, cooldown | |
 | `.bw-banner` (`.red`, `.green`; orange by default) | Alerts | stripe on the left |
 | `.bw-modal` | Confirmations (laser arming) | |
+| `.bw-more` (`<details>` + `<summary>`) | "More" or "Advanced": settings a DJ rarely touches, closed by default | closed: blue ▸ and a body-size label in caps; open: ▾ |
 | `.bw-fixture` (`.bar`) + `.lamp` | Fixture on the stage view | |
 
 ## Rules of use
@@ -91,4 +92,5 @@ Type scale (`--bw-fs-*`): caption and sub 11, body 15, key 18, title 24, value 3
 - Blackout on: `.is-danger`. Kill engaged: `.kill.is-danger.is-blink`, plus a red banner.
 - Flash and strobe while held: `.is-on`.
 - Disabled means "not available now", never "off": an off toggle is a default key.
+- Anything a typical DJ won't touch during setup or a set goes behind a `.bw-more`. Kill, blackout, master, and fog and laser arming always stay in view.
 - Copy on keys is short and in caps via CSS; write it in sentence case in the HTML.

@@ -69,15 +69,18 @@
       <label class="bw-caption" data-kind="art-net sacn"><span data-label="target">Destination universe</span>
         <input class="bw-input" name="target" type="number">
       </label>
-      <label class="bw-caption" data-kind="art-net sacn"><span data-label="host">Node IPv4 address</span>
+      <label class="bw-caption" data-kind="art-net sacn"><span data-label="host">Node IP address</span>
         <input class="bw-input" name="host" list="node-addresses">
       </label>
-      <label class="bw-caption" data-kind="sacn">Priority
-        <input class="bw-input" name="priority" type="number" min="0" max="200">
-      </label>
-      <label class="bw-caption" data-kind="sacn">Source name
-        <input class="bw-input" name="source_name" maxlength="63">
-      </label>
+      <details class="bw-more" data-kind="sacn">
+        <summary>More sACN settings</summary>
+        <label class="bw-caption" data-kind="sacn">Priority
+          <input class="bw-input" name="priority" type="number" min="0" max="200">
+        </label>
+        <label class="bw-caption" data-kind="sacn">Source name
+          <input class="bw-input" name="source_name" maxlength="63">
+        </label>
+      </details>
       <button class="bw-key lo small" type="button" data-remove>Remove route</button>
     </fieldset>
   </template>

@@ -75,14 +75,17 @@
           <div class="c-form">
             <label class="c-field c-wide"><span class="bw-caption">Name</span><input class="bw-input" id="c-pb-name" maxlength="40" autocomplete="off"></label>
           </div>
-          <span class="bw-caption">Merge</span>
-          <div class="c-keys c-pair">
-            <button class="bw-key small" id="c-pb-htp" type="button">HTP<small>Highest wins</small></button>
-            <button class="bw-key small" id="c-pb-ltp" type="button">LTP<small>Latest wins</small></button>
-          </div>
           <span class="bw-caption">Cues in order</span>
           <ul class="bw-list c-stack" id="c-pb-cues" aria-label="Cues in this playback"></ul>
           <p class="c-empty" id="c-pb-empty">No cues. Pick one in the cue list and press Add to playback.</p>
+          <details class="bw-more">
+            <summary>Advanced</summary>
+            <span class="bw-caption">When two playbacks set the same light</span>
+            <div class="c-keys c-pair">
+              <button class="bw-key small" id="c-pb-htp" type="button">Brightest wins</button>
+              <button class="bw-key small" id="c-pb-ltp" type="button">Last moved wins</button>
+            </div>
+          </details>
         </div>
 
         <p class="bw-bracket">Groups</p>
@@ -92,7 +95,8 @@
     </div>
 
     <section class="c-block" aria-label="Timeline">
-      <p class="bw-bracket">Timeline</p>
+      <details class="bw-more" id="c-tl-more">
+      <summary>Timeline: fire cues at set bars of a track</summary>
       <div class="bw-panel c-tl">
         <div class="c-tl-head">
           <div class="c-tl-track"><b id="c-tl-title">Waiting for a track</b><span class="bw-caption" id="c-tl-artist"></span></div>
@@ -122,6 +126,7 @@
           <tbody id="c-tl-rows"></tbody>
         </table>
       </div>
+      </details>
     </section>
   </main>
 

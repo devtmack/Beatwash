@@ -273,6 +273,10 @@ tr.bad td{color:var(--bw-red)}
 .maps small{color:var(--bw-dim)}
 .maps:empty{display:none}
 
+/* ------------------------------------------------------------------ "More" sections (.bw-more in tokens.css) */
+#livemorenote{color:var(--bw-orange);text-transform:none}
+.bw-more>.panel+.panel{margin-top:var(--bw-3)}
+
 /* ------------------------------------------------------------------ layouts */
 @media (min-width:1100px){
   #v-live{grid-template-columns:minmax(0,1fr) minmax(420px,0.6fr);align-items:start}
@@ -284,6 +288,7 @@ tr.bad td{color:var(--bw-red)}
   #v-live > .cols{display:contents}
   #v-live > .alert{order:0} #v-live > .deck{order:1} #v-live > .cols > [aria-label="Direction"]{order:2}
   #v-live > [aria-label="Stage"]{order:3} #v-live > .cols > [aria-label="Engine"]{order:4} #v-live > section:not(.deck):not([aria-label="Stage"]){order:5}
+  #v-live > .bw-more{order:6}
   .info{grid-template-columns:auto auto minmax(0,1fr) auto auto;grid-template-areas:"sec bar drop key bpm" "beat beat drop key bpm"}
 }
 @media (max-width:820px){

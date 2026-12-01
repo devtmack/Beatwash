@@ -72,7 +72,7 @@
     <section class="panel" aria-label="Engine">
       <div class="ph"><h2>Running now</h2><span id="scenesub">Picked by the engine</span><a class="btn small" href="/cues">Cues</a></div>
       <div class="layers" id="layers"></div>
-      <div class="next row" style="justify-content:space-between"><span id="next"></span><button class="btn small" id="newscene">New scene</button></div>
+      <div class="next row" style="justify-content:space-between"><span id="next"></span><button class="btn small" id="newscene">Next scene</button></div>
     </section>
 
     <section class="panel" aria-label="Direction">
@@ -112,8 +112,10 @@
     </section>
   </div>
 
+  <details class="bw-more" id="livemore">
+  <summary>More settings<span id="livemorenote"></span></summary>
   <section class="panel" aria-label="Setup">
-    <div class="ph"><h2>Inputs and mode</h2><span id="sourcenote"></span><button class="btn small" id="rerunsetup" type="button">Run setup again</button></div>
+    <div class="ph"><h2>Music and output</h2><span id="sourcenote"></span><button class="btn small" id="rerunsetup" type="button">Run setup again</button></div>
     <div class="pb row">
       <div class="row" id="sources"></div>
       <label class="f">Music from<select id="musicsel"></select></label>
@@ -152,24 +154,18 @@
       <div class="row" style="justify-content:space-between"><span class="note" id="midilast"></span><button class="btn small" id="midiclear" hidden>Clear all</button></div>
     </div>
   </section>
+  </details>
 </main>
 
 <main id="v-patch" hidden>
   <p><a class="bw-key lo small" href="/outputs">DMX outputs</a></p>
   <section class="panel">
-    <div class="ph"><h2>Fixtures in this show</h2><span>Left-to-right order sets how chases move. Place them for real on the Stage tab. Edits save as you go.</span><a class="btn small" href="/venues">Venues</a></div>
+    <div class="ph"><h2>Fixtures in this show</h2><span>Edits save as you go. Chases follow where fixtures sit on the Stage tab.</span><a class="btn small" href="/venues">Venues</a></div>
     <div class="tablewrap"><table>
-      <thead><tr><th>Order</th><th>Name</th><th>Fixture</th><th>Mode</th><th>Universe</th><th>Address</th><th>Channels</th><th>Groups</th><th></th></tr></thead>
+      <thead><tr><th>Name</th><th>Fixture</th><th>Mode</th><th>Universe</th><th>Address</th><th>Channels</th><th>Groups</th><th></th></tr></thead>
       <tbody id="patchrows"></tbody>
     </table></div>
     <div class="pb note" id="patchmsg"></div>
-  </section>
-
-  <section class="panel">
-    <div class="ph"><h2 id="unititle">Universe 1</h2><span id="unisub"></span></div>
-    <div class="row pb" id="unitabs" style="padding-bottom:0"></div>
-    <div class="uni" id="uni"></div>
-    <div class="legend" id="legend"></div>
   </section>
 
   <section class="panel" aria-label="Fixture library">
@@ -186,7 +182,18 @@
     </div>
   </section>
 
-  <div>
+  <details class="bw-more" id="unimore">
+  <summary>Channel map</summary>
+  <section class="panel">
+    <div class="ph"><h2 id="unititle">Universe 1</h2><span id="unisub"></span></div>
+    <div class="row pb" id="unitabs" style="padding-bottom:0"></div>
+    <div class="uni" id="uni"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+  </details>
+
+  <details class="bw-more" id="custommore">
+  <summary>My fixture isn't in the library</summary>
     <section class="panel">
       <div class="ph"><h2>New fixture type</h2><span>For a fixture that isn't in the library: list what each channel does, in order</span></div>
       <div class="pb">
@@ -203,7 +210,7 @@
         </details>
       </div>
     </section>
-  </div>
+  </details>
 </main>
 
 <main id="v-stage" hidden></main>
@@ -211,10 +218,13 @@
 <main id="v-setup" class="bw" hidden></main>
 
 <main id="v-effects" hidden>
+  <details class="bw-more" id="fxlibmore">
+  <summary>Built-in effects</summary>
   <section class="panel">
-    <div class="ph"><h2>Effect library</h2><span>Stacked by the engine: a color, levels, then gates</span></div>
+    <div class="ph"><h2>Built-in effects</h2><span>The engine stacks a color, a level, then a strobe</span></div>
     <div id="fxlib"></div>
   </section>
+  </details>
 </main>
 
 <div class="killbar" id="killbar">

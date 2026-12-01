@@ -147,8 +147,22 @@
       b.onclick = function () { api("POST", "/api/source", {name: name}).then(load); };
       box.appendChild(b);
     });
+    renderMoreNote();
   }
   function sourceName(key) { return {idle: "idle", test: "test pattern", live: "live"}[key]; }
+  // "More settings" on Live stays closed unless the DJ opened it last time, and says so when
+  // the lights aren't on the live engine, so a closed panel never hides why nothing moves.
+  (function () {
+    var more = $("livemore");
+    try { more.open = localStorage.getItem("bw-live-more") === "1"; } catch (e) { /* private mode */ }
+    more.addEventListener("toggle", function () {
+      try { localStorage.setItem("bw-live-more", more.open ? "1" : "0"); } catch (e) { /* private mode */ }
+    });
+  })();
+  function renderMoreNote() {
+    var off = S && S.source.name !== "live" ? {idle: "Output is off", "test pattern": "Test pattern is running"}[S.source.name] : "";
+    $("livemorenote").textContent = off ? " · " + off : "";
+  }
   $("master").oninput = function () {
     $("mval").textContent = this.value;
     api("POST", "/api/master", {value: this.value / 100});
@@ -392,18 +406,9 @@
     var tb = $("patchrows"); tb.textContent = "";
     var bad = {}; S.issues.forEach(function (i) { bad[i.fixture_id] = i.message; });
     var ord = orderedFixtures();
-    ord.forEach(function (f, idx) {
+    ord.forEach(function (f) {
       var m = modeOf(f), p = profiles[f.profile];
       var tr = el("tr", bad[f.id] ? {"class": "bad", "title": bad[f.id]} : null);
-      var tdO = el("td");
-      var up = el("button", {"class": "btn small", "aria-label": "Move " + f.name + " left"}, "←");
-      var dn = el("button", {"class": "btn small", "aria-label": "Move " + f.name + " right"}, "→");
-      up.disabled = idx === 0; dn.disabled = idx === ord.length - 1;
-      up.onclick = function () { swap(ord, idx, idx - 1); };
-      dn.onclick = function () { swap(ord, idx, idx + 1); };
-      tdO.appendChild(up); tdO.appendChild(document.createTextNode(" ")); tdO.appendChild(dn);
-      tr.appendChild(tdO);
-
       var name = el("input", {type: "text", value: f.name, "aria-label": "Name"});
       name.onchange = function () { edit(f.id, {name: name.value.trim() || f.name}); };
       var nameBox = el("span", {"class": "namecell"});
@@ -447,7 +452,7 @@
       tb.appendChild(tr);
     });
     if (!ord.length) {
-      var tr = el("tr"); var td = el("td", {colspan: "9", "class": "note"}, "No fixtures yet. Add some below.");
+      var tr = el("tr"); var td = el("td", {colspan: "8", "class": "note"}, "No fixtures yet. Add some below.");
       tr.appendChild(td); tb.appendChild(tr);
     }
   }
@@ -457,15 +462,6 @@
     fs.forEach(function (f) { if (f.id === id) Object.assign(f, changes); });
     savePatch(fs);
   }
-  function swap(ord, a, b) {
-    var ids = ord.map(function (f) { return f.id; });
-    var t = ids[a]; ids[a] = ids[b]; ids[b] = t;
-    var fs = clone(), pos = {};
-    ids.forEach(function (id, i) { pos[id] = ids.length > 1 ? +(i / (ids.length - 1)).toFixed(3) : 0; });
-    fs.forEach(function (f) { f.x = pos[f.id]; });
-    savePatch(fs);
-  }
-
   // ------------------------------------------------------------------ universe map
   var GROUP_COLORS = ["#8f8a80", "#5f6f7d", "#7d6a5f", "#5f7d68", "#7a5f7d", "#7d7a5f"];
   function renderUni() {
@@ -497,6 +493,7 @@
       else i.title = "Channel " + c + ": free";
       uni.appendChild(i);
     }
+    if (owner.indexOf("clash") >= 0) $("unimore").open = true;
     $("unititle").textContent = "Universe " + curUni;
     $("unisub").textContent = used + " of 512 channels used";
     var lg = $("legend"); lg.textContent = "";
@@ -1048,14 +1045,6 @@
       });
       box.appendChild(g);
     });
-    box.appendChild(el("h3", {"class": "group"}, "Coming next"));
-    var later = el("div", {"class": "fxgrid"});
-    [["Laser patterns", "Pattern and zoom on the beat, inside a zone kept above head height"],
-     ["Fake-out", "Tease a drop, then pull back"]].forEach(function (x) {
-      var d = el("div", {"class": "fxi"}); d.appendChild(el("b", null, x[0])); d.appendChild(el("small", null, x[1])); d.appendChild(el("span", {"class": "tag"}, "Planned"));
-      later.appendChild(d);
-    });
-    box.appendChild(later);
   }
 
   // Bridge for the Stage view (web/stage3d.js), which is an ES module.
