@@ -38,11 +38,14 @@ def load_presets(actions: dict) -> dict[str, Preset]:
     required.update(f"energy:{name}" for name in ENERGY_MODES)
     required.update(f"speed:{rate:g}" for rate in SPEEDS)
 
+    # Cue playbacks are optional extras: a preset may map some, all or none of them.
+    optional = {a for a in actions if a.startswith("pb:")}
+
     def bindings(entries):
         out = {}
         for key, value in entries.items():
             binding = Binding(value) if isinstance(value, str) else Binding(**value)
-            if not KEY.fullmatch(key) or binding.action not in required:
+            if not KEY.fullmatch(key) or binding.action not in required | optional:
                 raise ValueError(f"Invalid preset binding {key}: {binding.action}")
             if binding.level is not None and (not key.startswith("note:") or
                     actions[binding.action].kind != "fader" or not 0 <= binding.level <= 1):
@@ -58,7 +61,7 @@ def load_presets(actions: dict) -> dict[str, Preset]:
         shift = data.get("shift")
         if shifted and (not shift or not KEY.fullmatch(shift) or shift in main or shift in shifted):
             raise ValueError(f"Invalid shift key in {path.name}")
-        if {b.action for b in (*main.values(), *shifted.values())} != required:
+        if {b.action for b in (*main.values(), *shifted.values())} - optional != required:
             raise ValueError(f"Missing controls in {path.name}")
         leds = {}
         for key, (channel, velocity) in data.get("leds", {}).items():

@@ -216,6 +216,7 @@ class LiveEngine(Source):
         self.music = MusicState()
         self.active_music = "none"
         self._last_recipe: Dict[str, int] = {}
+        self.manual = None          # cues.CueEngine: manual playbacks laid over this output
         self._lock = threading.Lock()
 
     def save_settings(self) -> None:
@@ -369,7 +370,8 @@ class LiveEngine(Source):
             if self.guard.manual_expired(now, self.settings.strobe):
                 self.settings.strobe = False
             layers = list(self.scene.layers) + self._fill_layers(m, section)
-            strobing = self.settings.strobe or any(
+            cues = self._cue_frame(show, order, now)
+            strobing = self.settings.strobe or bool(cues and cues.strobing) or any(
                 ly.effect in STROBE_EFFECTS and strobe_active(ly, ctx) for ly in layers)
             self.strobe_allowed = self.guard.tick(now, strobing)
             if not self.strobe_allowed:
@@ -396,6 +398,13 @@ class LiveEngine(Source):
                 out[f.id] = st
 
             self._move(order, m, section, now, out)
+            if cues is not None:
+                # Manual cues go over the engine here, so the flash and strobe keys, group
+                # levels, fog, lasers, blackout and the strobe budget below all still apply.
+                try:
+                    cues.apply(out, self.strobe_allowed, now)
+                except Exception as e:
+                    log.error("Cue playback skipped a frame: %s", e)
 
             if self.settings.flash:
                 self._flash_since = self._flash_since or now
@@ -422,6 +431,15 @@ class LiveEngine(Source):
                     st.intensity = 0.0
             self.last_out = out
             return out
+
+    def _cue_frame(self, show, order, now: float):
+        if self.manual is None:
+            return None
+        try:
+            return self.manual.frame(show, order, now)
+        except Exception as e:      # a cue bug must never take the auto show down
+            log.error("Cue playback skipped a frame: %s", e)
+            return None
 
     def _groups(self, order, out) -> None:
         """Group faders scale their fixtures (a fixture in several groups takes the lowest),

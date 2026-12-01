@@ -5,7 +5,9 @@
 Drives the real engine and show loop from the XDJ simulator (with link drops) and
 checks every frame: no exceptions, flash rate under the safety cap, strobe budget
 respected, no long dark stretches while music plays, scenes keep changing, and how
-long a frame takes to compute.
+long a frame takes to compute. The last pass also runs manual cue playbacks over the
+engine (GO every 20 s, a moving fader, a strobe cue) and checks cue output against the
+same limits.
 """
 
 from __future__ import annotations
@@ -30,13 +32,33 @@ from beatwash.show import Show  # noqa: E402
 from beatwash.xdj.sim import XdjSim  # noqa: E402
 
 
-def soak(hours: float, fps: float = 40.0, seed: int = 1, look: str = "Deep ocean", energy: str = "auto") -> dict:
+def _cues():
+    from beatwash.cues import CueEngine, clean_cue
+    ce = CueEngine()
+    pars = {f"par-{i}": {"intensity": 0.9, "color": [1, 0.2, 0]} for i in range(1, 5)}
+    for cid, states, fade in (("wash", pars, 2.0),
+                              ("hit", {"bar-1": {"intensity": 1, "color": [1, 1, 1], "strobe_hz": 10},
+                                       "bar-2": {"intensity": 1, "color": [1, 1, 1], "strobe_hz": 10}}, 0.0),
+                              ("low", {k: {**v, "intensity": 0.3} for k, v in pars.items()}, 1.0)):
+        ce.cues[cid] = clean_cue({"id": cid, "name": cid, "fade": fade, "states": states})
+    ce.configure(1, {"cues": ["wash", "hit", "low"]})
+    ce.configure(2, {"cues": ["low"], "merge": "ltp"})
+    return ce
+
+
+def soak(hours: float, fps: float = 40.0, seed: int = 1, look: str = "Deep ocean", energy: str = "auto",
+         cues: bool = False) -> dict:
     with tempfile.TemporaryDirectory() as tmp:
         xdj = XdjSim(Path(tmp), t0=0.0, drop_link_every=900.0, seed=seed)
         eng = LiveEngine({"xdj": xdj, "sim": SimMusic(t0=0.0)}, seed=seed)
         eng.settings.look, eng.settings.energy = look, energy
         show = Show(Patch.load(ROOT / "shows" / "tmack-rig.json"), ProfileLibrary(), [FakeOutput()])
         show.set_source(eng)
+        if cues:
+            import math
+            eng.manual = _cues()
+            eng.manual.go(2, now=1.0)
+        cue_problems = 0
         order = [f.id for f in show.patch.ordered()]
         prev_on = {fid: False for fid in order}
         edges = {fid: [] for fid in order}
@@ -46,6 +68,10 @@ def soak(hours: float, fps: float = 40.0, seed: int = 1, look: str = "Deep ocean
         frames = int(hours * 3600 * fps)
         for k in range(frames):
             now = 1.0 + k * dt
+            if cues:
+                if k % int(20 * fps) == 0:
+                    eng.manual.go(1, now=now)
+                eng.manual.set_fader(2, 0.5 + 0.5 * math.sin(now / 7.0))
             t0 = time.perf_counter()
             show.compute(now=now)
             compute_ms.append((time.perf_counter() - t0) * 1000)
@@ -69,7 +95,12 @@ def soak(hours: float, fps: float = 40.0, seed: int = 1, look: str = "Deep ocean
             dark_run = dark_run + dt if (playing and lit == 0) else 0.0
             worst_dark = max(worst_dark, dark_run)
             strobe_spans.append(eng.guard.used(now))
+            if cues:
+                hz = [st.strobe_hz for st in show.states.values()]
+                if max(hz, default=0) > MAX_FLASH_HZ or (not eng.strobe_allowed and any(hz)):
+                    cue_problems += 1
         return {
+            "cue_frames_over_limits": cue_problems,
             "hours": hours, "frames": frames, "scenes": scenes,
             "worst_flashes_in_1s": worst_rate, "worst_dark_s": round(worst_dark, 2),
             "max_strobe_s_in_window": round(max(strobe_spans), 1),
@@ -84,10 +115,13 @@ def main() -> int:
     ap.add_argument("--fps", type=float, default=40.0)
     args = ap.parse_args()
     bad = 0
-    for look, energy in (("Deep ocean", "auto"), (KEY_LOOK, "peak"), ("Fire", "chill")):
-        r = soak(args.hours, args.fps, look=look, energy=energy)
-        print(look, energy, r)
+    for look, energy, cues in (("Deep ocean", "auto", False), (KEY_LOOK, "peak", False), ("Fire", "chill", False),
+                               ("Deep ocean", "auto", True)):
+        r = soak(args.hours, args.fps, look=look, energy=energy, cues=cues)
+        print(look, energy, "with cues" if cues else "", r)
         problems = []
+        if r["cue_frames_over_limits"]:
+            problems.append("cue output broke a strobe limit")
         # a flash counts on its rising edge; allow one extra for window alignment
         if r["worst_flashes_in_1s"] > MAX_FLASH_HZ + 1:
             problems.append("flash rate over the cap")

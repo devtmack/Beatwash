@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2b2e33">
+  <title>Cues · Beatwash</title>
+  <link rel="preload" href="/web/fonts/ubuntu-300.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="/web/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/web/tokens.css">
+  <link rel="stylesheet" href="/web/cues.css">
+  <script src="/web/cues.js" defer></script>
+</head>
+<body class="bw">
+  <header class="c-top">
+    <a class="bw-key lo" href="/">Back to Live</a>
+    <p class="bw-caption" id="c-summary">Manual cues</p>
+    <button class="bw-key lo" id="c-release-all" type="button">Release all</button>
+    <button id="c-kill" class="bw-key kill" type="button"><b>Kill</b><small>All output</small></button>
+  </header>
+
+  <main class="bw-screen c-main">
+    <h1 class="bw-titlebar">Cues</h1>
+    <p id="c-status" class="bw-banner" role="status" aria-live="polite" hidden></p>
+
+    <section class="c-block" aria-label="Playbacks">
+      <p class="bw-bracket">Playbacks</p>
+      <div class="c-pbs" id="c-pbs"></div>
+      <p class="bw-caption c-hint">GO fires the next cue. Space is GO on the selected playback, Esc is Kill.</p>
+    </section>
+
+    <div class="c-cols">
+      <section class="c-block" aria-label="Cue list">
+        <p class="bw-bracket">Cue list</p>
+        <table class="bw-table c-cues">
+          <thead><tr><th>Tag</th><th>Name</th><th>Fixtures</th><th>Fade</th><th>Delay</th><th><span class="c-sr">Recall</span></th></tr></thead>
+          <tbody id="c-cues"></tbody>
+        </table>
+        <p class="c-empty" id="c-empty">No cues yet. Set up the look you want, then record it below.</p>
+
+        <div class="bw-panel c-edit" id="c-cue-edit" hidden>
+          <h3>Selected cue</h3>
+          <div class="c-form">
+            <label class="c-field c-wide"><span class="bw-caption">Name</span><input class="bw-input" id="c-cue-name" maxlength="40" autocomplete="off"></label>
+            <label class="c-field"><span class="bw-caption">Fade s</span><input class="bw-input" id="c-cue-fade" type="number" min="0" max="60" step="0.1" inputmode="decimal"></label>
+            <label class="c-field"><span class="bw-caption">Delay s</span><input class="bw-input" id="c-cue-delay" type="number" min="0" max="60" step="0.1" inputmode="decimal"></label>
+          </div>
+          <div class="c-tags" id="c-cue-tags" role="radiogroup" aria-label="Colour tag"></div>
+          <div class="c-keys">
+            <button class="bw-key small" id="c-cue-save" type="button">Save</button>
+            <button class="bw-key small" id="c-cue-add" type="button">Add to playback</button>
+            <button class="bw-key small" id="c-cue-update" type="button">Update<small>Record over</small></button>
+            <button class="bw-key small lo" id="c-cue-delete" type="button">Delete</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="c-block" aria-label="Record and set up">
+        <p class="bw-bracket">Record a cue</p>
+        <form class="bw-panel c-record" id="c-record">
+          <div class="c-form">
+            <label class="c-field c-wide"><span class="bw-caption">Name</span><input class="bw-input" id="c-new-name" maxlength="40" placeholder="Cue name" autocomplete="off" required></label>
+            <label class="c-field"><span class="bw-caption">Fade s</span><input class="bw-input" id="c-new-fade" type="number" min="0" max="60" step="0.1" value="1" inputmode="decimal"></label>
+            <label class="c-field"><span class="bw-caption">Delay s</span><input class="bw-input" id="c-new-delay" type="number" min="0" max="60" step="0.1" value="0" inputmode="decimal"></label>
+          </div>
+          <div class="c-tags" id="c-new-tags" role="radiogroup" aria-label="Colour tag"></div>
+          <span class="bw-caption">Fixtures</span>
+          <div class="c-keys" id="c-new-groups"></div>
+          <button class="bw-key" type="submit">Record<small>The look on stage now</small></button>
+          <p class="bw-caption">A cue keeps colour, level, strobe and position. Fog and lasers are never part of a cue.</p>
+        </form>
+
+        <p class="bw-bracket">Selected playback</p>
+        <div class="bw-panel c-pb-edit" id="c-pb-edit">
+          <div class="c-form">
+            <label class="c-field c-wide"><span class="bw-caption">Name</span><input class="bw-input" id="c-pb-name" maxlength="40" autocomplete="off"></label>
+          </div>
+          <span class="bw-caption">Merge</span>
+          <div class="c-keys c-pair">
+            <button class="bw-key small" id="c-pb-htp" type="button">HTP<small>Highest wins</small></button>
+            <button class="bw-key small" id="c-pb-ltp" type="button">LTP<small>Latest wins</small></button>
+          </div>
+          <span class="bw-caption">Cues in order</span>
+          <ul class="bw-list c-stack" id="c-pb-cues" aria-label="Cues in this playback"></ul>
+          <p class="c-empty" id="c-pb-empty">No cues. Pick one in the cue list and press Add to playback.</p>
+        </div>
+
+        <p class="bw-bracket">Groups</p>
+        <div class="c-modes" id="c-modes"></div>
+        <p class="bw-caption">Auto: the engine only. Manual: playbacks only, dark when nothing is up. Blend: a playback takes over as its fader comes up.</p>
+      </section>
+    </div>
+  </main>
+
+  <dialog class="bw-modal" id="c-confirm">
+    <h3 id="c-confirm-t">Delete this cue?</h3>
+    <p>It comes out of every playback too.</p>
+    <div class="c-keys">
+      <button class="bw-key lo" id="c-confirm-no" type="button">Cancel</button>
+      <button class="bw-key is-danger" id="c-confirm-yes" type="button">Delete</button>
+    </div>
+  </dialog>
+</body>
+</html>
