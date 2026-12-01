@@ -22,9 +22,11 @@
 .namecell input{min-width:0}
 
 /* ------------------------------------------------------------------ Stage view layout */
-#v-stage{max-width:none;padding:0;display:block}
+/* The kill bar is fixed to the bottom of the window. stage3d.js measures it and the space
+   above the view (--killbar-h, --s3-h), so the fixture strip always sits above it. */
+#v-stage{max-width:none;padding:0 0 var(--killbar-h,104px);display:block}
 .s3{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:auto minmax(0,1fr);gap:var(--bw-1);padding:var(--bw-1);
-  height:calc(100vh - 57px - 70px);height:calc(100dvh - 57px - 70px - env(safe-area-inset-bottom,0px));min-height:420px}
+  box-sizing:border-box;height:var(--s3-h,calc(100dvh - 190px));min-height:420px}
 .s3-bar{grid-column:1 / -1;display:flex;align-items:center;gap:var(--bw-2);flex-wrap:wrap}
 .s3-group{grid-auto-flow:column}
 .s3-haze{display:flex;align-items:center;gap:var(--bw-2);padding:0 var(--bw-2)}
