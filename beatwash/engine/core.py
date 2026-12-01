@@ -15,11 +15,11 @@ import zlib
 import threading
 import time
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from ..render import LightState
 from ..show import Source
-from .effects import Ctx, Layer, apply_layers, hex_rgb, part_names, split_parts, strobe_active
+from .effects import Ctx, Layer, apply_layers, hex_rgb, order_along, part_names, split_parts, strobe_active
 from .intensity import SOFT_BELOW, label as intensity_label, score as intensity_score
 from .keys import key_palette
 from .music import MusicSource, MusicState
@@ -49,6 +49,19 @@ MOVES = {
 }
 TILT_MIN = 0.35
 FADE_BEATS = 1.0
+# How a new scene comes in when it doesn't hard-cut, per section: (transition, beats).
+# A wipe sweeps the new scene across the rig along a pattern; a dip dims the old scene and
+# brings the new one up out of it. Picked per change from the scene's own seed.
+TRANSITIONS: Dict[str, List[Tuple[str, float]]] = {
+    "intro": [("fade", 4.0), ("wipe:left_to_right", 4.0), ("wipe:center_out", 4.0)],
+    "outro": [("fade", 4.0), ("wipe:outside_in", 4.0)],
+    "idle": [("fade", 4.0)],
+    "groove": [("fade", 1.0), ("fade", 2.0), ("wipe:left_to_right", 2.0), ("wipe:right_to_left", 2.0),
+               ("wipe:center_out", 2.0), ("dip", 1.0)],
+    "drop": [("wipe:center_out", 1.0), ("wipe:left_to_right", 1.0), ("cut", 0.0)],
+}
+WIPE_EDGE = 0.35            # softness of a wipe's edge, as a share of the rig
+PALETTE_GLIDE_S = 1.5       # a look or key change glides into the new colours
 ENERGY_MODES = ("auto", "chill", "groove", "peak")
 
 L = Layer
@@ -58,6 +71,7 @@ RECIPES: Dict[str, List[List[Layer]]] = {
         [L("wash", {"bars": 4}), L("breathe", {"bars": 2, "depth": 0.5}), L("energy", {"floor": 0.4})],
         [L("spread", {"beats": 8}), L("wave", {"bars": 2}), L("energy", {"floor": 0.4})],
         [L("wash", {"bars": 8}), L("chase", {"pattern": "ping_pong", "beats": 2, "floor": 0.25})],
+        [L("gradient", {"bars": 8}), L("bounce", {"beats": 8, "floor": 0.3}), L("energy", {"floor": 0.4})],
     ],
     "groove": [
         [L("spread", {"beats": 4}), L("pulse", {"depth": 0.5})],
@@ -71,6 +85,9 @@ RECIPES: Dict[str, List[List[Layer]]] = {
         [L("wash", {"bars": 4}), L("cycle", {"beats": 4, "part": "b"}),
          L("chase", {"pattern": "left_to_right", "beats": 1, "floor": 0.15, "part": "a"}),
          L("breathe", {"bars": 2, "depth": 0.4, "part": "b"})],
+        [L("gradient", {"bars": 4}), L("comet", {"beats": 2, "floor": 0.2}), L("pulse", {"depth": 0.3})],
+        [L("color_chase", {"beats": 1}), L("downbeat", {"low": 0.6})],
+        [L("gradient", {"bars": 2}), L("bounce", {"beats": 4, "floor": 0.25}), L("downbeat", {"low": 0.7})],
     ],
     "build": [
         [L("cycle", {"beats": 4}), L("chase", {"pattern": "left_to_right", "beats": 1, "floor": 0.1}),
@@ -78,6 +95,7 @@ RECIPES: Dict[str, List[List[Layer]]] = {
         [L("wash", {"bars": 2}), L("chase", {"pattern": "outside_in", "beats": 0.5, "floor": 0.1}),
          L("ramp"), L("strobe_ramp")],
         [L("spread", {"beats": 2}), L("pulse", {"every": 0.5, "depth": 0.8}), L("ramp"), L("strobe_ramp")],
+        [L("color_chase", {"beats": 0.5}), L("comet", {"beats": 1, "floor": 0.1}), L("ramp"), L("strobe_ramp")],
     ],
     "drop": [
         [L("cycle", {"beats": 4}), L("odd_even"), L("pulse", {"depth": 0.4})],
@@ -95,6 +113,11 @@ RECIPES: Dict[str, List[List[Layer]]] = {
         # gentler drops, for soft tracks (vocal, deep, slow)
         [L("wash", {"bars": 2}), L("wave", {"pattern": "center_out", "bars": 1}), L("pulse", {"depth": 0.35})],
         [L("spread", {"beats": 4}), L("pulse", {"depth": 0.3}), L("breathe", {"bars": 2, "depth": 0.3, "part": "b"})],
+        [L("cycle", {"beats": 4}), L("comet", {"pattern": "center_out", "beats": 1, "floor": 0.25}),
+         L("pulse", {"depth": 0.5})],
+        [L("color_chase", {"pattern": "outside_in", "beats": 0.5}), L("downbeat", {"low": 0.5}),
+         L("pulse", {"every": 0.5, "depth": 0.4})],
+        [L("gradient", {"bars": 2}), L("downbeat", {"low": 0.6}), L("pulse", {"depth": 0.3})],
     ],
     "break": [
         [L("snap"), L("wash", {"bars": 4}), L("wave", {"pattern": "center_out", "bars": 4}),
@@ -103,6 +126,7 @@ RECIPES: Dict[str, List[List[Layer]]] = {
         [L("wash", {"bars": 8}), L("sparkle", {"rate": 1.0, "density": 0.25, "base": 0.2})],
         [L("snap"), L("wash", {"bars": 4}), L("sparkle", {"rate": 1.0, "density": 0.3, "base": 0.05, "part": "a"}),
          L("breathe", {"bars": 4, "depth": 0.5, "part": "b"})],
+        [L("gradient", {"bars": 8}), L("bounce", {"beats": 16, "width": 0.4, "floor": 0.15})],
     ],
     "outro": [
         [L("wash", {"bars": 4}), L("fade_out"), L("breathe", {"bars": 2, "depth": 0.4})],
@@ -115,8 +139,8 @@ RECIPES: Dict[str, List[List[Layer]]] = {
 # How harsh each recipe is (0 soft .. 1 harsh), in RECIPES order. Scene choice prefers
 # recipes near the track's intensity; sections not listed pick from all of theirs.
 HARDNESS: Dict[str, List[float]] = {
-    "groove": [0.45, 0.6, 0.5, 0.35, 0.7, 0.5, 0.55, 0.4],
-    "drop": [0.6, 0.75, 0.8, 0.7, 0.9, 0.7, 0.65, 0.75, 0.8, 0.25, 0.3],
+    "groove": [0.45, 0.6, 0.5, 0.35, 0.7, 0.5, 0.55, 0.4, 0.45, 0.55, 0.35],
+    "drop": [0.6, 0.75, 0.8, 0.7, 0.9, 0.7, 0.65, 0.75, 0.8, 0.25, 0.3, 0.7, 0.65, 0.35],
 }
 NEAR = 0.3                  # how far from the track's intensity a recipe may be
 # Intensity a track needs (in Auto) before builds strobe, and before drops get the extra strobe.
@@ -140,6 +164,8 @@ class Scene:
     beat0: float
     accent: str = ""          # "uv" or "amber" accent for fixtures that have it
     intensity: float = 0.5    # the track's intensity when the scene was chosen
+    transition: str = ""      # how this scene came in: "" cut, "fade", "wipe:<pattern>" or "dip"
+    transition_beats: float = 0.0
 
 
 @dataclass
@@ -205,6 +231,8 @@ class LiveEngine(Source):
         self.strobe_allowed = True
         self._flash_since = 0.0
         self.fade_from: Optional[Scene] = None
+        self._pal_target = self._pal_from = self._pal_shown = None
+        self._pal_t0 = 0.0
         self._groups_seen: list = []
         self._parts: dict = {}
         self.part_names: Dict[str, str] = {}
@@ -333,10 +361,21 @@ class LiveEngine(Source):
             self._set_scene(self._choose(section, m.beat))
 
     def _set_scene(self, new: Scene) -> None:
-        """Hard cut into drops, builds and breaks (that's the moment); crossfade everything
-        else over a beat so a change inside a groove doesn't jump."""
+        """Hard cut into drops, builds and breaks (that's the moment). Other changes, and
+        new scenes inside a drop, come in with a transition (fade, wipe or dip) on the beat."""
         old = self.scene
-        self.fade_from = old if old is not None and new.section not in HARD_CUT and old.section != "build" else None
+        entering = old is None or old.section != new.section
+        hard = new.section in HARD_CUT and (entering or new.section != "drop")
+        if old is None or hard or old.section == "build" or self.settings.hold:
+            self.fade_from = None
+        else:
+            options = TRANSITIONS.get(new.section) or [("fade", FADE_BEATS)]
+            kind, beats = random.Random(new.seed).choice(options)
+            if kind == "cut":
+                self.fade_from = None
+            else:
+                self.fade_from = old
+                new.transition, new.transition_beats = kind, beats
         self.scene = new
 
     # ------------------------------------------------------------------ output
@@ -350,7 +389,7 @@ class LiveEngine(Source):
             n = len(order)
             if not n or self.scene is None:
                 return {}
-            palette = self.palette(m)
+            palette = self._glide(self.palette(m), now)
             if not m.playing:   # idle: keep time ourselves so the slow wash still moves
                 m = MusicState(beat=now * 0.5, bpm=30)
             fx_music = m
@@ -511,19 +550,49 @@ class LiveEngine(Source):
                 st.pan, st.tilt = pan, tilt
 
     def _crossfade(self, ctx: Ctx, m: MusicState, colors, levels):
-        f = self.fade_from
-        if f is None or self.scene is None:
+        f, sc = self.fade_from, self.scene
+        if f is None or sc is None:
             return colors, levels
-        t = (m.beat - self.scene.beat0) / FADE_BEATS
+        beats = sc.transition_beats or FADE_BEATS
+        t = (m.beat - sc.beat0) / beats
         if t >= 1 or t < 0:
             self.fade_from = None
             return colors, levels
         old_ctx = Ctx(n=ctx.n, xs=ctx.xs, groups=ctx.groups, music=ctx.music, palette=ctx.palette,
                       seed=f.seed, beat0=f.beat0, parts=ctx.parts)
         oc, ol = apply_layers(old_ctx, [ly for ly in f.layers if ly.effect not in STROBE_EFFECTS])
-        colors = [tuple(a[k] + (b[k] - a[k]) * t for k in range(3)) for a, b in zip(oc, colors)]
-        levels = [a + (b - a) * t for a, b in zip(ol, levels)]
+        kind = sc.transition or "fade"
+        if kind == "dip":
+            # Old scene dims to 20% over the first half, new one rises out of it.
+            if t < 0.5:
+                return oc, [lv * (1 - 1.6 * t) for lv in ol]
+            return colors, [lv * (0.2 + 1.6 * (t - 0.5)) for lv in levels]
+        if kind.startswith("wipe:"):
+            places = order_along(ctx, kind[5:])
+            ts = [max(0.0, min(1.0, (t * (1 + WIPE_EDGE) - pos) / WIPE_EDGE)) for pos in places]
+        else:
+            e = t * t * (3 - 2 * t)                     # eased fade
+            ts = [e] * len(colors)
+        colors = [tuple(a[k] + (b[k] - a[k]) * w for k in range(3)) for a, b, w in zip(oc, colors, ts)]
+        levels = [a + (b - a) * w for a, b, w in zip(ol, levels, ts)]
         return colors, levels
+
+    def _glide(self, target, now: float):
+        """Glide into a new palette (look, key or colour change) instead of jumping."""
+        target = [tuple(c) for c in target]
+        if self._pal_target is None:
+            self._pal_target, self._pal_from, self._pal_t0 = target, target, now
+        elif target != self._pal_target:
+            self._pal_from = self._pal_shown or self._pal_target
+            self._pal_target, self._pal_t0 = target, now
+        k = (now - self._pal_t0) / PALETTE_GLIDE_S
+        if k >= 1 or len(self._pal_from) != len(target):
+            shown = target
+        else:
+            k = k * k * (3 - 2 * k)
+            shown = [tuple(a[i] + (b[i] - a[i]) * k for i in range(3)) for a, b in zip(self._pal_from, target)]
+        self._pal_shown = shown
+        return shown
 
     def _describe_layer(self, ly: Layer) -> dict:
         d = ly.describe()

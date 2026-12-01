@@ -109,6 +109,10 @@ music in ──> engine ──> light states per fixture ──> profiles ──
   level layers (chases, pulses, waves, ramps) and gates (strobes, blackout snaps). The
   engine picks a new scene on every section change and every 8 bars, never the same one
   twice in a row, with a white hit on the first beat of each drop.
+- **Transitions**: drops, builds and breaks hard-cut in, because that's the moment. Other
+  scene changes, and new scenes inside a drop, come in on the beat with a fade, a wipe
+  across the rig (left to right, centre out, ...) or a dip, picked per change
+  (`TRANSITIONS` in `engine/core.py`). Look, key and colour changes glide over 1.5 s.
 - **Direction** from the control page: look (palette), energy (auto, chill, groove,
   peak), master, hold look, strobe while held, blackout, and kill.
 
