@@ -103,6 +103,13 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `web/fixture-icons.js` | Drawn fixture icons per kind (PAR, bar, mover, laser, fog...), used on Live, Patch and Stage |
 | `tests/` | pytest; `audio_synth.py` makes synthetic audio for beat-tracker tests |
 
+**Preview only** (`Show.preview_only`, `POST /api/preview`, the switch in Live > Inputs and
+mode): the engine keeps running from the real music source and the Live deck and Stage view
+show it, while USB, Art-Net and sACN routes get zeros (only `kind == "simulated"` outputs get
+the real frames). It is never saved, so the lights always come back at the next start. The
+Live deck's source line adds the music source's own `describe()["status"]` text, so a new
+source (rekordbox) shows its state there with no extra UI.
+
 User data is stored in `%APPDATA%\beatwash\` (or `~/.config/beatwash` elsewhere):
 `show.json`, `settings.json`, `remote.json`, `midi.json`, `cues.json`, and `xdj_sim/`.
 

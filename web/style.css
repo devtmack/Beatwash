@@ -168,6 +168,7 @@ label.f select,label.f input{text-transform:none;font-size:16px;color:var(--bw-t
 .killbar p::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--bw-green);flex:none}
 .killbar.on p{color:var(--bw-red)}
 .killbar.on p::before{background:var(--bw-red)}
+.killbar.preview:not(.on) p::before{background:var(--bw-blue)}
 .killbar kbd{font:300 12px var(--bw-font);background:var(--bw-key-lo);border-radius:var(--bw-radius);padding:2px 6px;color:var(--bw-text)}
 .kill{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:220px;min-height:64px;padding:0 var(--bw-4);cursor:pointer;
   background:var(--bw-key-lo);box-shadow:inset 0 0 0 1px var(--bw-faint);border:0;border-radius:var(--bw-radius);color:var(--bw-red);text-transform:uppercase}
@@ -180,9 +181,10 @@ label.f select,label.f input{text-transform:none;font-size:16px;color:var(--bw-t
 @media (prefers-reduced-motion:reduce){.kill.on{animation:none}}
 
 /* ------------------------------------------------------------------ alerts (DESIGN.md: .bw-banner) */
-.alert{display:grid;gap:2px;padding:10px 14px 10px 19px;background:var(--bw-key-lo);border-radius:var(--bw-radius);position:relative}
+.alert{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding:10px 14px 10px 19px;background:var(--bw-key-lo);border-radius:var(--bw-radius);position:relative}
 .alert::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--bw-stripe);background:var(--bw-red)}
 .alert.warn::before{background:var(--bw-orange)}
+.alert.calm::before{background:var(--bw-blue)}
 .alert b{font-weight:400}
 .alert span{color:var(--bw-dim);overflow-wrap:anywhere}
 .warnbox{margin:0;padding:8px 10px 8px 15px;background:var(--bw-key-lo);border-radius:var(--bw-radius);position:relative;font-size:14px}

@@ -42,6 +42,7 @@
     renderStage(); renderSources(); renderPatch(); renderUni(); renderAdd(); renderEngine();
     $("master").value = Math.round(st.master * 100); $("mval").textContent = $("master").value;
     setKill(st.killed);
+    setPreview(st.preview_only);
   }
   function refresh() { return api("GET", "/api/state").then(load); }
 
@@ -159,8 +160,19 @@
     k.setAttribute("aria-pressed", on ? "true" : "false");
     k.querySelector("b").textContent = on ? "Killed" : "Kill";
     k.querySelector("small").textContent = on ? "Press to restore" : "All output";
-    $("killnote").innerHTML = on ? "Output killed" : "Output live <kbd>Esc</kbd> kills";
+    $("killnote").innerHTML = on ? "Output killed" : S && S.preview_only ? "Preview only, lights get nothing <kbd>Esc</kbd> kills" : "Output live <kbd>Esc</kbd> kills";
   }
+  function setPreview(on) {
+    $("previewonly").checked = !!on;
+    $("killbar").classList.toggle("preview", !!on);
+    setKill($("kill").classList.contains("on"));
+  }
+  $("previewonly").onchange = function () {
+    var on = this.checked;
+    if (S) S.preview_only = on;
+    setPreview(on);
+    api("POST", "/api/preview", {on: on});
+  };
   $("kill").onclick = function () {
     var on = !$("kill").classList.contains("on");
     setKill(on);
@@ -216,7 +228,7 @@
   function setAlert(level, title, detail) {
     var a = $("alert");
     if (!level) { a.hidden = true; return; }
-    a.hidden = false; a.className = "alert" + (level === "warn" ? " warn" : "");
+    a.hidden = false; a.className = "alert" + (level === "warn" || level === "calm" ? " " + level : "");
     $("alert-t").textContent = title; $("alert-d").textContent = detail || "";
   }
   function renderAlert(msg) {
@@ -224,7 +236,10 @@
     if (errSeen.count !== null && h.errors > errSeen.count) errSeen.at = now;
     errSeen.count = h.errors;
     var cable = msg.outputs.filter(function (o) { return o.kind === "usb-dmx"; })[0];
-    if (cable && !cable.connected) {
+    if (msg.preview_only && !msg.killed) {
+      setAlert("calm", "Preview only: the lights get nothing.",
+        "The show runs from the music on this screen and the stage view. Untick Preview only in Inputs and mode to send it to the lights.");
+    } else if (cable && !cable.connected) {
       setAlert("bad", "The lights aren't getting anything: no USB-DMX cable.",
         "Plug the cable into the laptop. Beatwash finds it again within a few seconds.");
     } else if (now - errSeen.at < 10000) {
@@ -260,6 +275,7 @@
       renderLive(msg.source);
       if (msg.midi) renderMidiLive(msg.midi);
       if (S && msg.killed !== S.killed) { S.killed = msg.killed; setKill(msg.killed); }
+      if (S && msg.preview_only !== S.preview_only) { S.preview_only = msg.preview_only; setPreview(msg.preview_only); }
       paint();
     };
     ws.onclose = function () {
@@ -787,7 +803,7 @@
       en.appendChild(b);
     });
     var ms = $("musicsel"); ms.textContent = "";
-    var labels = {auto: "Automatic (best available)", xdj: "XDJ-XZ (Pro DJ Link)", audio: "Sound input", file: "Music file", sim: "Simulated track"};
+    var labels = {auto: "Automatic (best available)", xdj: "XDJ-XZ (Pro DJ Link)", rekordbox: "rekordbox on this laptop", audio: "Sound input", file: "Music file", sim: "Simulated track"};
     ["auto"].concat(Object.keys(E.music_sources)).forEach(function (k) { ms.appendChild(el("option", {value: k}, labels[k] || k)); });
     ms.onchange = function () { postEngine({music: ms.value}); };
     var as = $("audiosel"); as.textContent = "";
@@ -904,7 +920,7 @@
     $("t-artist").textContent = playing ? [m.track.artist, m.track.deck ? "deck " + m.track.deck : "", m.track.mood ? m.track.mood + " mood" : ""].filter(Boolean).join(" · ") : "Playing a slow idle look until music starts";
     var bpmTxt = m.bpm ? m.bpm.toFixed(1).split(".") : null;
     $("t-bpm").innerHTML = bpmTxt ? bpmTxt[0] + "<span>." + bpmTxt[1] + "</span>" : "–";
-    var tile = $("srctile"), sname = {xdj: "XDJ", audio: "Audio", file: "File", sim: "Sim"}[src.music_source];
+    var tile = $("srctile"), sname = {xdj: "XDJ", rekordbox: "RB", audio: "Audio", file: "File", sim: "Sim"}[src.music_source];
     $("srcname").textContent = sname || "None";
     tile.classList.toggle("off", !playing);
     $("t-key").textContent = m.track.key || "–";
@@ -925,8 +941,10 @@
     else { $("t-droplabel").textContent = "Drop in"; $("t-drop").textContent = fmt(m.seconds_to_drop); }
     document.querySelectorAll(".beatrow i").forEach(function (e, i) { e.classList.toggle("on", playing && i === m.beat_in_bar); });
     $("t-pos").textContent = playing ? (m.bar + 1) + "." + (m.beat_in_bar + 1) : "–";
-    var srcName = {xdj: "XDJ-XZ", audio: "sound input", file: "music file", sim: "simulated track", none: "nothing"}[src.music_source] || src.music_source;
-    $("t-src").textContent = "Following " + srcName + (m.live_audio ? " + sound input" : "") + (m.source === "audio" || m.source === "file" ? (m.confidence > 0.6 ? ", locked" : ", finding the beat") : "");
+    var srcName = {xdj: "XDJ-XZ", rekordbox: "rekordbox", audio: "sound input", file: "music file", sim: "simulated track", none: "nothing"}[src.music_source] || src.music_source;
+    var srcInfo = (src.music_sources || {})[src.music_source] || {};
+    $("t-src").textContent = "Following " + srcName + (m.live_audio ? " + sound input" : "") + (m.source === "audio" || m.source === "file" ? (m.confidence > 0.6 ? ", locked" : ", finding the beat") : "") +
+      (srcInfo.status ? ". " + srcInfo.status : "");
     if (src.palette) {
       var kc = document.querySelectorAll("#keylook .chips i");
       src.palette.forEach(function (c, i) { if (kc[i]) kc[i].style.background = c; });
