@@ -16,6 +16,13 @@
    "qlc:Chauvet/Chauvet-GigBAR-Move"
   ]
  },
+ "physical": {
+  "focus": {
+   "type": "Head",
+   "panMax": 540,
+   "tiltMax": 180
+  }
+ },
  "availableChannels": {
   "Par 1 Red": {
    "capability": {

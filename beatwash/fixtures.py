@@ -31,10 +31,12 @@ BUILTIN_DIR = Path(__file__).parent / "profiles"
 # its default value.
 COLOR_ROLES = ("red", "green", "blue", "white", "amber", "uv", "cyan", "magenta", "yellow", "lime")
 ROLES = ("intensity", "intensity_fine", *COLOR_ROLES, "strobe", "program", "program_speed",
-         "pan", "pan_fine", "tilt", "tilt_fine", "fog", "color_wheel", "gobo", "generic")
+         "pan", "pan_fine", "tilt", "tilt_fine", "fog", "haze", "color_wheel", "gobo", "generic")
 
 # Fixture categories that must never be driven like an ordinary light.
-HAZARD_CATEGORIES = {"Laser": "laser", "Smoke": "fog", "Hazer": "fog"}
+# A fogger makes thick bursts (armed, rationed); a hazer makes a thin steady haze (its own
+# on/off and level, no burst limits).
+HAZARD_CATEGORIES = {"Laser": "laser", "Smoke": "fog", "Hazer": "haze"}
 # A channel of a laser built into a multi-part fixture (GigBAR-style: PARs, derbies,
 # strobes and a laser on one bar). Those channels are always held off; see render.py.
 LASER_KEY = re.compile(r"\blaser", re.I)
@@ -60,7 +62,7 @@ def fixture_kind(categories: List[str], name: str = "", hazard: str = "") -> str
         return "bar"
     if "Laser" in cats:
         return "laser"
-    if "Hazer" in cats or re.search(r"\bhaze", n):
+    if hazard == "haze" or "Hazer" in cats or re.search(r"\bhaze", n):
         return "hazer"
     if "Smoke" in cats or hazard == "fog":
         return "fog"
@@ -243,10 +245,12 @@ class Profile:
 
     @property
     def hazard(self) -> str:
-        """"laser" or "fog" for fixtures that need arming and limits, else ""."""
-        for cat in self.categories:
-            if cat in HAZARD_CATEGORIES and HAZARD_CATEGORIES[cat] == "fog":
-                return "fog"
+        """"laser", "fog" or "haze" for fixtures that must not be driven like a light, else "".
+        A fixture filed as both a fogger and a hazer is treated as a fogger (the stricter rule)."""
+        if "Smoke" in self.categories:
+            return "fog"
+        if "Hazer" in self.categories:
+            return "haze"
         if self._laser_by_name():       # some libraries file lasers as "Effect"
             return "" if self.laser_part else "laser"
         return ""
@@ -404,10 +408,14 @@ def parse_profile(key: str, data: dict) -> Profile:
         if coarse is not None:
             ch.role = _FINE_ROLES.get(coarse.role, "generic")
             ch.default = 0
-    if any(c in ("Smoke", "Hazer") for c in data.get("categories", [])):
-        for ch in channels.values():   # a fog pump must never follow the light level
+    cats = data.get("categories", [])
+    if any(c in ("Smoke", "Hazer") for c in cats):
+        out_role = "fog" if "Smoke" in cats else "haze"
+        for ch in channels.values():   # a fog or haze pump must never follow the light level
             if ch.role == "intensity" and _FOG_WORDS.search(ch.key):
-                ch.role = "fog"
+                ch.role = out_role
+            elif ch.role == "fog":
+                ch.role = out_role
     modes = []
     for m in data.get("modes", []):
         chs: List[Channel] = []

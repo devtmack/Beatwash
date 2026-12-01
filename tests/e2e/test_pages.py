@@ -230,3 +230,24 @@ def test_update_notice_asks_before_stopping_a_live_show(page, sim):
     page.click("#update-later")
     assert page.is_hidden("#update")
     assert not page.errors
+
+
+def test_stage_draws_a_gigbar_and_nudges_with_keys(page, sim):
+    """A GigBAR gets its own multi-part model (its name shows when picked), and the arrow keys
+    nudge the picked fixture 10 cm and save it."""
+    added = sim.call("POST", "/api/fixtures", {"catalog": "beatwash:chauvet-dj/gigbar-move-plus-ils", "name": "E2E GigBAR"})
+    fid = added["added"][0]
+    try:
+        open_page(page, sim, "stage")
+        page.evaluate("""() => [...document.querySelectorAll('.s3-rig button')]
+            .find(b => b.querySelector('b').textContent === 'E2E GigBAR').click()""")
+        wait_for(page, ".s3-ih h3")
+        assert "GigBAR Move+ ILS" in page.text_content(".s3-ih .bw-caption")
+        x0 = next(f for f in sim.state()["show"]["fixtures"] if f["id"] == fid)["x"]
+        page.keyboard.press("ArrowRight")
+        width = sim.state()["show"]["stage"]["width"]
+        sim.wait(lambda: abs(next(f for f in sim.state()["show"]["fixtures"] if f["id"] == fid)["x"] - (x0 + 0.1 / width)) < 1e-3,
+                 what="nudged fixture saved")
+        assert page.errors == [], page.errors
+    finally:
+        sim.call("DELETE", f"/api/fixtures/{fid}")

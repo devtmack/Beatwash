@@ -14,6 +14,13 @@
   "manual": "https://www.chauvetdj.com/wp-content/uploads/2022/05/GigBAR_MOVE_ILS_UM_US_Rev12.pdf",
   "replaces": []
  },
+ "physical": {
+  "focus": {
+   "type": "Head",
+   "panMax": 540,
+   "tiltMax": 180
+  }
+ },
  "availableChannels": {
   "Par 1 Red": {
    "capability": {

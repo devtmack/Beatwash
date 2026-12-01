@@ -23,7 +23,7 @@ def test_kinds_from_categories_and_names():
     assert fixture_kind(["Moving Head"], "Spot 60") == "moving_head"
     assert fixture_kind(["Effect"], "CS-1000RGB", hazard="laser") == "laser"
     assert fixture_kind(["Smoke"], "Fog 900", hazard="fog") == "fog"
-    assert fixture_kind(["Hazer"], "Faze machine", hazard="fog") == "hazer"
+    assert fixture_kind(["Hazer"], "Faze machine", hazard="haze") == "hazer"
     assert fixture_kind(["Strobe"], "Atomic") == "strobe"
     assert fixture_kind([], "Mystery box") == "generic"
 

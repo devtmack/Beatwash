@@ -48,6 +48,7 @@ LOOKS: Dict[str, List[str]] = {
 }
 KEY_LOOK = "From the key"       # palette follows the playing track's key (Camelot wheel)
 SPEEDS = (0.5, 1.0, 2.0)
+TAP_MIN, TAP_MAX = 60.0, 200.0     # tap tempo range, BPM
 HARD_CUT = ("drop", "build", "break")
 # Moving heads: (shape, bars per cycle, pan size, tilt size) per section. Pan/tilt are
 # 0..1 with 0.5 straight ahead; tilt stays above 0.35 so beams don't drop into faces.
@@ -191,16 +192,19 @@ class Settings:
     blackout: bool = False
     flash: bool = False       # momentary: everything full white while held
     speed: float = 1.0        # 0.5 half time, 1 normal, 2 double time
+    tap_bpm: float = 0.0      # tapped tempo (TAP_MIN..TAP_MAX) the effects follow instead of the music's; 0 = follow the music. Never saved
     music: str = "auto"       # auto | audio | xdj | sim | file
     fills: bool = True        # react to rekordbox drum fills
     fog: bool = False         # fog armed; never saved, so every launch starts disarmed
+    haze: bool = False        # hazers on (a thin steady haze); never saved, every launch starts off
+    haze_level: float = 0.3   # how hard a hazer runs while on, 0..1; saved
     laser: bool = False       # lasers armed (after a confirmation); never saved, lapses after 6 h
     color: str = ""           # colour override (#rrggbb) over the look; "" follows the look. Never saved
     groups: Dict[str, float] = field(default_factory=dict)   # per fixture group level 0..1 (missing = full). Never saved
     flash_groups: List[str] = field(default_factory=list)    # groups flashed full white while held
 
     # Only the choices that should survive a restart. hold/strobe/blackout/flash are momentary.
-    SAVED = ("look", "energy", "music", "fills")
+    SAVED = ("look", "energy", "music", "fills", "haze_level")
 
     def save(self, path) -> None:
         data = {k: getattr(self, k) for k in self.SAVED}
@@ -224,6 +228,8 @@ class Settings:
             st.music = data["music"]
         if isinstance(data.get("fills"), bool):
             st.fills = data["fills"]
+        if isinstance(data.get("haze_level"), (int, float)) and not isinstance(data["haze_level"], bool):
+            st.haze_level = max(0.0, min(1.0, float(data["haze_level"])))
         return st
 
 
@@ -462,6 +468,9 @@ class LiveEngine(Source):
             beat0 = pv["beat0"] if pv else self.scene.beat0
             fx_music = m
             speed = self.settings.speed if self.settings.speed in SPEEDS else 1.0
+            tap = self.settings.tap_bpm
+            if tap and m.playing and m.bpm > 0:
+                speed *= max(0.25, min(4.0, tap / m.bpm))     # follow the tapped tempo, not the music's
             if speed != 1.0:
                 # Effects see a faster or slower beat clock; scene boundaries stay on the real one.
                 fx_music = MusicState(**{**vars(m), "beat": beat0 + (m.beat - beat0) * speed,
@@ -540,8 +549,10 @@ class LiveEngine(Source):
             self._groups(order, out)
             fog = self._fog(m, section, now)
             self.laser_on = self._laser(m, section, now)
+            haze = self._haze()
             for st in out.values():
                 st.fog = fog
+                st.haze = haze
                 if self.laser_on:
                     st.extra["laser"] = 1.0
             if self.settings.blackout:
@@ -621,6 +632,12 @@ class LiveEngine(Source):
                 if self.settings.energy != "chill" and (self.settings.energy == "peak" or level >= BUILD_STROBE_FROM):
                     self.fog.request(now)
         return self.fog.level(now)
+
+    def _haze(self) -> float:
+        """Hazer level: a steady low output while switched on, 0 when off. No bursts and no
+        cooldown (a hazer runs all night), but it is never on at launch, and Kill and
+        blackout zero every frame like they do for fog."""
+        return max(0.0, min(1.0, self.settings.haze_level)) if self.settings.haze else 0.0
 
     def _move(self, order, m: MusicState, section: str, now: float, out) -> None:
         """Pan and tilt for moving heads (ignored by fixtures without them). Shapes follow the
@@ -746,6 +763,7 @@ class LiveEngine(Source):
             "settings": vars(self.settings),
             "safety": self.guard.describe(time.monotonic()),
             "fog": self.fog.describe(time.monotonic()),
+            "haze": {"on": bool(self.settings.haze), "level": self.settings.haze_level},
             "laser": {**self.lasers.describe(time.monotonic()), "on": self.laser_on},
             "intensity": self._describe_intensity(m),
         }

@@ -179,6 +179,18 @@
     });
   }
 
+  // Tap tempo: the average of the last few taps (a gap over 2 s starts again).
+  var taps = [];
+  press($("tap"), function () {
+    var t = performance.now();
+    if (taps.length && t - taps[taps.length - 1] > 2000) taps = [];
+    taps.push(t); taps = taps.slice(-5);
+    if (taps.length < 2) return;
+    var bpm = 60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1));
+    if (bpm >= 60 && bpm <= 200) set({tap_bpm: Math.round(bpm * 10) / 10});
+  });
+  press($("tapclear"), function () { taps = []; set({tap_bpm: 0}); });
+
   // fader strips are rebuilt when the patch's groups change
   var stripKey = "", faders = {};
   function buildFaders(groups) {
@@ -262,6 +274,10 @@
   press($("next"), function () { set({next_scene: true}); });
   press($("fogarm"), function () { set({fog: !(S && S.engine && S.engine.settings.fog)}); });
   press($("fognow"), function () { set({fog_now: true}); });
+  press($("hazeon"), function () { set({haze: !(S && S.engine && S.engine.settings.haze)}); });
+  function hazeStep(d) { var l = (S && S.engine && S.engine.settings.haze_level) || 0; set({haze_level: Math.max(0, Math.min(1, Math.round((l + d) * 100) / 100))}); }
+  press($("hazedn"), function () { hazeStep(-0.1); });
+  press($("hazeup"), function () { hazeStep(0.1); });
   press($("laserarm"), function () {
     if (S && S.engine && S.engine.settings.laser) { set({laser: false}); return; }
     $("laserconfirm").hidden = false;
@@ -384,6 +400,10 @@
     Array.prototype.forEach.call($("energy").children, function (b) { on(b, st.energy === b.getAttribute("data-energy")); });
     Array.prototype.forEach.call($("speed").children, function (b) { on(b, String(st.speed) === b.getAttribute("data-speed") || st.speed === 1 && b.getAttribute("data-speed") === "1"); });
 
+    $("tap").textContent = st.tap_bpm ? "Tap · " + Math.round(st.tap_bpm) : "Tap";
+    on($("tap"), !!st.tap_bpm);
+    $("tapclear").disabled = !st.tap_bpm;
+
     // faders
     (S.groups || []).forEach(function (g) {
       var f = faders[g.name]; if (!f) return;
@@ -417,6 +437,12 @@
       fog.on ? "Fogging" : fog.cooldown_s > 0 ? "Cooling " + Math.ceil(fog.cooldown_s) + " s" :
       "Armed · bursts on drops · " + Math.round(fog.used_s) + " of " + Math.round(fog.hour_cap_s) + " s this hour";
     $("fogstat").classList.toggle("armed", !!st.fog);
+    var hasHaze = S.hazards && S.hazards.haze;
+    ["hazeon", "hazedn", "hazeup"].forEach(function (id) { $(id).disabled = !hasHaze || !E; });
+    on($("hazeon"), st.haze, "is-armed");
+    $("hazestat").textContent = !hasHaze ? "No hazer patched" : !st.haze ? "Off · level " + Math.round(st.haze_level * 100) + "%" :
+      "Steady haze · level " + Math.round(st.haze_level * 100) + "%";
+    $("hazestat").classList.toggle("armed", !!st.haze);
     var las = E && E.laser, hasLaser = S.hazards && S.hazards.laser;
     $("laserarm").disabled = !hasLaser || !E;
     on($("laserarm"), st.laser, "is-armed");

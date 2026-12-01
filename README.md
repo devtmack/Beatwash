@@ -15,6 +15,7 @@ Beatwash to the Start menu and (if you leave the box ticked) the desktop. Tick "
 Beatwash when I sign in" for a gig laptop that should come up by itself.
 
 - The Start menu also has **Beatwash (simulator, no cable)** and **Beatwash hardware check**.
+  [HARDWARE_BRINGUP.md](HARDWARE_BRINGUP.md) is the one-page checklist the hardware check follows.
 - The USB-DMX cable's driver (FTDI) comes from Windows Update the first time you plug it in.
 - When Windows Firewall asks about Beatwash, allow **Private networks** so the XDJ-XZ and
   the iPad can reach it.

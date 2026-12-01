@@ -39,6 +39,7 @@ cable was due Dec 3), so develop against the simulator.
   for this is in `beatwash/xdj/` and is based on Tyler's other project, devtmack/foursight.
   It also takes 2 to 6 players (CDJ-2000NXS2, CDJ-3000, XDJ-1000MK2) on a DJM mixer.
 - **Laptop:** Windows. Python 3.12. macOS is supported too, for other DJs (see below).
+- **Foggers and hazers are different.** A fogger (hazard `fog`) makes thick bursts: armed each session, short rationed bursts, cooldown and an hourly cap (`FogGuard`). A hazer (hazard `haze`, category Hazer) makes a thin steady haze: its own on/off and level on Live (`Settings.haze`, `haze_level`), no bursts, off at every launch, zeroed by Kill and blackout. A fixture filed as both is a fogger.
 - **Coming:** fog machine and lasers (both are already supported, with safety guards),
   the iPad as the main console, and plug-in MIDI controllers (already supported).
 
@@ -124,8 +125,8 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/__main__.py` | CLI entry; wires show, engine, music sources, outputs, server, remote access, MIDI |
 | `beatwash/show.py` | `Show`: the patch, master, kill, rendering light states to DMX frames, hazard (fog/laser) channels |
 | `beatwash/patch.py`, `fixtures.py`, `profiles/` | Patch model; fixture profiles in Open Fixture Library format |
-| `beatwash/catalog/` | 2,267 fixtures (OFL + QLC+), searchable from the Patch page; `build.py` refreshes it. `extra/<maker>/<model>.json` are Beatwash's own profiles, written from the maker's manual (every Chauvet DJ GigBAR), listed as `beatwash:<maker>/<model>`; `source.replaces` hides a library entry they fix. They load with the catalog, so a library refresh keeps them |
-| `beatwash/engine/core.py` | `LiveEngine`: scenes, recipe choice, intensity, strobe gating, fills, fog and laser timing, `Settings` |
+| `beatwash/catalog/` | 2,267 fixtures (OFL + QLC+), searchable from the Patch page; `build.py` refreshes it. `extra/<maker>/<model>.json` are Beatwash's own profiles, written from the maker's manual (every Chauvet DJ GigBAR), listed as `beatwash:<maker>/<model>`; `source.replaces` hides a library entry they fix. They load with the catalog, so a library refresh keeps them. `python -m beatwash.catalog --check` (`check.py`) checks profiles for a mode name that disagrees with its channel count, over 512 channels, two channels doing one job in one part ("Par 1 Red" and "Par 2 Red" are two parts), a fine channel without its coarse one, a colour mix missing a colour, overlapping DMX ranges, duplicate mode names and pan/tilt channels without `physical.focus` `panMax`/`tiltMax`. It fails on Beatwash's own profiles (built-ins and extras) and summarises the imported library (`--all` lists it). `tests/test_fixture_check.py` keeps the own profiles clean apart from its `KNOWN` list. The QLC+ import keeps `Focus` pan/tilt and renames a repeated mode name, from the next `build.py` run |
+| `beatwash/engine/core.py` | `LiveEngine`: scenes, recipe choice, intensity, strobe gating, fills, fog and laser timing, hazer level (`_haze`), `Settings` |
 | `beatwash/engine/effects.py`, `pixels.py` | Color, level and gate layers, plus spatial pixel effects. Pixel gain uses the same fixture-level gates and master. A layer's `group` param limits it to one fixture group |
 | `beatwash/engine/user_effects.py`, `beatwash/effects_api.py` | Effects you make: a stack of base types (fill, colour cycle, chase, comet, wave, bounce, pulse, breathe, sparkle, strobe) with speed in beats, direction, colours, group, width, fade, curve, level and floor, plus section and intensity tags. `UserEffectStore` keeps them in `<data dir>/effects.json` (global) and in venue files (venue scope); `LiveEngine._choose` picks tagged ones alongside its recipes; `compile_layers` turns one into ordinary engine layers; `LiveEngine.set_preview` runs one for `PREVIEW_S`. Routes `/api/my-effects*`; editor is "Your effects" on the Effects tab (`web/editor.*`), with the 3D stage borrowed for preview |
 | `beatwash/engine/music.py`, `audio.py` | Music model (`TrackInfo`, sections) and the numpy beat tracker for audio input. With no phrase data, `BeatTracker` guesses sections once a bar from loudness, bass, highs and kick density (a kick roll or bright risers is a build, the kick and bass coming back is a drop), changes only on the 4-bar grid or after two bars, and sets `section_confidence`. Below `UNSURE_SECTION`, `LiveEngine._choose` caps the look at `UNSURE_LEVEL` (no Auto strobes), so a wrong guess stays soft |
@@ -134,8 +135,10 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/engine/keys.py` | Musical key to color ("From the key" look) |
 | `beatwash/xdj/` | Pro DJ Link: `link.py` (real), `sim.py` (simulator), `anlz.py` (ANLZ: PSSI phrases, PWV3 waveform, PQTZ beat grid, PPTH song path), `decks.py`. `DeckFollower` decides which deck is live: playing and on air (any playing deck when no mixer is on the link), sticky through a mix until the outgoing deck stops (fader start), leaves the air for over `ON_AIR_GRACE`, or the tempo master sits on another live deck for `MASTER_HANDOVER`. A vanished player (reboot) is left at once and its beat state cleared; a whole-link drop coasts for `LINK_GRACE`. The link joins as player 5, or 7+ when a sixth-player rig already uses 5. `XdjSim(players=2..4, mixer, fader_start, preview, master_late, reboot, blips)` plays these out in `tests/test_prodjlink.py`. Only the simulator and fakes are tested here; real multi-player rigs need a hardware check |
 | `beatwash/rekordbox/` | rekordbox desktop on the same laptop: read-only memory reader that learns offsets for new rekordbox builds (`discover.py`), `reader.py`, the "rekordbox" music source (`source.py`), OSC and Ableton Link outputs, a synthetic rekordbox for tests (`sim.py`). See "rekordbox desktop" below |
+| `beatwash/render.py` (curves) | Each fixture has a brightness curve (`PatchedFixture.curve`: linear, soft, medium, deep; `render.CURVES`, gamma 1/1.5/2.2/3). `Show.compute` applies it to intensity and pixel levels after master, so Kill, blackout and master still win and 0 and full are unchanged. Picked per fixture in the Patch table |
 | `beatwash/safety.py` | `StrobeGuard`, `FogGuard`, `LaserGuard` and their limits |
 | `beatwash/laser.py` | Laser mode channel only (off vs. sound-active); never drives laser patterns directly |
+| tap tempo | `Settings.tap_bpm` (60 to 200, never saved, 0 = follow the music): Tap on Live and `/console` averages the last taps client-side, and the engine scales the effects' beat clock by tapped/music tempo (on top of Half/Double). Strobe rates use the scaled tempo, so `MAX_FLASH_HZ` still holds |
 | `beatwash/controls.py` | `change_engine()`: the single place settings change; shared by the web API and MIDI |
 | `beatwash/midi.py` | MIDI controllers: hot-plug, learn mode, mappings in `midi.json` |
 | `beatwash/midi_presets.py` | Built-in controller presets (`beatwash/presets/midi/*.json`), picked per port on `/midi`; each must map exactly the required action set (plus optional `pb:N:*` playback actions) and never arming |
@@ -147,7 +150,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
 | `beatwash/system.py` | Log file, keep awake, single instance, and `save_json()`: every settings file is saved through it (write beside, then swap) |
 | `beatwash/outputs/` | Dedicated USB, Art-Net and sACN workers, ArtPoll discovery, and the simulator. `routing.py` applies the show's `output_routing` dict. |
-| `beatwash/check.py` | Hardware check (`check_hardware.bat`) |
+| `beatwash/check.py` | Hardware check (`check_hardware.bat`), in the order of `HARDWARE_BRINGUP.md`. Finds the cable by FTDI USB id (`opendmx.list_serial_ports`, `ftdi_on_usb`); when it won't open, `opendmx.diagnose` names one cause (no cable, no driver, port held by QLC+ or Beatwash, wrong `--port`) and one next step. Holds `OpenDmxOutput.timing` (`FrameTiming`: rate, jitter, late frames, break and MAB as the laptop timed them) against DMX512's limits, then a replug and a 10-minute soak (`--soak-minutes`) that fail on any late frame or lost cable. Each result is tagged with a `STEPS` key and the pass/fail table prints at the end; a test keeps `STEPS` and the md table in step. Tested on fake serial ports only (`tests/test_check.py`) |
 | `web/` | Control page: `index.html`, `app.js`, `style.css`, fonts, PWA manifest and icons |
 | `web/stage3d.js`, `stage.css` | Stage tab: the rig in 3D (three.js r170, vendored in `web/vendor/three`), decoded from live frames; drag-and-drop placement. `window.BeatwashStage.mount(el)` lends the same stage to another view (the setup wizard) and `unmount()` gives it back |
 | `web/fixture-icons.js` | Drawn fixture icons per kind (PAR, bar, mover, laser, fog...), used on Live, Patch and Stage |
@@ -374,6 +377,15 @@ Notes on what's merged:
   `aim_pan`, `aim_tilt`, and a `stage` block with the room size. Chases follow `x`.
   The view only reads frames; it never changes output except Flash and saving positions.
   For segmented fixtures it reads profile channel slots and colors each lens from DMX.
+  Multi-part fixtures (every GigBAR, or anything with two or more numbered PAR, derby or
+  head parts) are drawn as a T-bar on its own stand (`partsOf()` groups channels by
+  "Par 1", "Derby 2", "Spot 1"..., group channels like "Pars Red" drive every part of a
+  type), each part lit and moved from its own channels; the built-in laser shows only when
+  the frame has it on. Ease of use: the picked fixture gets a blue ring and drop line, a
+  tap or click near a small fixture still picks it, on touch the first tap only picks
+  (drag once picked), arrow keys nudge 10 cm (Shift 50 cm) and R turns 45 degrees, drags
+  snap to 10 cm on a 1 m floor grid, picking from the rig list turns the camera to it, and
+  an empty rig shows "No fixtures yet" with a link to Patch.
   `run_sim.bat --pixel-demo` adds a catalog Mega Bar RGBA to a separate simulated show.
 - **MIDI presets**: six presets (APC mini, APC mini mk2, APC40 mkII, Launchpad Mini MK3,
   Launchpad X, a generic 8-fader/16-pad layout). Choice per port is saved in `midi.json`
@@ -382,8 +394,8 @@ Notes on what's merged:
 
 When the hardware is in hand:
 
-- With the cable: run the hardware check and verify DMX timing on the real
-  SHRS09B, fixture channel maps, and the XDJ-XZ link (hello packets, PSSI phrase mask,
+- With the cable: run the hardware check (`HARDWARE_BRINGUP.md`) and verify DMX timing on the real
+  SHRS09B (the laptop-side timing it prints, ideally against a DMX tester), fixture channel maps, and the XDJ-XZ link (hello packets, PSSI phrase mask,
   PWV3 waveform calibration). Fix whatever that turns up.
 - On Tyler's rekordbox laptop: run `check_rekordbox.bat` with a track playing and
   check the learned table and the deck readout. Fix whatever that turns up.

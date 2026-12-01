@@ -89,13 +89,19 @@ function buildUI() {
   const fps = h("span", "s3-fps bw-caption");
   foot.append(order, fps);
   const help = h("div", "s3-help bw-caption");
-  wrap.append(canvasBox, labelsLayer, toast, help, foot);
+  // With no fixtures yet, say so in the room and point to where they get added.
+  const empty = h("div", "s3-empty bw-panel"); empty.hidden = true;
+  empty.append(h("h3", "", "No fixtures yet"),
+    h("p", "s3-note", "Add your lights on the Patch page. They show up here, ready to drag to where they really are."));
+  const addLink = h("a", "bw-key", "Add fixtures"); addLink.href = "#patch";
+  empty.appendChild(addLink);
+  wrap.append(canvasBox, labelsLayer, toast, help, empty, foot);
 
   const insp = h("aside", "s3-insp bw-screen");
   insp.setAttribute("aria-label", "Selected fixture");
   sec.append(bar, wrap, insp);
   root.appendChild(sec);
-  ui = {sec, bar, views, edit, labels, haze, wrap, canvasBox, labelsLayer, toast, foot, order, fps, insp, help};
+  ui = {sec, bar, views, edit, labels, haze, wrap, canvasBox, labelsLayer, toast, foot, order, fps, insp, help, empty};
   syncBar();
 }
 
@@ -105,9 +111,12 @@ function syncBar() {
   ui.edit.setAttribute("aria-pressed", String(prefs.edit));
   ui.labels.setAttribute("aria-pressed", String(prefs.labels));
   ui.labelsLayer.hidden = !prefs.labels;
+  const touch = matchMedia("(pointer: coarse)").matches;
   ui.help.textContent = prefs.edit
-    ? "Drag a fixture to move it, Shift-drag to raise it. Drag the room to look around."
-    : "Fixtures are locked. Drag to look around, right-drag to pan, scroll to zoom.";
+    ? (touch ? "Tap a fixture, then drag it to move it. Drag the room to look around, pinch to zoom."
+      : "Drag a fixture to move it, Shift-drag to raise it. Arrow keys nudge it, R turns it. Drag the room to look around.")
+    : (touch ? "Fixtures are locked. Drag to look around, pinch to zoom."
+      : "Fixtures are locked. Drag to look around, right-drag to pan, scroll to zoom.");
   ui.sec.classList.toggle("locked", !prefs.edit);
 }
 
@@ -135,10 +144,12 @@ const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpQ = new THREE.
 
 const MAT = {};
 function materials() {
-  MAT.body = new THREE.MeshStandardMaterial({color: 0x1b1c20, metalness: 0.45, roughness: 0.42});
+  // Real fixtures are black, but pure black vanishes against the black room, so bodies are a
+  // dark grey that still reads as a shape on the screen.
+  MAT.body = new THREE.MeshStandardMaterial({color: 0x2c2f35, metalness: 0.45, roughness: 0.42});
   MAT.bodyDark = new THREE.MeshStandardMaterial({color: 0x0f1012, metalness: 0.3, roughness: 0.55});
-  MAT.yoke = new THREE.MeshStandardMaterial({color: 0x26272c, metalness: 0.6, roughness: 0.35});
-  MAT.fins = new THREE.MeshStandardMaterial({color: 0x2c2e33, metalness: 0.7, roughness: 0.3});
+  MAT.yoke = new THREE.MeshStandardMaterial({color: 0x3a3e46, metalness: 0.6, roughness: 0.35});
+  MAT.fins = new THREE.MeshStandardMaterial({color: 0x3c3f46, metalness: 0.7, roughness: 0.3});
   MAT.truss = new THREE.MeshStandardMaterial({color: 0xc3c7ce, metalness: 0.92, roughness: 0.28});
   MAT.trussDark = new THREE.MeshStandardMaterial({color: 0x30333a, metalness: 0.6, roughness: 0.5});
   MAT.stand = new THREE.MeshStandardMaterial({color: 0x15161a, metalness: 0.5, roughness: 0.4});
@@ -163,7 +174,7 @@ function init() {
   scene.fog = new THREE.FogExp2(0x030406, 0.028);
   pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.12;
+  scene.environmentIntensity = 0.2;
   scene.add(new THREE.HemisphereLight(0x8090b0, 0x050506, 0.18));
   camera = new THREE.PerspectiveCamera(42, 1, 0.05, 200);
   controls = new OrbitControls(camera, renderer.domElement);
@@ -232,6 +243,16 @@ function setView(k, animate) {
   camAnim = {t: 0, fromPos: camera.position.clone(), fromTarget: controls.target.clone(),
     toPos: new THREE.Vector3(...p.pos), toTarget: new THREE.Vector3(...p.target)};
 }
+// Turn the camera to a fixture picked from the list and come in close enough to see it.
+function focusOn(fid) {
+  const fx = byId[fid];
+  if (!fx) return;
+  const target = fx.root.getWorldPosition(new THREE.Vector3());
+  const back = camera.position.clone().sub(controls.target);
+  back.setLength(Math.min(back.length(), 3.5));
+  camAnim = {t: 0, fromPos: camera.position.clone(), fromTarget: controls.target.clone(),
+    toPos: target.clone().add(back), toTarget: target};
+}
 function stepCamera(dt) {
   if (!camAnim) return;
   camAnim.t = Math.min(1, camAnim.t + dt / 0.7);
@@ -273,6 +294,15 @@ function buildVenue() {
     new THREE.LineBasicMaterial({color: 0x3a3d45}));
   edge.position.y = 0.004;
   venue.add(edge);
+  // 1 m grid on the deck, so a drag (10 cm steps) reads against real distances
+  const grid = [];
+  for (let x = Math.ceil(-W / 2 + 0.01); x <= W / 2 - 0.01; x++) grid.push(x, 0, -D / 2, x, 0, D / 2);
+  for (let z = Math.ceil(-D / 2 + 0.01); z <= D / 2 - 0.01; z++) grid.push(-W / 2, 0, z, W / 2, 0, z);
+  const gridGeo = new THREE.BufferGeometry();
+  gridGeo.setAttribute("position", new THREE.Float32BufferAttribute(grid, 3));
+  const lines = new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({color: 0x4a525c, transparent: true, opacity: 0.35}));
+  lines.position.y = 0.003;
+  venue.add(lines);
   const tape = new THREE.MeshBasicMaterial({color: 0x7d8089});
   [[-W / 2, D / 2], [W / 2, D / 2], [0, D / 2], [-W / 2, -D / 2], [W / 2, -D / 2]].forEach(([x, z]) => {
     const t = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.03), tape);
@@ -568,12 +598,19 @@ const BUILD = {
       const f = mesh(new THREE.BoxGeometry(0.006, r * 1.6, 0.05), MAT.fins, -0.1 + i * 0.025, 0, -0.085);
       fx.aim.add(f);
     }
-    const bezel = new THREE.Mesh(new THREE.TorusGeometry(r - 0.012, 0.012, 8, 40), MAT.body);
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(r - 0.012, 0.014, 8, 40), MAT.fins);
     bezel.position.z = 0.045; fx.aim.add(bezel);
-    const lens = cylZ(r - 0.022, 0.01, fx.lensMat); lens.position.z = 0.048; fx.aim.add(lens);
-    const dotG = new THREE.SphereGeometry(0.019, 12, 8);
-    const dots = [[0, 0]].concat([...Array(6)].map((_, i) => [Math.cos(i * Math.PI / 3) * 0.07, Math.sin(i * Math.PI / 3) * 0.07]));
-    dots.forEach(([x, y]) => { const d = mesh(dotG, MAT.glass, x, y, 0.053); d.scale.z = 0.5; fx.aim.add(d); });
+    const plate = cylZ(r - 0.022, 0.01, MAT.lensOff); plate.position.z = 0.046; fx.aim.add(plate);
+    // seven LEDs in a hex, each with its own lens, the way a flat PAR's face looks
+    const ledG = new THREE.CylinderGeometry(0.03, 0.03, 0.012, 20).rotateX(Math.PI / 2);
+    const cupG = new THREE.TorusGeometry(0.032, 0.005, 6, 20);
+    const dots = [[0, 0]].concat([...Array(6)].map((_, i) => [Math.cos(i * Math.PI / 3 + Math.PI / 6) * 0.078, Math.sin(i * Math.PI / 3 + Math.PI / 6) * 0.078]));
+    dots.forEach(([x, y]) => {
+      fx.aim.add(mesh(ledG, fx.lensMat, x, y, 0.053));
+      fx.aim.add(mesh(cupG, MAT.body, x, y, 0.058));
+    });
+    // the rear display and the bracket knobs make it read as a PAR from behind too
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.06, 0.025, 0.004), new THREE.MeshBasicMaterial({color: 0x8a1c1c, toneMapped: false}), 0, -0.05, -0.112));
     yoke(fx, r, 0.22, hung);
     fx.beamOrigins = [[0, 0, 0.06, r - 0.03]];
     fx.lensSize = r;
@@ -604,18 +641,20 @@ const BUILD = {
   bar(fx, hung) {
     const L = fx.prof?.shape?.size_mm?.[0] / 1000 || 1.0;
     fx.aim.add(mesh(new THREE.BoxGeometry(L, 0.085, 0.11), MAT.body, 0, 0, -0.01));
+    [-1, 1].forEach(s => fx.aim.add(mesh(new THREE.BoxGeometry(0.03, 0.095, 0.12), MAT.fins, s * (L / 2 + 0.012), 0, -0.01)));
+    fx.aim.add(mesh(new THREE.BoxGeometry(L - 0.04, 0.066, 0.006), MAT.lensOff, 0, 0, 0.046));
     if (fx.pixelMaterials.length) {
       addPixelLenses(fx, L, 0.06, 0.055);
-    } else for (let i = 0; i < 9; i++) {
-      const x = -L / 2 + 0.07 + i * (L - 0.14) / 8;
-      fx.aim.add(mesh(new THREE.BoxGeometry(0.075, 0.06, 0.012), fx.lensMat, x, 0, 0.05));
-      const d = mesh(new THREE.SphereGeometry(0.024, 12, 8), MAT.glass, x, 0, 0.056); d.scale.z = 0.4; fx.aim.add(d);
+    } else {
+      const n = 9, ledG = new THREE.CylinderGeometry(0.024, 0.024, 0.012, 18).rotateX(Math.PI / 2);
+      for (let i = 0; i < n; i++) fx.aim.add(mesh(ledG, fx.lensMat, -L / 2 + 0.07 + i * (L - 0.14) / (n - 1), 0, 0.05));
     }
-    [-1, 1].forEach(s => {                       // feet / hanging brackets
-      fx.root.add(mesh(new THREE.BoxGeometry(0.02, 0.09, 0.08), MAT.yoke, s * 0.42, hung ? 0.07 : -0.07, 0));
-      if (!hung) fx.root.add(mesh(new THREE.BoxGeometry(0.06, 0.012, 0.16), MAT.yoke, s * 0.42, -0.11, 0));
+    const foot = L / 2 - 0.08;
+    [-1, 1].forEach(s => {                       // feet / hanging brackets at the bar's ends
+      fx.root.add(mesh(new THREE.BoxGeometry(0.02, 0.09, 0.08), MAT.yoke, s * foot, hung ? 0.07 : -0.07, 0));
+      if (!hung) fx.root.add(mesh(new THREE.BoxGeometry(0.06, 0.012, 0.16), MAT.yoke, s * foot, -0.11, 0));
     });
-    fx.beamOrigins = [[-0.33, 0, 0.06, 0.12], [0, 0, 0.06, 0.12], [0.33, 0, 0.06, 0.12]];
+    fx.beamOrigins = [[-L / 3, 0, 0.06, 0.12], [0, 0, 0.06, 0.12], [L / 3, 0, 0.06, 0.12]];
     fx.lensSize = 0.5;
   },
   strobe(fx, hung) {
@@ -680,7 +719,9 @@ const BUILD = {
     for (let i = 0; i < 3; i++) {
       const b = mesh(new THREE.BoxGeometry(0.22, 0.012, 0.005), MAT.fins, 0, 0.18, 0.16); b.rotation.z = i * Math.PI / 3; fx.aim.add(b);
     }
-    fx.aim.add(mesh(new THREE.BoxGeometry(0.44, 0.03, 0.03), MAT.yoke, 0, 0.375, 0));
+    [-1, 1].forEach(s => fx.aim.add(mesh(new THREE.BoxGeometry(0.025, 0.06, 0.03), MAT.yoke, s * 0.2, 0.39, 0)));   // carry handle
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.44, 0.025, 0.03), MAT.yoke, 0, 0.42, 0));
+    [-1, 1].forEach(s => fx.aim.add(mesh(new THREE.BoxGeometry(0.05, 0.02, 0.28), MAT.bodyDark, s * 0.17, 0.01, 0)));    // feet
     fx.fogFrom = new THREE.Vector3(0, 0.18, 0.2);
     fx.beamOrigins = [];
     fx.lensSize = 0.03; fx.hazer = true;
@@ -688,21 +729,30 @@ const BUILD = {
   moving_head(fx, hung) {
     // base -> pan (yoke) -> tilt (head). Hung heads are the same model upside down.
     const flip = new THREE.Group(); if (hung) flip.rotation.z = Math.PI; fx.root.add(flip);
-    flip.add(mesh(new THREE.BoxGeometry(0.36, 0.13, 0.28), MAT.body, 0, 0.065, 0));
-    flip.add(mesh(new THREE.BoxGeometry(0.1, 0.02, 0.06), fx.lensMat2 = new THREE.MeshBasicMaterial({color: 0x1d6a3a, toneMapped: false}), 0.1, 0.07, 0.141));
+    flip.add(mesh(new THREE.BoxGeometry(0.38, 0.14, 0.3), MAT.body, 0, 0.07, 0));
+    flip.add(mesh(new THREE.BoxGeometry(0.34, 0.012, 0.26), MAT.fins, 0, 0.145, 0));
+    flip.add(mesh(new THREE.BoxGeometry(0.1, 0.035, 0.004), fx.lensMat2 = new THREE.MeshBasicMaterial({color: 0x2f7fe0, toneMapped: false}), 0.08, 0.075, 0.152));
     if (hung) fx.root.add(mesh(new THREE.BoxGeometry(0.05, 0.08, 0.05), MAT.fins, 0, 0.1, 0));
-    const pan = new THREE.Group(); pan.position.y = 0.13; flip.add(pan);
-    pan.add(mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.03, 20), MAT.yoke, 0, 0.015, 0));
-    [-1, 1].forEach(s => pan.add(mesh(new THREE.BoxGeometry(0.035, 0.3, 0.1), MAT.yoke, s * 0.17, 0.17, 0)));
-    pan.add(mesh(new THREE.BoxGeometry(0.37, 0.04, 0.11), MAT.yoke, 0, 0.03, 0));
-    const tilt = new THREE.Group(); tilt.position.y = 0.26; pan.add(tilt);
-    const head = new THREE.CylinderGeometry(0.11, 0.13, 0.3, 28);
-    tilt.add(new THREE.Mesh(head, MAT.body));
-    const front = new THREE.Group(); front.rotation.x = -Math.PI / 2; front.position.y = 0.15; tilt.add(front);
-    const lens = cylZ(0.085, 0.012, fx.lensMat); front.add(lens);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.012, 8, 32), MAT.fins); front.add(ring);
+    const pan = new THREE.Group(); pan.position.y = 0.15; flip.add(pan);
+    pan.add(mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.03, 24), MAT.yoke, 0, 0.015, 0));
+    pan.add(mesh(new THREE.BoxGeometry(0.4, 0.05, 0.13), MAT.yoke, 0, 0.04, 0));
+    [-1, 1].forEach(s => {                       // yoke arms with rounded tops and tilt hubs
+      pan.add(mesh(new THREE.BoxGeometry(0.045, 0.26, 0.13), MAT.yoke, s * 0.18, 0.18, 0));
+      const cap = new THREE.CylinderGeometry(0.065, 0.065, 0.045, 24).rotateZ(Math.PI / 2);
+      pan.add(mesh(cap, MAT.yoke, s * 0.18, 0.31, 0));
+      const hub = new THREE.CylinderGeometry(0.04, 0.04, 0.02, 20).rotateZ(Math.PI / 2);
+      pan.add(mesh(hub, MAT.fins, s * 0.208, 0.31, 0));
+    });
+    const tilt = new THREE.Group(); tilt.position.y = 0.31; pan.add(tilt);
+    tilt.add(new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.13, 0.26, 28), MAT.body));
+    tilt.add(mesh(new THREE.CylinderGeometry(0.1, 0.12, 0.06, 28), MAT.fins, 0, -0.15, 0));   // rear cap
+    const front = new THREE.Group(); front.rotation.x = -Math.PI / 2; front.position.y = 0.13; tilt.add(front);
+    front.add(cylZ(0.12, 0.03, MAT.body).translateZ(0.01));
+    front.add(cylZ(0.1, 0.01, MAT.lensOff).translateZ(0.022));
+    const lens = cylZ(0.075, 0.012, fx.lensMat); lens.position.z = 0.026; front.add(lens);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.014, 8, 32), MAT.fins); ring.position.z = 0.026; front.add(ring);
     fx.pan = pan; fx.tilt = tilt; fx.emit = front;
-    fx.beamOrigins = [[0, 0, 0.01, 0.07]];
+    fx.beamOrigins = [[0, 0, 0.035, 0.07]];
     fx.lensSize = 0.09;
   },
   scanner(fx, hung) {
@@ -725,12 +775,248 @@ const BUILD = {
   },
 };
 
+
+// ---------------------------------------------------------------------------- multi-part bars
+// A GigBAR-style fixture (PARs, derbies, spot heads, strobe LEDs and a laser on one T-bar
+// stand) is drawn as that bar, with every part lit from its own channels ("Par 1 Red",
+// "Derby 2 Blue", "Spot 1 Pan"...). Group channels ("Pars Red") drive every part of a type.
+const PART_TYPES = [["derby", /^(derby|derbies|moon ?flowers?|kinta)\b/i], ["laser", /^lasers?\b/i],
+  ["spot", /^(spots?|moving heads?|movers?|beams?)\b/i], ["strip", /^strips?\b/i],
+  ["strobe", /^(strobes?|strobe leds?|uv|white)\b/i], ["par", /^(pars?|washes|wash)\b/i]];
+const PART_COUNT = {par: 2, derby: 2, spot: 2, strobe: 1, laser: 1, strip: 0};
+const COLOR_ROLES = ["red", "green", "blue", "white", "amber", "uv", "lime"];
+function partType(text) { const hit = PART_TYPES.find(([, re]) => re.test(text.trim())); return hit ? hit[0] : null; }
+
+const partsCache = {};
+function partsOf(prof, mode) {
+  if (!prof || !mode) return null;
+  const key = prof.key + "|" + mode.name;
+  if (key in partsCache) return partsCache[key];
+  const named = new Map(), shared = {};
+  mode.channels.forEach((c, i) => {
+    const k = String(c.key || ""), m = k.match(/^([^\d]*?)\s*(\d+)\b/);
+    const type = partType(m && m[1] ? m[1] : k);
+    if (!type) return;
+    if (m && m[1]) {
+      const name = m[1].trim() + " " + m[2];
+      if (!named.has(name)) named.set(name, {name, type, num: +m[2], ch: []});
+      named.get(name).ch.push(i);
+    } else (shared[type] = shared[type] || []).push(i);
+  });
+  const parts = [...named.values()];
+  Object.entries(shared).forEach(([type, ch]) => {
+    const mine = parts.filter(p => p.type === type);
+    if (mine.length) mine.forEach(p => p.ch.push(...ch));
+    else for (let n = 1; n <= Math.max(1, PART_COUNT[type]); n++) parts.push({name: type + " " + n, type, num: n, ch: ch.slice()});
+  });
+  // Only a real multi-part fixture: a GigBAR, or at least two PARs, derbies or heads.
+  const lights = parts.filter(p => ["par", "derby", "spot"].includes(p.type)).length;
+  return (partsCache[key] = /gig ?bar/i.test(prof.name || "") || lights >= 2 ? parts : null);
+}
+
+// Left to right: heads at the ends, then PARs, then derbies, with the laser and strobe
+// LEDs in a centre unit, mirrored like the real bar. Strips run along the whole bar.
+function partSlots(parts) {
+  const left = [], right = [];
+  ["spot", "par", "derby"].forEach(t => {
+    const of = parts.filter(p => p.type === t).sort((a, b) => a.num - b.num), half = Math.ceil(of.length / 2);
+    left.push(...of.slice(0, half));
+    right.unshift(...of.slice(half));
+  });
+  const centre = parts.filter(p => p.type === "laser" || p.type === "strobe");
+  return [...left, ...(centre.length ? [centre] : []), ...right];
+}
+
+function partLight(p, parent, origins, angle, lensSize) {
+  p.lensSize = lensSize; p.beamAngle = angle; p.lit = 0; p.strobePh = Math.random();
+  if (origins.length) {
+    p.beamMat = beamFX.material();
+    origins.forEach(([x, y, z, r, yaw, pitch]) => {
+      const m = new THREE.Mesh(beamFX.cone(r, angle, 16), p.beamMat);
+      m.position.set(x, y, z);
+      if (yaw != null) { m.rotation.y = yaw * DEG; m.rotation.x = pitch * DEG; }
+      m.renderOrder = 3; m.frustumCulled = false;
+      parent.add(m);
+    });
+  }
+  p.glow = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false}));
+  p.glow.renderOrder = 4; p.glow.visible = false;
+  p.glow.position.set(0, 0, origins.length ? origins[0][2] : 0.02);
+  parent.add(p.glow);
+}
+
+const PART_BUILD = {
+  par(fx, p, x, body) {           // a small PAR can on a bracket, in front of the bar
+    p.aim = new THREE.Group(); p.aim.position.set(x, -0.1, 0.06); body.add(p.aim);
+    body.add(mesh(new THREE.BoxGeometry(0.02, 0.08, 0.02), MAT.yoke, x, -0.045, 0.04));
+    p.aim.add(cylZ(0.075, 0.13, MAT.body).translateZ(-0.02));
+    p.aim.add(cylZ(0.062, 0.01, MAT.lensOff).translateZ(0.046));
+    const ledG = new THREE.CylinderGeometry(0.017, 0.017, 0.01, 12).rotateX(Math.PI / 2);
+    [[0, 0]].concat([...Array(6)].map((_, i) => [Math.cos(i * Math.PI / 3) * 0.04, Math.sin(i * Math.PI / 3) * 0.04]))
+      .forEach(([dx, dy]) => p.aim.add(mesh(ledG, p.lensMat, dx, dy, 0.05)));
+    p.tiltable = true;
+    partLight(p, p.aim, [[0, 0, 0.055, 0.05]], 25, 0.07);
+  },
+  derby(fx, p, x, body) {         // a box with a domed lens and spinning beams
+    p.aim = new THREE.Group(); p.aim.position.set(x, -0.1, 0.06); body.add(p.aim);
+    body.add(mesh(new THREE.BoxGeometry(0.02, 0.08, 0.02), MAT.yoke, x, -0.045, 0.04));
+    p.aim.add(mesh(new THREE.BoxGeometry(0.17, 0.13, 0.12), MAT.body, 0, 0, -0.02));
+    const dome = new THREE.SphereGeometry(0.06, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2);
+    p.aim.add(mesh(dome, MAT.glass, 0, 0, 0.04));
+    p.aim.add(cylZ(0.05, 0.006, p.lensMat).translateZ(0.042));
+    p.spinner = new THREE.Group(); p.spinner.position.z = 0.05; p.aim.add(p.spinner);
+    p.tiltable = true;
+    const origins = [];
+    for (let i = 0; i < 6; i++) origins.push([0, 0, 0, 0.01, (i % 3 - 1) * 26, (Math.floor(i / 3) - 0.5) * 34]);
+    partLight(p, p.spinner, origins, 6, 0.06);
+  },
+  spot(fx, p, x, body) {          // a small moving head standing on the bar
+    const base = new THREE.Group(); base.position.set(x, 0.03, 0); body.add(base);
+    base.add(mesh(new THREE.BoxGeometry(0.15, 0.05, 0.12), MAT.body, 0, 0.025, 0));
+    p.pan = new THREE.Group(); p.pan.position.y = 0.05; base.add(p.pan);
+    p.pan.add(mesh(new THREE.BoxGeometry(0.16, 0.02, 0.06), MAT.yoke, 0, 0.01, 0));
+    [-1, 1].forEach(s => p.pan.add(mesh(new THREE.BoxGeometry(0.02, 0.13, 0.06), MAT.yoke, s * 0.07, 0.075, 0)));
+    p.tilt = new THREE.Group(); p.tilt.position.y = 0.12; p.pan.add(p.tilt);
+    p.tilt.add(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.13, 18), MAT.body));
+    p.emit = new THREE.Group(); p.emit.rotation.x = -Math.PI / 2; p.emit.position.y = 0.065; p.tilt.add(p.emit);
+    p.emit.add(cylZ(0.035, 0.008, p.lensMat));
+    p.emit.add(new THREE.Mesh(new THREE.TorusGeometry(0.043, 0.007, 6, 20), MAT.fins));
+    partLight(p, p.emit, [[0, 0, 0.006, 0.03]], 13, 0.045);
+  },
+  centre(fx, list, x, body) {     // the centre unit: strobe LEDs around the laser window
+    const unit = new THREE.Group(); unit.position.set(x, -0.1, 0.03); body.add(unit);
+    unit.add(mesh(new THREE.BoxGeometry(0.26, 0.15, 0.1), MAT.body));
+    unit.add(mesh(new THREE.BoxGeometry(0.02, 0.06, 0.02), MAT.yoke, 0, 0.09, 0));
+    const strobes = list.filter(p => p.type === "strobe"), laser = list.find(p => p.type === "laser");
+    strobes.forEach((p, i) => {
+      const n = strobes.length, cols = n > 2 ? 2 : n, row = Math.floor(i / cols), col = i % cols;
+      const g = new THREE.Group();
+      const sx = laser ? (col ? 0.08 : -0.08) : (cols > 1 ? (col - (cols - 1) / 2) * 0.1 : 0);
+      g.position.set(sx, n > 2 ? (row ? -0.035 : 0.035) : 0, 0.052);
+      unit.add(g);
+      g.add(mesh(new THREE.BoxGeometry(n > 2 ? 0.07 : 0.09, n > 2 ? 0.05 : 0.09, 0.006), p.lensMat));
+      p.aim = g;
+      partLight(p, g, [], 0, 0.05);
+    });
+    if (laser) {
+      unit.add(mesh(new THREE.BoxGeometry(0.06, 0.06, 0.004), MAT.lensOff, 0, 0, 0.051));
+      unit.add(cylZ(0.012, 0.006, laser.lensMat).translateZ(0.054));
+      laser.aim = unit; laser.root = fx.root;
+      laser.laserFrom = new THREE.Vector3(0, 0, 0.06);
+      const N = 16, geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 6), 3).setUsage(THREE.DynamicDrawUsage));
+      geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(N * 6), 3).setUsage(THREE.DynamicDrawUsage));
+      laser.laser = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({vertexColors: true, blending: THREE.AdditiveBlending,
+        transparent: true, depthWrite: false, toneMapped: false}));
+      laser.laser.frustumCulled = false; laser.laser.visible = false; laser.laser.renderOrder = 5;
+      laser.laserN = N;
+      scene.add(laser.laser);
+    }
+  },
+};
+
+function buildMultibar(fx, hung) {
+  const L = 1.3, parts = fx.parts.map(p => Object.assign({}, p, {lensMat: lensMat()}));
+  fx.parts = parts;
+  // A truss-hung bar is the same bar upside down; its PARs then tilt the other way.
+  const body = new THREE.Group(); if (hung) body.rotation.z = Math.PI; fx.root.add(body);
+  body.add(mesh(new THREE.BoxGeometry(L, 0.05, 0.05), MAT.yoke));
+  [-1, 1].forEach(s => body.add(mesh(new THREE.BoxGeometry(0.03, 0.065, 0.065), MAT.fins, s * L / 2, 0, 0)));
+  body.add(mesh(new THREE.BoxGeometry(0.09, 0.08, 0.08), MAT.fins, 0, -0.01, 0));   // the clamp onto the stand
+  const slots = partSlots(parts);
+  slots.forEach((slot, i) => {
+    const x = -L / 2 + L * (i + 0.5) / slots.length;
+    if (Array.isArray(slot)) PART_BUILD.centre(fx, slot, x, body);
+    else PART_BUILD[slot.type](fx, slot, x, body);
+  });
+  const strips = parts.filter(p => p.type === "strip").sort((a, b) => a.num - b.num);
+  strips.forEach((p, i) => {      // pixel strip along the front of the bar
+    const w = (L - 0.06) / strips.length;
+    p.aim = new THREE.Group(); p.aim.position.set(-L / 2 + 0.03 + w * (i + 0.5), 0, 0.027); body.add(p.aim);
+    p.aim.add(mesh(new THREE.BoxGeometry(w * 0.8, 0.03, 0.004), p.lensMat));
+    partLight(p, p.aim, [], 0, 0.03);
+  });
+  const tilt = tiltOf(fx.f, fx.place.mount) * DEG;
+  parts.forEach(p => { p.tiltSign = hung ? -1 : 1; if (p.tiltable) p.aim.rotation.x = tilt * p.tiltSign; });
+  fx.beamOrigins = [];
+  fx.lensSize = 0.05;
+}
+function setPartsTilt(fx, deg) { fx.parts.forEach(p => { if (p.tiltable) p.aim.rotation.x = deg * DEG * p.tiltSign; }); }
+
+function decodePart(p, m, frame, base) {
+  const v = {};
+  let level = 1, dim = false, additive = false, strobe = 0, wheel = null, pan = null, panF = 0, tilt = null, tiltF = 0;
+  p.ch.forEach(i => {
+    const c = m.channels[i], raw = frame[base + i] || 0, x = raw / 255;
+    if (c.role === "intensity") { level *= x; dim = true; }
+    else if (c.role === "strobe") { if (raw !== c.default) strobe = raw; }
+    else if (c.role === "pan") pan = raw;
+    else if (c.role === "pan_fine") panF = raw;
+    else if (c.role === "tilt") tilt = raw;
+    else if (c.role === "tilt_fine") tiltF = raw;
+    else if (c.role === "color_wheel") (c.slots || []).forEach(sl => { if (raw >= sl[0] && raw <= sl[1]) wheel = sl[2]; });
+    else if (COLOR_ROLES.includes(c.role)) { v[c.role] = Math.max(v[c.role] || 0, x); additive = true; }
+  });
+  let r = 0, g = 0, b = 0;
+  if (additive) {
+    r = (v.red || 0) + (v.white || 0) + (v.amber || 0) + (v.uv || 0) * 0.45 + (v.lime || 0) * 0.6;
+    g = (v.green || 0) + (v.white || 0) + (v.amber || 0) * 0.62 + (v.lime || 0);
+    b = (v.blue || 0) + (v.white || 0) + (v.uv || 0);
+  } else if (dim) {               // a dimmer with no colour mix: white, or the colour wheel's slot
+    r = g = b = 1;
+    if (wheel) { const hx = parseInt(wheel.slice(1), 16); r = ((hx >> 16) & 255) / 255; g = ((hx >> 8) & 255) / 255; b = (hx & 255) / 255; }
+  }
+  const mx = Math.max(r, g, b, 1);
+  return {r: r / mx, g: g / mx, b: b / mx, a: Math.min(1, Math.max(r, g, b)) * level, strobe,
+    pan: pan == null ? null : (pan * 256 + panF) / 65535, tilt: tilt == null ? null : (tilt * 256 + tiltF) / 65535};
+}
+
+function updateParts(fx, frame, killed, dt, t, haze) {
+  const m = fx.mode, base = fx.f.address - 1;
+  fx.parts.forEach(p => {
+    if (p.type === "laser") {
+      const info = (BW.state().lasers || []).find(l => l.id === fx.f.id);
+      const on = !killed && !!frame && !!info && info.index != null && frame[base + info.index] !== info.off;
+      if (p.laser) drawLaser(p, on, t);
+      p.lensMat.color.setRGB(on ? 0.2 : 0.01, on ? 2 : 0.01, on ? 0.4 : 0.01);
+      return;
+    }
+    const c = frame ? decodePart(p, m, frame, base) : {r: 0, g: 0, b: 0, a: 0, strobe: 0, pan: null, tilt: null};
+    let a = killed ? 0 : c.a;
+    if (c.strobe && a > 0) {
+      p.strobePh = (p.strobePh + dt * (2 + 16 * (c.strobe / 255))) % 1;
+      if (p.strobePh > 0.28) a = 0;
+    }
+    p.lit = a > p.lit ? a : p.lit + (a - p.lit) * Math.min(1, dt * 30);
+    const L = p.lit;
+    p.lensMat.color.setRGB(c.r * (0.04 + L * 2.2), c.g * (0.04 + L * 2.2), c.b * (0.04 + L * 2.2));
+    if (p.beamMat) {
+      p.beamMat.uniforms.uColor.value.setRGB(c.r, c.g, c.b);
+      p.beamMat.uniforms.uLevel.value = L * (p.type === "derby" ? 1.4 : 0.8);
+      p.beamMat.uniforms.uHaze.value = haze;
+      p.beamMat.uniforms.uBack.value = backZ();
+    }
+    p.glow.material.color.setRGB(c.r * L, c.g * L, c.b * L);
+    const gs = p.lensSize * (1.6 + L * 3.5);
+    p.glow.scale.set(gs, gs, 1);
+    p.glow.visible = L > 0.01;
+    if (p.pan && c.pan != null) {
+      const shape = (fx.prof && fx.prof.shape) || {};
+      p.pan.rotation.y = (c.pan - 0.5) * (shape.pan_max || 540) * DEG;
+      p.tilt.rotation.x = (c.tilt == null ? 0 : (c.tilt - 0.5) * (shape.tilt_max || 180)) * DEG;
+    }
+    if (p.spinner) p.spinner.rotation.z += dt * (0.8 + L * 1.5);
+  });
+}
+
 // ---------------------------------------------------------------------------- placement
 function kindOf(f) {
   const p = BW.profiles()[f.profile];
   return ICONS.kindOf(p);
 }
-function mountOf(f, kind) { return f.mount || KIND[kind].mount; }
+function multiOf(f) { return partsOf(BW.profiles()[f.profile], BW.modeOf(f)); }
+// A GigBAR-style bar comes on its own T-bar stand, so that's where it goes until placed.
+function mountOf(f, kind) { return f.mount || (kind === "bar" && multiOf(f) ? "stand" : KIND[kind].mount); }
 function placeOf(f, kind) {
   const mount = mountOf(f, kind);
   const X = (f.x - 0.5) * stage.width;
@@ -767,15 +1053,18 @@ function makeFixture(f) {
   fx.root.position.set(place.X, place.Y, place.Z);
   fx.root.rotation.y = -(f.aim_pan || 0) * DEG;
   fx.root.add(fx.aim);
-  const fixed = !KIND[kind].mover && kind !== "fog" && kind !== "hazer";
+  const parts = kind === "bar" ? multiOf(f) : null;
+  const fixed = !KIND[kind].mover && kind !== "fog" && kind !== "hazer" && !parts;
   if (fixed) fx.aim.rotation.x = tiltOf(f, place.mount) * DEG;
-  (BUILD[kind] || BUILD.generic)(fx, place.hung);
+  if (parts) { fx.parts = parts; buildMultibar(fx, place.hung); }
+  else (BUILD[kind] || BUILD.generic)(fx, place.hung);
   if (fx.pixelMaterials.length && !["bar", "matrix"].includes(kind))
     addPixelLenses(fx, 0.26, 0.18, 0.111);
   if (place.mount === "stand") {      // a stand pole down to the floor
-    const top = place.Y - 0.25;
+    const gap = fx.parts ? 0.03 : 0.25;      // a multi-part bar sits right on top of its pole
+    const top = place.Y - gap;
     if (top > 0.1) {
-      const pole = mesh(new THREE.CylinderGeometry(0.018, 0.022, top, 10), MAT.stand, 0, -0.25 - top / 2, 0);
+      const pole = mesh(new THREE.CylinderGeometry(fx.parts ? 0.025 : 0.018, fx.parts ? 0.03 : 0.022, top, 10), MAT.stand, 0, -gap - top / 2, 0);
       fx.root.add(pole);
       tripod(fx.root, 0, 0, 0.5);
       fx.root.children[fx.root.children.length - 3].position.y -= place.Y; // tripod legs sit on the floor
@@ -848,11 +1137,17 @@ function addLighting(fx) {
   scene.add(fx.pool);
 }
 
+// Laser lines live in the scene, not under the fixture, so they go separately.
+function dropLasers(fx) {
+  [fx, ...(fx.parts || [])].forEach(o => {
+    if (o.laser) { scene.remove(o.laser); o.laser.geometry.dispose(); o.laser.material.dispose(); }
+  });
+}
 function clearFixtures() {
   fixtures.forEach(fx => {
     scene.remove(fx.root); disposeTree(fx.root);
     if (fx.pool) { scene.remove(fx.pool); fx.pool.geometry.dispose(); fx.pool.material.dispose(); }
-    if (fx.laser) { scene.remove(fx.laser); fx.laser.geometry.dispose(); fx.laser.material.dispose(); }
+    dropLasers(fx);
     fx.label.remove();
   });
   fixtures = []; byId = {};
@@ -880,6 +1175,8 @@ function rebuild(force) {
     fixtures.push(fx); byId[f.id] = fx;
   });
   if (selected && !byId[selected]) selected = null;
+  ui.empty.hidden = fixtures.length > 0 || !!host;
+  ui.help.hidden = fixtures.length === 0;
   renderOrder();
   renderInspector();
 }
@@ -1026,6 +1323,7 @@ function animate() {
   const haze = Math.min(1.4, 0.05 + baseHaze * 0.95 + fogMass * 0.9);
   scene.fog.density = 0.02 + haze * 0.02;
   fixtures.forEach(fx => {
+    if (fx.parts) { fx.glow.visible = false; updateParts(fx, frames[fx.f.universe], killed, dt, t, haze); return; }
     let c = decodeFx(fx, frames[fx.f.universe]) || {r: 0, g: 0, b: 0, a: 0, strobe: 0, laser: false, fog: 0, pan: null, tilt: null};
     if (killed) c = Object.assign({}, c, {a: 0, laser: false, fog: 0});
     // A fixture's own strobe channel flashes it faster than the frames arrive, so draw that here.
@@ -1084,7 +1382,7 @@ function animate() {
   fogMass = Math.min(1, fogMass * Math.exp(-dt / 90) + fogOut * dt * 0.03);
   fogFX.step(dt);
   if (prefs.labels) placeLabels();
-  if (dragging) updateDragGuide();
+  updateMarker();
   renderer.render(scene, camera);
   measure(dt);
 }
@@ -1106,7 +1404,7 @@ function placeLabels() {
   const w = ui.canvasBox.clientWidth, hgt = ui.canvasBox.clientHeight;
   fixtures.forEach(fx => {
     fx.root.getWorldPosition(tmpV);
-    tmpV.y += fx.place.hung ? 0.42 : (fx.kind === "moving_head" ? 0.7 : 0.38);
+    tmpV.y += fx.place.hung ? 0.42 : (fx.kind === "moving_head" ? 0.7 : fx.kind === "hazer" || fx.kind === "fog" ? 0.6 : fx.parts ? 0.36 : 0.38);
     tmpV.project(camera);
     const vis = tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1;
     fx.label.style.display = vis ? "" : "none";
@@ -1119,13 +1417,27 @@ function placeLabels() {
 // ---------------------------------------------------------------------------- picking and dragging
 const raycaster = new THREE.Raycaster();
 const pointer = new THREE.Vector2();
-let guide = null;
-function pick(ev) {
+let marker = null;
+function aimRay(ev) {
   const r = renderer.domElement.getBoundingClientRect();
   pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   raycaster.setFromCamera(pointer, camera);
+  return r;
+}
+// The fixture under the pointer. A small fixture far up on the truss is a hard target for a
+// finger, so with nothing directly under it, take the nearest fixture within a fingertip.
+function pick(ev) {
+  const r = aimRay(ev);
   const hits = raycaster.intersectObjects(fixtures.map(fx => fx.proxy), false);
-  return hits.length ? hits[0].object.userData.fid : null;
+  if (hits.length) return hits[0].object.userData.fid;
+  let best = null, reach = ev.pointerType === "touch" ? 40 : 16;
+  fixtures.forEach(fx => {
+    fx.proxy.getWorldPosition(tmpV).project(camera);
+    if (tmpV.z > 1) return;
+    const d = Math.hypot(r.left + (tmpV.x + 1) / 2 * r.width - ev.clientX, r.top + (1 - tmpV.y) / 2 * r.height - ev.clientY);
+    if (d < reach) { reach = d; best = fx.f.id; }
+  });
+  return best;
 }
 function planeHit(plane) {
   const p = new THREE.Vector3();
@@ -1140,8 +1452,11 @@ function bindPointer() {
     const fid = pick(ev);
     downAt = {x: ev.clientX, y: ev.clientY, fid, t: performance.now()};
     if (!fid) return;
+    // On a touch screen the first tap only picks a fixture, so a swipe to look around
+    // never knocks a light out of place. Drag it once it's picked.
+    const grab = ev.pointerType !== "touch" || fid === selected;
     select(fid);
-    if (!prefs.edit) return;
+    if (!prefs.edit || !grab) return;
     controls.enabled = false;           // this drag moves the fixture, not the camera
     const fx = byId[fid];
     fx.root.getWorldPosition(tmpV);
@@ -1161,7 +1476,7 @@ function bindPointer() {
       if (ev.buttons === 0) el.style.cursor = pick(ev) ? (prefs.edit ? "grab" : "pointer") : "";
       return;
     }
-    pick(ev);
+    aimRay(ev);
     const p = planeHit(dragging.plane);
     if (!p || !dragging.start) return;
     const d = p.sub(dragging.start);
@@ -1176,7 +1491,6 @@ function bindPointer() {
       controls.enabled = true;
       ui.sec.classList.remove("dragging");
       dragging = null;
-      if (guide) guide.visible = false;
       if (wasDrag.moved) commit(wasDrag.fid);
       else if (pendingRebuild) { pendingRebuild = false; rebuild(false); }
     }
@@ -1189,10 +1503,33 @@ function bindPointer() {
 }
 
 function snap(v, step) { return Math.round(v / step) * step; }
+
+// Arrow keys nudge the picked fixture 10 cm (Shift: 50 cm), R turns it 45 degrees.
+addEventListener("keydown", ev => {
+  if (!running || host || !selected || !prefs.edit || dragging || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+  if (ev.target && ev.target.closest && ev.target.closest("input, select, textarea, [contenteditable]")) return;
+  const fx = byId[selected];
+  if (!fx) return;
+  const f = fx.f, step = ev.shiftKey ? 0.5 : 0.1;
+  if (ev.key === "r" || ev.key === "R") {
+    f.aim_pan = ((f.aim_pan || 0) + (ev.shiftKey ? -45 : 45) + 360) % 360;
+    fx.root.rotation.y = -f.aim_pan * DEG;
+  } else {
+    const d = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[ev.key];
+    if (!d) return;
+    const W = stage.width, D = stage.depth;
+    if (d[0]) f.x = +((Math.max(-W * 0.75, Math.min(W * 0.75, snap((f.x - 0.5) * W + d[0] * step, 0.01)))) / W + 0.5).toFixed(4);
+    if (d[1] && fx.place.mount !== "truss") f.y = +(0.5 - Math.max(-D * 0.5, Math.min(D * 1.5, snap((0.5 - f.y) * D + d[1] * step, 0.01))) / D).toFixed(4);
+    moveOne(fx);
+  }
+  ev.preventDefault();
+  renderInspector();
+  commit();
+});
 function moveDragged(d, free) {
   const fx = byId[dragging.fid], f = fx.f, base = dragging.f;
   const W = stage.width, D = stage.depth;
-  const step = free ? 0.01 : 0.05;
+  const step = free ? 0.01 : 0.1;          // 10 cm, the floor grid's tenth; Alt moves freely
   if (dragging.vertical) {
     // raise or lower: floor fixtures pulled up go onto a stand
     const y0 = dragging.origin.y;
@@ -1225,30 +1562,34 @@ function replaceFixture(fx) {
   const i = fixtures.indexOf(fx);
   scene.remove(fx.root); disposeTree(fx.root); fx.label.remove();
   if (fx.pool) { scene.remove(fx.pool); }
-  if (fx.laser) { scene.remove(fx.laser); }
+  dropLasers(fx);
   const nf = makeFixture(fx.f);
   addLighting(nf);
   fixtures[i] = nf; byId[nf.f.id] = nf;
   return nf;
 }
 
-function updateDragGuide() {
-  const fx = byId[dragging.fid];
-  if (!fx) return;
-  if (!guide) {
-    guide = new THREE.Group();
+// The picked fixture is marked in the room: a ring on the floor under it and a dashed
+// drop line up to it, in the interface's "selected" blue (--bw-blue).
+function updateMarker() {
+  const fx = byId[dragging ? dragging.fid : selected];
+  if (!fx) { if (marker) marker.visible = false; return; }
+  if (!marker) {
+    marker = new THREE.Group();
     const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0)]);
-    guide.add(new THREE.Line(lineGeo, new THREE.LineDashedMaterial({color: 0xffffff, dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.6})));
-    guide.children[0].computeLineDistances();
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.33, 48), new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.7, toneMapped: false}));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01;
-    guide.add(ring);
-    scene.add(guide);
+    const line = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({color: 0x2f7fe0, dashSize: 0.08, gapSize: 0.06, toneMapped: false}));
+    line.computeLineDistances();
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48), new THREE.MeshBasicMaterial({color: 0x2f7fe0, toneMapped: false}));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012;
+    marker.add(line, ring);
+    scene.add(marker);
   }
-  guide.visible = true;
+  marker.visible = true;
   fx.root.getWorldPosition(tmpV);
-  guide.position.set(tmpV.x, 0, tmpV.z);
-  guide.children[0].scale.y = Math.max(0.01, tmpV.y);
+  marker.position.set(tmpV.x, 0, tmpV.z);
+  marker.children[0].scale.y = Math.max(0.01, tmpV.y);
+  const r = Math.max(0.3, fx.proxy.geometry.parameters.width / 2 + 0.08);
+  marker.children[1].scale.set(r, r, 1);
 }
 
 function select(fid, quiet) {
@@ -1288,7 +1629,7 @@ function renderOrder() {
   if (!ui) return;
   const ord = BW.ordered().filter(f => !["laser", "fog", "hazer"].includes(kindOf(f)));
   ui.order.textContent = "";
-  ui.order.appendChild(h("span", "bw-caption", "Chase order, left to right"));
+  if (ord.length) ui.order.appendChild(h("span", "bw-caption", "Chase order, left to right"));
   ord.forEach((f, i) => {
     const b = h("button", "bw-pill" + (f.id === selected ? " blue" : ""), f.name);
     b.onclick = () => select(f.id);
@@ -1337,7 +1678,8 @@ function renderInspector(live) {
   const head = h("div", "s3-ih");
   head.appendChild(ICONS.node(kind, "lg"));
   const t = h("div", "");
-  t.append(h("span", "bw-caption", ICONS.label(kind) + " · " + (fx.prof ? fx.prof.manufacturer || "Custom" : "Unknown type")), h("h3", "", f.name));
+  const what = fx.parts && fx.prof ? fx.prof.name : ICONS.label(kind);
+  t.append(h("span", "bw-caption", what + " · " + (fx.prof ? fx.prof.manufacturer || "Custom" : "Unknown type")), h("h3", "", f.name));
   const fp = fx.mode ? fx.mode.channels.length : 0;
   t.appendChild(h("span", "s3-addr", "Universe " + f.universe + " · " + f.address + (fp > 1 ? "–" + (f.address + fp - 1) : "") + " · " + (fx.mode ? fx.mode.name : "unknown mode")));
   head.appendChild(t);
@@ -1373,11 +1715,14 @@ function renderInspector(live) {
   }, lock));
   if (!KIND[kind].mover && kind !== "fog" && kind !== "hazer") {
     aim.appendChild(slider("Tilt", -90, 90, 5, tiltOf(f, mount), v => v === 0 ? "level" : (v > 0 ? v + "° down" : -v + "° up"), (v, done) => {
-      f.aim_tilt = v; fx.aim.rotation.x = v * DEG; if (done) commit();
+      f.aim_tilt = v;
+      if (fx.parts) setPartsTilt(fx, v); else fx.aim.rotation.x = v * DEG;
+      if (done) commit();
     }, lock));
   } else if (KIND[kind].mover) {
     aim.appendChild(h("p", "s3-note", "The engine moves this head with the music. Facing turns the whole fixture, the way you'd hang it."));
   }
+  if (fx.parts && fx.parts.some(p => p.pan)) aim.appendChild(h("p", "s3-note", "Tilt aims the PARs and derbies. The engine moves the heads with the music."));
 
   if (kind === "laser") {
     const H = fx.place.Y;
@@ -1422,7 +1767,7 @@ function renderRig(box) {
   t.append(h("span", "bw-caption", st.show.name), h("h3", "", st.show.fixtures.length + " fixtures"));
   head.appendChild(t);
   box.appendChild(head);
-  box.appendChild(h("p", "s3-note", prefs.edit ? "Pick a fixture here or on the stage, then drag it to where it really is. Chases follow left to right." : "Turn on Move fixtures to place them."));
+  if (st.show.fixtures.length) box.appendChild(h("p", "s3-note", prefs.edit ? "Pick a fixture here or on the stage, then drag it to where it really is. Chases follow left to right." : "Turn on Move fixtures to place them."));
   const list = h("div", "s3-rig bw-list");
   list.setAttribute("role", "listbox"); list.setAttribute("aria-label", "Fixtures");
   BW.ordered().forEach(f => {
@@ -1432,7 +1777,7 @@ function renderRig(box) {
     const txt = h("span", "s3-rt");
     txt.append(h("b", "", f.name), h("span", "bw-caption", MOUNT_LABEL[fx.place.mount] + " · " + f.universe + "." + String(f.address).padStart(3, "0")));
     b.append(ICONS.node(fx.kind), txt);
-    b.onclick = () => select(f.id);
+    b.onclick = () => { select(f.id); focusOn(f.id); };
     list.appendChild(b);
   });
   box.appendChild(list);
