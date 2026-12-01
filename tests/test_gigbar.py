@@ -12,7 +12,7 @@ import pytest
 
 from beatwash.catalog import Catalog, profile_key
 from beatwash.fixtures import LASER_KEY, parse_profile
-from beatwash.render import DERBY_KEY, STROBE_PATTERN_KEY, LightState, render_mode
+from beatwash.render import DERBY_KEY, LASER_ON, STROBE_GATE, STROBE_PATTERN_KEY, LightState, render_mode
 
 RED = LightState(intensity=1.0, color=(1.0, 0.0, 0.0))
 RED_HALF = LightState(intensity=0.5, color=(1.0, 0.0, 0.0))
@@ -29,7 +29,7 @@ MODELS = {
     "beatwash:chauvet-dj/gigbar-flex": ("20ch", False),
     "beatwash:chauvet-dj/gigbar-move": ("35ch", True),
     "beatwash:chauvet-dj/gigbar-move-ils": ("51ch", True),
-    "beatwash:chauvet-dj/gigbar-move-plus-ils": ("52ch", True),
+    "beatwash:chauvet-dj/gigbar-move-plus-ils": ("51ch", True),
     "beatwash:chauvet-dj/gigbar-3-ils": ("132ch", False),
     "beatwash:chauvet-dj/gigbar-bridge-ils": ("46ch", False),
     "beatwash:chauvet-dj/gigbar-bridge-beam-ils": ("60ch", False),
@@ -221,3 +221,106 @@ def test_auto_show_mode_is_held_dark(cat):
             show.set_source(Bright())
             frames = show.compute(0.0)
             assert any(frames[1][:p.mode(mode).footprint]) is lit, (cid, mode)
+
+
+# ---------------------------------------------------------------- armed lasers (Tyler, Dec 1)
+def _laser_channels(m):
+    return [ch for ch in m.channels if LASER_KEY.search(ch.key)]
+
+
+@pytest.mark.parametrize("cid", sorted(c for c, (_, laser) in MODELS.items() if laser))
+def test_armed_laser_shows_a_steady_colour_and_never_strobes(cat, cid):
+    p = prof(cat, cid)
+    for m in p.modes:
+        if not p.part_mode_safe(m):
+            continue
+        on = LightState(intensity=1.0, color=(1.0, 0.0, 0.0), extra={LASER_ON: 1.0})
+        v_on, v_off = values(m, on), values(m, RED)
+        if m.name in ("52ch", "30ch"):         # its laser strobe has no "no strobe" range: stays off
+            assert v_on == v_off
+            continue
+        colour = [ch for ch in _laser_channels(m) if not re.search(r"strobe|pattern|movement|rotat", ch.key, re.I)]
+        assert colour, m.name
+        assert any(v_on[c.key] != v_off[c.key] for c in colour), (cid, m.name, "laser should light")
+        for ch in _laser_channels(m):
+            at = next((r for r in ch.ranges if r.lo <= v_on[ch.key] <= r.hi), None)
+            text = f"{at.detail} {at.comment}" if at else ""
+            assert not re.search(r"strobe|sound|auto|alternate", text, re.I) or \
+                re.search(r"no strobe", text, re.I), (ch.key, text)
+
+
+def test_laser_runs_only_when_armed_in_a_drop_with_the_master_up(cat):
+    from beatwash.fixtures import ProfileLibrary
+    from beatwash.outputs.fake import FakeOutput
+    from beatwash.patch import Patch
+    from beatwash.show import Show, Source
+
+    class Drop(Source):
+        laser = 1.0
+
+        def states(self, show, now):
+            return {f.id: LightState(intensity=1.0, color=(0, 1, 0), extra={"laser": self.laser})
+                    for f in show.patch.fixtures}
+
+    p = prof(cat, "beatwash:chauvet-dj/gigbar-move-plus-ils")
+    lib = ProfileLibrary()
+    lib.profiles[p.key] = p
+    patch = Patch.from_dict({"fixtures": [{"id": "gb", "name": "GigBAR", "profile": p.key, "mode": "51ch",
+                                           "universe": 1, "address": 1}]})
+    show = Show(patch, lib, [FakeOutput()])
+    src = Drop()
+    show.set_source(src)
+    laser = 31                                   # "Laser Control", channel 32
+    assert 74 <= show.compute(0.0)[1][laser] <= 107          # green, steady
+    src.laser = 0.0
+    assert show.compute(0.1)[1][laser] == 0                   # not asked: blackout
+    src.laser = 1.0
+    show.master = 0.01
+    assert show.compute(0.2)[1][laser] == 0                   # master down: off
+    show.master = 1.0
+    show.killed = True
+    assert not any(show.compute(0.3)[1])                      # Kill wins over everything
+
+
+def test_engine_strobe_flashes_strobe_panels_with_no_steady_mode(cat):
+    m = prof(cat, "ofl:chauvet-dj/gigbar-2").mode("23ch")
+    on = values(m, LightState(intensity=1.0, color=(1, 1, 1), extra={STROBE_GATE: 1.0}))
+    off = values(m, LightState(intensity=0.0, color=(1, 1, 1), extra={STROBE_GATE: 1.0}))
+    assert 190 <= on["Strobe Patterns"] <= 209 and on["White Strobe Dimmer"] == 255
+    assert on["White / UV Strobe Speed"] == 0                 # its own speed at the slowest
+    assert off["White Strobe Dimmer"] == 0                    # gated by the engine's flashes
+
+
+def test_engine_strobe_sets_the_gate():
+    from beatwash.engine.core import LiveEngine
+    import inspect
+    assert "STROBE_GATE" in inspect.getsource(LiveEngine.states)
+
+
+# ---------------------------------------------------------------- Tyler's GigBAR Move+ ILS, part by part
+MOVE_PLUS = "beatwash:chauvet-dj/gigbar-move-plus-ils"
+
+
+@pytest.mark.parametrize("mode", ["51ch", "29ch", "52ch", "30ch", "50ch", "28ch"])
+def test_move_plus_ils_every_part(cat, mode):
+    m = prof(cat, MOVE_PLUS).mode(mode)
+    assert m.footprint == int(mode[:-2])
+    single = mode in ("29ch", "30ch", "28ch")
+    par, derby = ("Pars", "Derbies") if single else ("Par 2", "Derby 1")
+    spot = "Spots" if single else "Spot 2"
+    # PARs and derbies: colour mixing, UV accent
+    v = values(m, LightState(intensity=1.0, color=(0.0, 0.0, 1.0), uv=0.6))
+    assert v[f"{par} Blue"] == 255 and v[f"{par} Red"] == 0 and v[f"{par} UV"] == 153
+    assert v[f"{derby} Blue"] == 255 and 1 <= v[f"{derby} Rotation"] <= 127
+    # strobe LEDs: only with white; their strobe channel steady unless asked
+    assert all(v[f"Strobe LED {i} Dimmer"] == 0 for i in (1, 2, 3, 4))
+    w = values(m, LightState(intensity=1.0, color=(1, 1, 1)))
+    assert all(w[f"Strobe LED {i} Dimmer"] == 255 for i in (1, 2, 3, 4)) and w["Strobe LEDs Strobe"] <= 11
+    # spot heads: position, colour wheel, dimmer, open shutter
+    v = values(m, LightState(intensity=0.5, color=(0, 1, 0), pan=0.25, tilt=0.75))
+    assert v[f"{spot} Pan"] == 64 and v[f"{spot} Tilt"] == 191
+    assert 28 <= v[f"{spot} Color Wheel"] <= 34 and v[f"{spot} Dimmer"] == 128 and 4 <= v[f"{spot} Shutter"] <= 7
+    assert v[f"{spot} Gobo Wheel"] <= 5
+    # laser: off unless armed
+    for ch in _laser_channels(m):
+        assert v[ch.key] == 0, ch.key

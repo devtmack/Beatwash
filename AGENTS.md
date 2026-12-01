@@ -31,6 +31,10 @@ cable was due Dec 3), so develop against the simulator.
   - 4 SHEHDS flat PARs, 7x18W RGBWA+UV, 10-channel mode, at addresses 1, 11, 21 and 31.
   - 2 ENDYSHOW LED wash bars, 9x4W RGBW (PL-32M family), 8-channel mode, at 41 and 49.
   - Universe 1.
+  - **Owned, not yet patched:** a Chauvet DJ GigBAR Move+ ILS (profile
+    `beatwash:chauvet-dj/gigbar-move-plus-ils`). Chauvet's manuals give three layouts:
+    51/29ch (US manual Rev. 12, 2024), 52/30ch (EU Rev. 10) and 50/28ch (early units); check
+    the unit's DMX menu. `tests/test_gigbar.py` checks every part in every layout.
 - **DJ gear:** Pioneer XDJ-XZ over Pro DJ Link, with the laptop on ethernet. The code
   for this is in `beatwash/xdj/` and is based on Tyler's other project, devtmack/foursight.
   It also takes 2 to 6 players (CDJ-2000NXS2, CDJ-3000, XDJ-1000MK2) on a DJM mixer.
@@ -180,11 +184,15 @@ explicit approval in writing.
    (`confirm_above_heads` in the API). Arming is never saved and lapses after
    `LASER_ARM_MAX_S` = 6 h. Lasers only switch into their own sound-active mode during
    drops, and only while the master is at or above 0.05.
-4b. **Lasers built into multi-part fixtures stay off.** A GigBAR-style bar (PARs, derbies,
-   strobes and a laser on one fixture, `Profile.laser_part`) is driven like a light only in
-   a mode where its lights have their own colour channels and nothing can start a built-in
-   show (`Profile.part_mode_safe`); its laser channels are always rendered at their off
-   value (`render._render_parts`), and any other mode is held dark in `Show.compute`. Any
+4b. **Lasers built into multi-part fixtures follow the laser arm rule.** A GigBAR-style bar
+   (PARs, derbies, strobes and a laser on one fixture, `Profile.laser_part`) is driven like
+   a light only in a mode where its lights have their own colour channels and nothing can
+   start a built-in show (`Profile.part_mode_safe`); any other mode is held dark in
+   `Show.compute`. Its laser channels sit at their off value except while lasers are armed
+   (rule 4), the engine has them on (drops) and the master is at or above 0.05: then
+   `Show.compute` sets `render.LASER_ON` and the laser shows a steady colour with its own
+   slow movement, never its strobe, sound or auto shows (Tyler approved, Dec 1, 2026). A
+   mode whose laser strobe channel has no "no strobe" range keeps the laser off. Any
    other fixture with a laser channel is a `laser` hazard.
    A strobe panel on such a bar never runs its built-in strobe programs (they would strobe
    outside these limits): it lights steady with the white in the look only where its
@@ -317,7 +325,8 @@ GigBARs (all 11 models, past and current) are covered by `tests/test_gigbar.py`:
 GigBAR, IRC, 2, LT, Flex, Move, Move ILS, Move+ ILS, 3 ILS, Bridge ILS and Bridge Beam ILS.
 Derbies with a colour macro channel show the nearest preset and turn slowly while lit
 (`render._render_parts`). No DMX chart was found for the first GigBAR (it uses the IRC
-chart) or the GigBAR Go ILS (not in the catalog yet).
+chart). A "GigBAR Go ILS" named in one retailer guide has no Chauvet page, manual or listing,
+so it is treated as not a real product.
 
 Later: phrase-color overview, more fixture types (movers are supported),
 pixel effects as effect editor base types, and laser pattern control.

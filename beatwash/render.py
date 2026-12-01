@@ -138,6 +138,16 @@ def _off_value(ch) -> int:
     return off.lo if off else 0
 
 
+# Set in a light state's ``extra`` while the engine's own strobe runs (it flashes the
+# whole rig in software, on the beat). Strobe panels with no steady mode join in through
+# their manual strobe range at its slowest speed, gated by those same flashes.
+STROBE_GATE = "_strobe"
+
+# Set only by ``Show.compute`` on a multi-part bar (``Profile.laser_part``) while lasers are
+# armed, the engine has them on (drops) and the master is up: its built-in laser shows a
+# steady colour instead of being held off. Never strobing, never a sound or auto show.
+LASER_ON = "_laser_part_on"
+
 # Parts of multi-part fixtures (GigBAR-style bars), found by channel name.
 DERBY_KEY = re.compile(r"derby|derbies|moon ?flower|kinta", re.I)
 STROBE_PATTERN_KEY = re.compile(r"strobes?\s*(pattern|program|control)", re.I)
@@ -225,6 +235,40 @@ def _dual_panel_value(ch, v: float, hz: float):
     return int(round(_clamp(v) * min(top, dim.hi)))
 
 
+_LASER_NOT_STEADY = re.compile(r"\boff\b|blackout|strobe|sound|auto|image|alternate|stop|program", re.I)
+
+
+def _laser_on_value(ch, rgb) -> int:
+    """A built-in laser's channel while armed lasers are on: a steady colour, its own slow
+    movement, never its strobe."""
+    off = _off_value(ch)
+    if re.search(r"strobe", ch.key, re.I):
+        return off
+    if re.search(r"pattern|movement|rotat|speed|motion", ch.key, re.I):
+        if any(re.search(r"stop|clockwise|rotat", f"{_text(r)} {r.start}", re.I) or r.kind == "Rotation"
+               for r in ch.ranges):
+            v = _rotation_value(ch, True)
+            return off if v is None else v
+        return ch.ranges[0].lo if ch.ranges else 0          # a fixed pattern
+    steady = [r for r in ch.ranges if r.kind not in ("NoFunction", "ShutterStrobe", "StrobeSpeed")
+              and not (r.lo <= off <= r.hi) and not _LASER_NOT_STEADY.search(_text(r))]
+    if not steady:
+        return off
+    peak = max(rgb) or 1.0
+    want = tuple(c / peak for c in rgb)
+
+    def dist(r):
+        names = re.findall(r"red|green|blue", _text(r).lower())
+        if not names:
+            return 5.0
+        c = tuple(sum(_NAMED[n][i] for n in names) / len(names) for i in range(3))
+        m = max(c)
+        return sum((a - b / m) ** 2 for a, b in zip(want, c))
+
+    best = min(steady, key=dist)
+    return (best.lo + best.hi) // 2
+
+
 def _render_parts(mode: Mode, s: LightState, out: bytearray) -> None:
     """Multi-part fixtures (GigBAR-style bars): a built-in laser is always held off, a
     strobe panel lights only with the white (or UV) in the look, at the fixture's level and
@@ -232,8 +276,15 @@ def _render_parts(mode: Mode, s: LightState, out: bytearray) -> None:
     the preset nearest the look and turn slowly while lit."""
     level = _clamp(s.intensity)
     white = _clamp(_clamp(s.white) + min(_clamp(c) for c in s.color)) if level > 0 else 0.0
-    strobing = s.strobe_hz > 0 and level > 0
+    gate = s.extra.get(STROBE_GATE, 0.0) >= 0.5
+    strobing = s.strobe_hz > 0 or gate
+    panel_hz = s.strobe_hz if s.strobe_hz > 0 else (1.0 if gate else 0.0)
     lit = level >= DERBY_ON
+    # A laser strobe channel with no "no strobe" range (GigBAR Move+ ILS EU 52/30ch) would
+    # strobe the laser at its slowest: such a laser stays off.
+    laser_on = s.extra.get(LASER_ON, 0.0) >= 0.5 and all(
+        any(r.kind == "NoFunction" or re.search(r"no strobe|\boff\b|blackout", _text(r), re.I) for r in ch.ranges)
+        for ch in mode.channels if LASER_KEY.search(ch.key) and re.search(r"strobe", ch.key, re.I))
     panel_ok = True
     for i, ch in enumerate(mode.channels):
         if STROBE_PATTERN_KEY.search(ch.key) and not LASER_KEY.search(ch.key):
@@ -242,18 +293,20 @@ def _render_parts(mode: Mode, s: LightState, out: bytearray) -> None:
     for i, ch in enumerate(mode.channels):
         key = ch.key
         if LASER_KEY.search(key):
-            out[i] = _off_value(ch)
+            out[i] = _laser_on_value(ch, s.color) if laser_on else _off_value(ch)
         elif STROBE_PATTERN_KEY.search(key):
             continue
         elif STROBE_PANEL_KEY.search(key) and not DERBY_KEY.search(key) and ch.role in ("intensity", "white", "uv", "strobe") \
                 and not re.search(r"\bpar|spot|beam|ring|strip|wash", key, re.I):
             v = _clamp(s.uv) if re.search(r"\buv\b", key, re.I) else white
             v = v * level if panel_ok else 0.0
-            dual = _dual_panel_value(ch, v, s.strobe_hz if panel_ok else 0.0)
+            dual = _dual_panel_value(ch, v, panel_hz if panel_ok else 0.0)
             if dual is not None:
                 out[i] = dual
             elif ch.role != "strobe":
                 out[i] = _byte(v)
+            elif gate and s.strobe_hz <= 0:
+                out[i] = _strobe_value(ch, panel_hz)      # the panel's own speed, slowest
         elif DERBY_KEY.search(key) and ch.role in ("program", "generic", "program_speed"):
             val = _derby_color_value(ch, s.color, _clamp(s.white), lit)
             if val is None:

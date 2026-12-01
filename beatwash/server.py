@@ -80,11 +80,23 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         }
 
     def lasers():
+        from .fixtures import LASER_KEY
         from .laser import laser_control
+        from .render import _off_value
         out = []
         for f in show.patch.fixtures:
             try:
-                if show.library.get(f.profile).hazard != "laser":
+                prof = show.library.get(f.profile)
+                if prof.laser_part:
+                    # A GigBAR's built-in laser: a steady colour during drops once armed.
+                    mode = f.channels(show.library)
+                    safe = prof.part_mode_safe(mode)
+                    idx = next((i for i, c in enumerate(mode.channels) if LASER_KEY.search(c.key)), None)
+                    out.append({"id": f.id, "name": f.name, "ok": safe and idx is not None,
+                                "detail": "Built-in laser" if safe else "Built-in laser (auto-show mode: held dark)",
+                                "index": idx, "off": _off_value(mode.channels[idx]) if idx is not None else None})
+                    continue
+                if prof.hazard != "laser":
                     continue
                 ctl = laser_control(f.channels(show.library))
             except KeyError:

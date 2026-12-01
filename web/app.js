@@ -869,7 +869,7 @@
     $("laseroff").disabled = !L.armed;
     var bad = ls.filter(function (l) { return !l.ok; }).map(function (l) { return l.name; });
     var t = L.armed ? "Armed for " + Math.floor(L.left_s / 3600) + " h " + Math.floor((L.left_s % 3600) / 60) + " min more. On during drops of harder tracks, off otherwise."
-                    : "Off. Armed lasers run their own sound show during drops. Arming doesn't survive a restart.";
+                    : "Off. Armed lasers run during drops: their own sound show, or a steady colour on a GigBAR. Arming doesn't survive a restart.";
     if (bad.length) t += " Can't switch " + bad.join(", ") + " (no off and sound modes in its profile), so it stays off.";
     $("lasernote").textContent = t;
   }
