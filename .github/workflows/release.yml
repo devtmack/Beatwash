@@ -36,7 +36,7 @@ jobs:
       - name: Smoke test the built exe
         shell: bash
         run: |
-          ./dist/Beatwash/Beatwash.exe --sim --no-browser --no-audio --no-xdj --http-port 8798 > exe.log 2>&1 &
+          ./dist/Beatwash/Beatwash.exe --sim --no-browser --no-tray --no-audio --no-xdj --http-port 8798 > exe.log 2>&1 &
           for i in $(seq 1 60); do
             if curl -sf http://127.0.0.1:8798/api/state > state.json; then break; fi
             sleep 1
@@ -95,7 +95,7 @@ jobs:
           pyinstaller --noconfirm --distpath dist --workpath build installer/beatwash.spec
       - name: Smoke test the built app
         run: |
-          ./dist/Beatwash.app/Contents/MacOS/Beatwash --sim --no-browser --no-audio --no-xdj --http-port 8798 > app.log 2>&1 &
+          ./dist/Beatwash.app/Contents/MacOS/Beatwash --sim --no-browser --no-tray --no-audio --no-xdj --http-port 8798 > app.log 2>&1 &
           for i in $(seq 1 60); do
             if curl -sf http://127.0.0.1:8798/api/state > state.json; then break; fi
             sleep 1

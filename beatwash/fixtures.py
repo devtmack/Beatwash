@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import re
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -130,6 +131,11 @@ class Channel:
 
     def level_range(self) -> Tuple[int, int, bool]:
         """DMX span of the dimmer part of a channel, and whether it runs bright to dark."""
+        return self._level_range
+
+    @cached_property
+    def _level_range(self) -> Tuple[int, int, bool]:
+        # Read on every frame, and a profile never changes once it is loaded.
         best = max((r for r in self.ranges if r.kind == "Intensity"), key=lambda r: r.size, default=None)
         if best is None:
             return 0, 255, False
@@ -234,7 +240,9 @@ class Profile:
         return any(c.role in ("red", "green", "blue") and not LASER_KEY.search(c.key) for c in mode.channels) \
             and not any(AUTO_KEY.search(c.key) and not LASER_KEY.search(c.key) for c in mode.channels)
 
-    @property
+    # Read for every fixture on every frame; a profile never changes once parse_profile
+    # has built it, so each is worked out once.
+    @cached_property
     def laser_part(self) -> bool:
         """A multi-part fixture with a laser built in beside ordinary lights (a GigBAR 2:
         PARs, derbies, strobes and a laser). In a mode where that is safe its lights are
@@ -243,7 +251,7 @@ class Profile:
         return self._laser_by_name() and any(
             any(LASER_KEY.search(c.key) for c in m.channels) and self.part_mode_safe(m) for m in self.modes)
 
-    @property
+    @cached_property
     def hazard(self) -> str:
         """"laser", "fog" or "haze" for fixtures that must not be driven like a light, else "".
         A fixture filed as both a fogger and a hazer is treated as a fogger (the stricter rule)."""

@@ -24,7 +24,7 @@ jobs:
       - name: Start the app in sim mode and read its state
         shell: bash
         run: |
-          python -m beatwash --sim --no-browser --no-audio --http-port 8799 > run.log 2>&1 &
+          python -m beatwash --sim --no-browser --no-tray --no-audio --http-port 8799 > run.log 2>&1 &
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:8799/api/state > state.json; then break; fi
             sleep 1
@@ -90,4 +90,26 @@ jobs:
         with:
           name: screenshots
           path: docs/screenshots/
+          if-no-files-found: ignore
+
+  perf:
+    # A short real-time soak of the whole app (tools/bench.py): a 48-fixture rig, three Live
+    # pages and an iPad console open for two minutes. Fails if DMX drops under 39 fps, the
+    # app uses more than 15% of the runner's CPU, or its memory keeps growing.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e ".[dev]"
+      - name: Benchmark and soak
+        run: python tools/bench.py --seconds 120 --check --json bench.json
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench
+          path: bench.json
           if-no-files-found: ignore

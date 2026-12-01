@@ -32,7 +32,9 @@ def main(argv=None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args[:1] == ["--check"]:
         return _check(args[1:])
-    if CHILD in args or not getattr(sys, "frozen", False):
+    # The Mac app runs in one process: its menu-bar icon, Dock Quit and Cmd-Q belong to the process
+    # macOS launched, which a parent watching a child would leave out of reach.
+    if CHILD in args or not getattr(sys, "frozen", False) or sys.platform == "darwin":
         from .__main__ import main as run
         return run([a for a in args if a != CHILD])
     extra: list = []

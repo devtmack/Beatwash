@@ -83,6 +83,7 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   .dmg to the version's release. Apple Silicon only (`macos-latest`), and unsigned, so the
   first launch needs right-click, Open. Signing and notarizing need an Apple Developer
   account.
+- **Quitting the packaged app:** it has no window, so `beatwash/tray.py` adds a menu-bar (macOS) or system-tray (Windows) icon with "Open Beatwash" and "Quit Beatwash" (pystray; none on Linux or with `--no-tray`, which CI smoke tests pass). Quit sets uvicorn's `should_exit`; `__main__`'s `finally` then runs `show.stop()` (rig blacked out first) and the rest. On macOS the Dock's Quit and Cmd-Q are routed to the same path through an `NSApp` delegate, and the Mac app runs as one process (no crash-restart supervisor) so those belong to it. Untested on real macOS hardware until someone installs the .dmg.
 - macOS specifics: settings in `~/Library/Application Support/beatwash`; `caffeinate`
   keeps the Mac awake; FTDI USB-DMX cables are `/dev/cu.usbserial-*` through Apple's
   driver (pyserial, `/dev/tty.*` twins skipped); MIDI through python-rtmidi; Pro DJ Link
@@ -101,6 +102,20 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   simulated time (with link drops) and checks every frame against the strobe and safety
   limits. Its last pass also runs manual cue playbacks (a strobe cue, a moving fader).
   Run it after any engine or safety change.
+- `python tools/bench.py` measures how hard the app works: `Show.compute` time per frame on a
+  48-fixture rig, then the real app (sim, throwaway data folder) with three Live pages and an
+  iPad console open, sampling its CPU, memory, frame-loop rate and DMX rate once a second.
+  Targets: DMX steady at 39 fps or more, under 15% of a 4-core machine, no memory growth.
+  `--check` fails on a miss; CI's `perf` job runs it for two minutes, and
+  `--seconds 7200` is the two-hour soak. Run it before and after any engine, render or
+  `/ws` change and put both numbers in the PR. `health()` carries the loop's own
+  `fps`, `frame_ms` and `worst_ms`.
+- Performance conventions: anything derived only from a loaded profile (a mode's render
+  plan, `Profile.hazard`, `Profile.laser_part`, `Channel.level_range`) is worked out once and
+  cached on the object, because profiles never change after `parse_profile`; build a new
+  profile rather than editing one. `/ws` builds one frame message per tick and shares it
+  between pages. The 3D stage draws at most 60 times a second, stops when hidden, and
+  reuses scratch objects in its frame loop instead of allocating per fixture per frame.
 - `python tools/section_eval.py` measures audio-only section detection (intro, groove,
   build, drop, break, outro) on synthetic tracks with labelled sections, including the
   section maps of the show recordings, and prints per-section accuracy and the tracker's
@@ -386,6 +401,15 @@ Notes on what's merged:
   (drag once picked), arrow keys nudge 10 cm (Shift 50 cm) and R turns 45 degrees, drags
   snap to 10 cm on a 1 m floor grid, picking from the rig list turns the camera to it, and
   an empty rig shows "No fixtures yet" with a link to Patch.
+  Models are low-poly archetypes built in code (no meshes or textures to download), sized
+  from the profile's `physical.dimensions` and LED count in the name ("7x18W"): flat LED
+  PAR, PAR can, LED wash, LED bar, strobe panel, blinder, derby (a fan of beams, a pair per
+  LED colour, each lit by its own channel), laser (a fan of lines with dots where they land),
+  fog, hazer, and spot, wash or beam moving heads (`moverStyle()`: name or beam angle).
+  LEDs are instanced meshes. Tight beams read brighter (`beamBoost`), and a running hazer
+  fills the room's haze over seconds. The GigBAR model follows Chauvet's data (1.1 m bar,
+  heads 17°, PARs 22°, derbies 131°, strobe 30°, laser 93°). `BeatwashStage.stats()` gives
+  the last frame's draw calls and triangles.
   `run_sim.bat --pixel-demo` adds a catalog Mega Bar RGBA to a separate simulated show.
 - **MIDI presets**: six presets (APC mini, APC mini mk2, APC40 mkII, Launchpad Mini MK3,
   Launchpad X, a generic 8-fader/16-pad layout). Choice per port is saved in `midi.json`
