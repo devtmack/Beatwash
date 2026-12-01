@@ -1,5 +1,7 @@
 """The bundled fixture library: conversion, search, safety and adding to a show."""
 
+import gzip
+import json
 import re
 
 import pytest
@@ -242,3 +244,28 @@ def test_add_library_fixture_through_api(tmp_path, cat):
     # profiles installed from the library survive a restart
     assert profile_key(cid) in ProfileLibrary([tmp_path]).profiles
     assert client.get("/api/catalog/fixture", params={"id": "nope"}).status_code == 404
+
+
+def test_ofl_pan_and_tilt_ranges_come_from_the_channel_angles():
+    """Most OFL heads give their range on the Pan and Tilt channels, not in physical.focus."""
+    prof = {"name": "Head", "categories": ["Moving Head"], "physical": {"focus": {"type": "Spot"}},
+            "availableChannels": {
+                "Pan": {"capability": {"type": "Pan", "angleStart": "0deg", "angleEnd": "540deg"}},
+                "Tilt": {"capability": {"type": "Tilt", "angleStart": "-135deg", "angleEnd": "135deg"}}},
+            "modes": [{"name": "2ch", "channels": ["Pan", "Tilt"]}]}
+    shape = parse_profile("h", ofl_conv.normalize(prof, "Test")).shape()
+    assert shape["pan_max"] == 540 and shape["tilt_max"] == 270
+    prof["physical"]["focus"] = {"panMax": 630, "tiltMax": 265}         # a stated range wins
+    shape = parse_profile("h", ofl_conv.normalize(prof, "Test")).shape()
+    assert shape["pan_max"] == 630 and shape["tilt_max"] == 265
+
+
+def test_the_catalog_knows_most_moving_heads_ranges(cat):
+    """Aiming moving heads uses their real pan and tilt; 540/270 is only the fallback."""
+    heads = with_range = 0
+    for e in json.loads(gzip.decompress(cat.path.read_bytes()))["fixtures"]:
+        p = parse_profile("x", json.loads(e["profile"]) if isinstance(e["profile"], str) else e["profile"])
+        if p.kind == "moving_head":
+            heads += 1
+            with_range += "pan_max" in p.shape() and "tilt_max" in p.shape()
+    assert heads > 500 and with_range / heads > 0.8, (with_range, heads)
