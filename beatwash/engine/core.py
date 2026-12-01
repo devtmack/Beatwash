@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import random
 import zlib
 import threading
@@ -38,6 +39,14 @@ LOOKS: Dict[str, List[str]] = {
 KEY_LOOK = "From the key"       # palette follows the playing track's key (Camelot wheel)
 SPEEDS = (0.5, 1.0, 2.0)
 HARD_CUT = ("drop", "build", "break")
+# Moving heads: (shape, bars per cycle, pan size, tilt size) per section. Pan/tilt are
+# 0..1 with 0.5 straight ahead; tilt stays above 0.35 so beams don't drop into faces.
+MOVES = {
+    "idle": ("circle", 8, 0.10, 0.05), "intro": ("circle", 8, 0.15, 0.08), "outro": ("circle", 8, 0.12, 0.06),
+    "groove": ("figure8", 4, 0.25, 0.12), "break": ("circle", 8, 0.20, 0.10),
+    "build": ("sweep", 2, 0.30, 0.05), "drop": ("fan", 1, 0.35, 0.15),
+}
+TILT_MIN = 0.35
 FADE_BEATS = 1.0
 ENERGY_MODES = ("auto", "chill", "groove", "peak")
 
@@ -174,6 +183,8 @@ class LiveEngine(Source):
         self._groups_seen: list = []
         self._parts: dict = {}
         self.part_names: Dict[str, str] = {}
+        self._pos: Dict[str, tuple] = {}
+        self._last_move = 0.0
         self.rng = random.Random(seed)
         self.scene: Optional[Scene] = None
         self.music = MusicState()
@@ -338,6 +349,8 @@ class LiveEngine(Source):
                     st.amber = 0.4 * st.intensity
                 out[f.id] = st
 
+            self._move(order, m, section, now, out)
+
             if self.settings.flash:
                 self._flash_since = self._flash_since or now
                 if now - self._flash_since > 5.0:      # a held flash is a hit, not a state
@@ -355,6 +368,35 @@ class LiveEngine(Source):
                 for st in out.values():
                     st.intensity = 0.0
             return out
+
+    def _move(self, order, m: MusicState, section: str, now: float, out) -> None:
+        """Pan and tilt for moving heads (ignored by fixtures without them). Shapes follow the
+        section and the beat; each head is offset by its stage position so they fan out.
+        Positions are smoothed so a section change swings the heads instead of snapping."""
+        shape, bars, pw, tw = MOVES.get(section, MOVES["groove"])
+        t = (m.beat / (bars * 4.0)) * 2 * math.pi
+        dt = min(0.2, max(0.0, now - self._last_move)) if self._last_move else 0.0
+        self._last_move = now
+        k = 1 - math.exp(-dt / 0.25) if dt else 1.0
+        for f in order:
+            x = f.x - 0.5
+            if shape == "circle":
+                pan, tilt = 0.5 + pw * math.cos(t + x * 2), 0.6 + tw * math.sin(t + x * 2)
+            elif shape == "figure8":
+                pan, tilt = 0.5 + pw * math.sin(t + x), 0.6 + tw * math.sin(2 * (t + x))
+            elif shape == "sweep":
+                pan, tilt = 0.5 + pw * math.sin(t), 0.55 + 0.2 * m.section_progress + tw * math.sin(2 * t)
+            else:   # fan: heads spread out across the room and snap in on the beat
+                spread = 0.5 + 0.5 * math.cos(math.pi * m.phase)
+                pan, tilt = 0.5 + x * 2 * pw * spread + 0.05 * math.sin(t), 0.65 + tw * math.sin(t)
+            tilt = max(TILT_MIN, min(1.0, tilt))
+            pan = max(0.0, min(1.0, pan))
+            prev = self._pos.get(f.id, (pan, tilt))
+            pan, tilt = prev[0] + (pan - prev[0]) * k, prev[1] + (tilt - prev[1]) * k
+            self._pos[f.id] = (pan, tilt)
+            st = out.get(f.id)
+            if st is not None:
+                st.pan, st.tilt = pan, tilt
 
     def _crossfade(self, ctx: Ctx, m: MusicState, colors, levels):
         f = self.fade_from
