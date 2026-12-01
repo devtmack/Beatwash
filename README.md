@@ -6,7 +6,22 @@ Beatwash listens to the DJ (audio in, and Pro DJ Link from an XDJ-XZ) and drives
 fixtures through a USB-DMX cable. It picks and layers effects on its own, so a gig can
 run without a lighting operator.
 
-## Run it (Windows)
+## Install it (Windows)
+
+Download **`Beatwash-Setup-<version>.exe`** from the
+[latest release](https://github.com/devtmack/Beatwash/releases/latest) and run it. No
+Python needed, and no administrator password: it installs for your Windows user and adds
+Beatwash to the Start menu and (if you leave the box ticked) the desktop. Tick "Start
+Beatwash when I sign in" for a gig laptop that should come up by itself.
+
+- The Start menu also has **Beatwash (simulator, no cable)** and **Beatwash hardware check**.
+- The USB-DMX cable's driver (FTDI) comes from Windows Update the first time you plug it in.
+- When Windows Firewall asks about Beatwash, allow **Private networks** so the XDJ-XZ and
+  the iPad can reach it.
+- Your show, venues and settings live in `%APPDATA%\beatwash` and survive updates and
+  uninstalling. To update, run the newer installer over the old one.
+
+## Run it from source (Windows)
 
 1. Install Python 3.12 from python.org and tick "Add Python to PATH".
 2. Double-click **`run_sim.bat`** to try it with no hardware. The control page opens in
