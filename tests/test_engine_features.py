@@ -146,3 +146,33 @@ def test_flash_is_white_and_lets_go():
     assert all(s.intensity == 1.0 and s.color == (1.0, 1.0, 1.0) for s in show.states.values())
     show.compute(now=26.0)
     assert not eng.settings.flash
+
+
+def test_same_track_gets_the_same_scenes():
+    def scenes(seed):
+        m = MusicState(playing=True, bpm=126, beat=0, track=TrackInfo(title="Song", artist="A"))
+        eng = LiveEngine({}, seed=seed)
+        eng.music = m
+        return [[ly.effect for ly in eng._choose(sec, b).layers] for sec, b in
+                (("intro", 0), ("groove", 64), ("drop", 160), ("drop", 192))]
+    assert scenes(1) == scenes(99)                       # engine seed doesn't matter for a known track
+
+
+def test_groove_changes_crossfade_but_drops_cut():
+    from beatwash.engine.core import Scene
+    from beatwash.engine.effects import Layer
+    m = MusicState(source="xdj", playing=True, bpm=120, beat=10.0, section="groove")
+    eng = LiveEngine({"xdj": Fixed(m)}, seed=1)
+    show = make_show(eng)
+    red = Scene("groove", [Layer("white"), Layer("full")], 1, 0.0)
+    eng.scene = red
+    show.compute(now=1.0)
+    blue = Scene("groove", [Layer("cycle", {"beats": 64}), Layer("full")], 2, 10.0)
+    eng._set_scene(blue)
+    m.beat = 10.5                                         # half way through the 1-beat fade
+    eng.settings.hold = True
+    show.compute(now=1.1)
+    c = list(show.states.values())[0].color
+    assert 0.3 < c[0] < 0.9                               # between white and the palette color
+    eng._set_scene(Scene("drop", [Layer("white"), Layer("full")], 3, 10.0))
+    assert eng.fade_from is None
