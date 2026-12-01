@@ -37,7 +37,7 @@ under Tablets and phones. Then reload this page.</p></body>"""
 
 def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict] = None, engine=None,
                catalog: Optional[Catalog] = None, remote: Optional[RemoteAccess] = None, midi=None,
-               venues=None) -> FastAPI:
+               venues=None, setup=None) -> FastAPI:
     app = FastAPI(title="Beatwash", docs_url=None, redoc_url=None)
     remote = remote or RemoteAccess(None, listening_on_network=False, announce=False)
 
@@ -335,6 +335,11 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
     @app.delete("/api/timeline/{index}")
     def timeline_delete(index: int):
         return cue_call(need_cues().delete_entry, index)
+
+    if setup is not None:
+        from .setup_api import add_routes as add_setup_routes
+        add_setup_routes(app, show, flow=setup, catalog=catalog, user_profile_dir=user_profile_dir,
+                         engine=engine, venues=venues)
 
     @app.get("/api/state")
     def get_state():

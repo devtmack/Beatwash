@@ -95,12 +95,13 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/midi_presets.py` | Built-in controller presets (`beatwash/presets/midi/*.json`), picked per port on `/midi`; each must map exactly the required action set (plus optional `pb:N:*` playback actions) and never arming |
 | `beatwash/cues.py` | Manual cues: `CueEngine` records cues (a snapshot of fixtures, never fog or lasers), runs 8 playbacks (GO/BACK/pause, fade and delay, HTP/LTP, a fader each), Auto/Manual/Blend per group, and per-track timelines that fire playback actions on rekordbox beats as the followed deck plays (filed by `TrackInfo.track_id`, found again by title and artist); saved in `<data dir>/cues.json` and in venue files. Merged into `LiveEngine.states()` after movement and before flash, strobe, group levels, fog and lasers; page `/cues` (`web/cues.*`), linked from Live |
 | `beatwash/venues.py` | Venue profiles: a whole rig per gig (patch, stage, group levels, look/energy/speed/fills, MIDI presets, cues and playbacks) in `<data dir>/venues/*.json`; page `/venues` (`web/venues.*`), linked from the Patch view |
+| `beatwash/setup.py`, `setup_api.py` | First-run setup wizard: `SetupFlow` (steps welcome, output, fixtures, place, test, save; saved in `<data dir>/setup.json`; runs on first launch, every step skippable), music and output detection, `plan()` auto-addressing with overlap warnings, `build_patch()`, and the `SetupTest` source (colour sweep and stage-order chase, never fog or lasers). Routes `/api/setup/*`; UI is the `#setup` view in `web/setup.*`, re-run from Live's "Inputs and mode" panel |
 | `beatwash/remote.py` | Tablet and phone access: allow-list, QR code, `beatwash.local` mDNS |
 | `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
 | `beatwash/outputs/` | Dedicated USB, Art-Net and sACN workers, ArtPoll discovery, and the simulator. `routing.py` applies the show's `output_routing` dict. |
 | `beatwash/check.py` | Hardware check (`check_hardware.bat`) |
 | `web/` | Control page: `index.html`, `app.js`, `style.css`, fonts, PWA manifest and icons |
-| `web/stage3d.js`, `stage.css` | Stage tab: the rig in 3D (three.js r170, vendored in `web/vendor/three`), decoded from live frames; drag-and-drop placement |
+| `web/stage3d.js`, `stage.css` | Stage tab: the rig in 3D (three.js r170, vendored in `web/vendor/three`), decoded from live frames; drag-and-drop placement. `window.BeatwashStage.mount(el)` lends the same stage to another view (the setup wizard) and `unmount()` gives it back |
 | `web/fixture-icons.js` | Drawn fixture icons per kind (PAR, bar, mover, laser, fog...), used on Live, Patch and Stage |
 | `tests/` | pytest; `audio_synth.py` makes synthetic audio for beat-tracker tests |
 
@@ -137,7 +138,7 @@ the real lights like Pro DJ Link (and Preview only, like any source).
 
 User data is stored in `%APPDATA%\beatwash\` (or `~/.config/beatwash` elsewhere):
 `show.json`, `settings.json`, `remote.json`, `midi.json`, `cues.json`, `rekordbox.json`,
-`offsets/` (learned rekordbox offsets) and `xdj_sim/`.
+`setup.json`, `offsets/` (learned rekordbox offsets) and `xdj_sim/`.
 
 ## Safety invariants (never break these)
 
@@ -178,6 +179,10 @@ explicit approval in writing.
    (what's running, faders) is never saved.
 9. **Nothing that runs during a show** should raise out of the frame loop. Catch errors,
    log them, and keep sending frames.
+10. **Setup wizard tests go through the same limits.** The wizard's identify, colour sweep
+   and chase never drive fog or lasers, sit under Kill, blackout and master like any
+   source, and hand back to the previous source after `SetupTest.LIMIT_S` = 120 s or when
+   the wizard leaves the test step.
 
 ## Design system (mandatory for UI work)
 
@@ -245,11 +250,14 @@ console access (#21), MIDI controllers (#22), deck-screen UI (#23), AGENTS.md (#
 design system (`DESIGN.md`, `web/tokens.css`, approved by Tyler on Dec 1, 2026) and the
 Live/Patch/Effects rebuild on it (#28), the iPad console at `/console` (#25), the 3D stage
 view (#27), MIDI controller presets with LED feedback at `/midi` (#29, written by
-ChatGPT), the `/midi` link (#30), venue profiles at `/venues` (#31), and the one-click
-Windows installer published as a GitHub Release (#32).
+ChatGPT), the `/midi` link (#30), venue profiles at `/venues` (#31), the one-click
+Windows installer published as a GitHub Release (#32), Art-Net/sACN output (#33), the
+SAFE_LOOK fallback fix (#34), and manual cue mode at `/cues` (#35), including the
+per-track cue timeline on the beat grid against rekordbox phrases.
 
-ChatGPT is working on Art-Net/sACN output (`chatgpt/artnet-sacn`) and pixel mapping for
-the bars (`chatgpt/pixel-mapping`); leave those areas to it and review its PRs.
+ChatGPT is working on pixel mapping for the bars (`chatgpt/pixel-mapping`) and rekordbox
+desktop as a music source (`chatgpt/rekordbox-desktop`); leave those areas to it and
+review its PRs.
 
 Notes on what's merged:
 
@@ -276,8 +284,9 @@ When the hardware is in hand:
   feedback and setup sysex), mDNS `beatwash.local` on
   Windows.
 
-Done: manual cue mode at `/cues` (#35), including the per-track cue timeline on the beat
-grid against rekordbox phrases.
+In review: the first-run setup wizard (`duet/setup-wizard`). Its rekordbox-desktop
+choice shows the opt-in notice but stays off until `chatgpt/rekordbox-desktop` lands and
+adds "rekordbox" to the engine's music sources.
 
 Later: phrase-color overview, more fixture types (movers are supported),
 and laser pattern control.
