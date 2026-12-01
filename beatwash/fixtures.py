@@ -12,6 +12,7 @@ That is what lets one engine drive any mix of fixtures.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -21,14 +22,19 @@ BUILTIN_DIR = Path(__file__).parent / "profiles"
 # Channel roles the renderer understands. Anything else is "generic" and is held at
 # its default value.
 COLOR_ROLES = ("red", "green", "blue", "white", "amber", "uv", "cyan", "magenta", "yellow", "lime")
-ROLES = ("intensity", *COLOR_ROLES, "strobe", "program", "program_speed",
-         "pan", "pan_fine", "tilt", "tilt_fine", "fog", "generic")
+ROLES = ("intensity", "intensity_fine", *COLOR_ROLES, "strobe", "program", "program_speed",
+         "pan", "pan_fine", "tilt", "tilt_fine", "fog", "color_wheel", "gobo", "generic")
+
+# Fixture categories that must never be driven like an ordinary light.
+HAZARD_CATEGORIES = {"Laser": "laser", "Smoke": "fog", "Hazer": "fog"}
 
 _OFL_COLORS = {
     "red": "red", "green": "green", "blue": "blue", "white": "white", "warm white": "white",
     "cold white": "white", "amber": "amber", "uv": "uv", "cyan": "cyan", "magenta": "magenta",
     "yellow": "yellow", "lime": "lime",
 }
+_FOG_WORDS = re.compile(r"fog|smoke|haze|faze|output|volume|pump", re.I)
+_FINE_ROLES = {"pan": "pan_fine", "tilt": "tilt_fine", "intensity": "intensity_fine"}
 
 
 @dataclass
@@ -37,6 +43,15 @@ class Range:
     hi: int
     kind: str          # OFL capability type, e.g. "ShutterStrobe"
     detail: str = ""   # e.g. shutterEffect "Open" / "Strobe"
+    comment: str = ""
+    start: str = ""    # speedStart / brightnessStart, e.g. "1Hz", "slow", "100%"
+    end: str = ""
+    colors: List[str] = field(default_factory=list)   # "#rrggbb" for color wheel slots / presets
+    slot: str = ""     # wheel slot type, e.g. "Open", "Color", "Gobo"
+
+    @property
+    def size(self) -> int:
+        return self.hi - self.lo + 1
 
 
 @dataclass
@@ -45,6 +60,19 @@ class Channel:
     role: str
     default: int = 0
     ranges: List[Range] = field(default_factory=list)
+    fine_of: str = ""      # key of the coarse channel this is the low byte of
+    pixel: str = ""        # pixel (head) key on multi-head fixtures
+
+    def coverage(self, *kinds: str) -> int:
+        return sum(r.size for r in self.ranges if r.kind in kinds)
+
+    def level_range(self) -> Tuple[int, int, bool]:
+        """DMX span of the dimmer part of a channel, and whether it runs bright to dark."""
+        best = max((r for r in self.ranges if r.kind == "Intensity"), key=lambda r: r.size, default=None)
+        if best is None:
+            return 0, 255, False
+        rev = _percent(best.start, 0.0) > _percent(best.end, 1.0)
+        return best.lo, best.hi, rev
 
     def value_for(self, kind: str, detail: str = "") -> Optional[Tuple[int, int]]:
         for r in self.ranges:
@@ -57,6 +85,7 @@ class Channel:
 class Mode:
     name: str
     channels: List[Channel]
+    heads: List[List[int]] = field(default_factory=list)   # channel indexes per pixel/head
 
     @property
     def footprint(self) -> int:
@@ -75,6 +104,17 @@ class Profile:
     modes: List[Mode]
     physical: dict = field(default_factory=dict)
     notes: str = ""
+    source: dict = field(default_factory=dict)
+
+    @property
+    def hazard(self) -> str:
+        """"laser" or "fog" for fixtures that need arming and limits, else ""."""
+        for cat in self.categories:
+            if cat in HAZARD_CATEGORIES:
+                return HAZARD_CATEGORIES[cat]
+        if re.search(r"\blaser", self.name, re.I):     # some libraries file lasers as "Effect"
+            return "laser"
+        return ""
 
     def mode(self, name: Optional[str] = None) -> Mode:
         if name is None:
@@ -87,29 +127,77 @@ class Profile:
     def to_summary(self) -> dict:
         return {
             "key": self.key, "name": self.name, "manufacturer": self.manufacturer,
-            "categories": self.categories, "notes": self.notes,
-            "modes": [{"name": m.name, "channels": [{"key": c.key, "role": c.role, "default": c.default}
-                                                    for c in m.channels]} for m in self.modes],
+            "categories": self.categories, "notes": self.notes, "hazard": self.hazard,
+            "source": self.source,
+            "modes": [{"name": m.name, "channels": [_channel_summary(c) for c in m.channels]}
+                      for m in self.modes],
         }
 
 
+def _channel_summary(c: Channel) -> dict:
+    out = {"key": c.key, "role": c.role, "default": c.default}
+    if c.role == "color_wheel":   # lets the stage view show what color the wheel is on
+        out["slots"] = [[r.lo, r.hi, r.colors[0]] for r in c.ranges if r.kind == "WheelSlot" and r.colors]
+    return out
+
+
 # --------------------------------------------------------------------------- parsing
+def _percent(text: str, default: float) -> float:
+    """OFL brightness words and percents as 0..1 ("off", "dark", "bright", "50%")."""
+    t = (text or "").strip().lower()
+    if not t:
+        return default
+    if t in ("off", "dark"):
+        return 0.0
+    if t in ("bright", "on"):
+        return 1.0
+    if t.endswith("%"):
+        try:
+            return float(t[:-1]) / 100.0
+        except ValueError:
+            return default
+    return default
+
+
+def hz_of(text: str) -> Optional[float]:
+    """"20Hz" -> 20.0, "120bpm" -> 2.0; None for words like "slow"."""
+    t = (text or "").strip().lower().replace(" ", "")
+    try:
+        if t.endswith("hz"):
+            return float(t[:-2])
+        if t.endswith("bpm"):
+            return float(t[:-3]) / 60.0
+    except ValueError:
+        return None
+    return None
+
+
 def _role_and_ranges(name: str, spec: dict) -> Tuple[str, int, List[Range]]:
     caps = spec.get("capabilities") or ([spec["capability"]] if "capability" in spec else [])
     ranges: List[Range] = []
     for cap in caps:
         lo, hi = cap.get("dmxRange", [0, 255])
-        ranges.append(Range(lo, hi, cap.get("type", "Generic"),
-                            cap.get("shutterEffect") or cap.get("effectName") or cap.get("comment", "")))
+        ranges.append(Range(
+            lo, hi, cap.get("type", "Generic"),
+            cap.get("shutterEffect") or cap.get("effectName") or cap.get("effectPreset") or cap.get("comment", ""),
+            comment=cap.get("comment", ""),
+            start=str(cap.get("speedStart") or cap.get("brightnessStart") or cap.get("speed") or ""),
+            end=str(cap.get("speedEnd") or cap.get("brightnessEnd") or cap.get("speed") or ""),
+            colors=list(cap.get("colors") or []),
+            slot=cap.get("slotType", ""),
+        ))
     types = {r.kind for r in ranges}
+    probe = Channel(name, "generic", 0, ranges)
     role = "generic"
-    if "Intensity" in types and len(types) == 1:
-        role = "intensity"
+    if "Intensity" in types and (len(types) == 1 or probe.coverage("Intensity") >= 64):
+        role = "intensity"          # includes dimmer channels with a small strobe/closed part
     elif "ColorIntensity" in types:
-        color = (caps[0].get("color") or "").lower()
+        color = (next(c for c in caps if c.get("type") == "ColorIntensity").get("color") or "").lower()
         role = _OFL_COLORS.get(color, "generic")
     elif "ShutterStrobe" in types or "StrobeSpeed" in types:
         role = "strobe"
+    elif "WheelSlot" in types:
+        role = "color_wheel" if any(r.colors and r.slot != "Open" for r in ranges) else "gobo"
     elif "Effect" in types or "ColorPreset" in types:
         role = "program"
     elif "EffectSpeed" in types or "Speed" in types:
@@ -123,9 +211,18 @@ def _role_and_ranges(name: str, spec: dict) -> Tuple[str, int, List[Range]]:
     default = spec.get("defaultValue", 0)
     if isinstance(default, str):  # OFL allows "50%"
         default = round(float(default.rstrip("%")) * 2.55)
-    if role == "strobe" and "defaultValue" not in spec:
-        open_range = next((r for r in ranges if r.kind == "ShutterStrobe" and r.detail.lower() == "open"), None)
-        default = open_range.lo if open_range else 0
+    if "defaultValue" not in spec:
+        if role == "strobe":
+            open_range = next((r for r in ranges if r.kind == "ShutterStrobe" and r.detail.lower() == "open"), None)
+            default = open_range.lo if open_range else 0
+        elif role in ("color_wheel", "gobo"):
+            open_slot = next((r for r in ranges if r.slot == "Open"), None)
+            default = open_slot.lo if open_slot else 0
+        elif role in ("program", "generic") and ranges:
+            at_zero = next((r for r in ranges if r.lo <= 0 <= r.hi), None)
+            idle = next((r for r in ranges if r.kind == "NoFunction"), None)
+            if at_zero is not None and at_zero.kind not in ("NoFunction", "Generic") and idle is not None:
+                default = idle.lo   # never start a fixture in an auto program or reset by accident
     return role, int(default), ranges
 
 
@@ -134,7 +231,17 @@ def parse_profile(key: str, data: dict) -> Profile:
     channels: Dict[str, Channel] = {}
     for name, spec in available.items():
         role, default, ranges = _role_and_ranges(name, spec)
-        channels[name] = Channel(name, role, default, ranges)
+        channels[name] = Channel(name, role, default, ranges,
+                                 fine_of=spec.get("fineOf", ""), pixel=str(spec.get("pixelKey", "")))
+    for ch in channels.values():
+        coarse = channels.get(ch.fine_of) if ch.fine_of else None
+        if coarse is not None:
+            ch.role = _FINE_ROLES.get(coarse.role, "generic")
+            ch.default = 0
+    if any(c in ("Smoke", "Hazer") for c in data.get("categories", [])):
+        for ch in channels.values():   # a fog pump must never follow the light level
+            if ch.role == "intensity" and _FOG_WORDS.search(ch.key):
+                ch.role = "fog"
     modes = []
     for m in data.get("modes", []):
         chs = []
@@ -143,7 +250,7 @@ def parse_profile(key: str, data: dict) -> Profile:
                 chs.append(Channel(f"unused{len(chs) + 1}", "generic"))
             else:
                 chs.append(channels[ch_name])
-        modes.append(Mode(m.get("shortName") or m["name"], chs))
+        modes.append(Mode(m.get("shortName") or m["name"], chs, [list(h) for h in m.get("heads", [])]))
     if not modes:
         raise ValueError(f"profile {key} has no modes")
     return Profile(
@@ -154,6 +261,7 @@ def parse_profile(key: str, data: dict) -> Profile:
         modes=modes,
         physical=data.get("physical", {}),
         notes=data.get("comment", ""),
+        source=data.get("source", {}),
     )
 
 

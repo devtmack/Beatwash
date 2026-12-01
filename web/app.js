@@ -80,17 +80,30 @@
   // Decode one fixture's channels into a display color. Mirrors render.py.
   function decode(f, frame) {
     var m = modeOf(f); if (!m || !frame) return null;
-    var base = f.address - 1, v = {}, prog = 0, strobe = 0;
+    var p = profiles[f.profile];
+    if (p && p.hazard) return {r: 0, g: 0, b: 0, a: 0, prog: 0, strobe: 0, m: m};   // lasers and fog stay off
+    var base = f.address - 1, v = {}, prog = 0, strobe = 0, wheel = null, additive = false;
     m.channels.forEach(function (c, i) {
-      var x = frame[base + i] / 255;
-      if (c.role === "program") prog = frame[base + i];
-      if (c.role === "strobe") strobe = frame[base + i];
+      var raw = frame[base + i], x = raw / 255;
+      if (c.role === "program") prog = raw;
+      if (c.role === "strobe" && raw !== c.default) strobe = raw;   // the default is "shutter open"
+      if (["red", "green", "blue", "white", "amber", "uv", "lime"].indexOf(c.role) >= 0) additive = true;
+      if (c.role === "color_wheel" && c.slots) c.slots.forEach(function (sl) { if (raw >= sl[0] && raw <= sl[1]) wheel = sl[2]; });
       v[c.role] = Math.max(v[c.role] || 0, x);
     });
     var level = ("intensity" in v) ? v.intensity : 1;
     var r = (v.red || 0) + (v.white || 0) + (v.amber || 0) + (v.uv || 0) * 0.45;
     var g = (v.green || 0) + (v.white || 0) + (v.amber || 0) * 0.62;
     var b = (v.blue || 0) + (v.white || 0) + (v.uv || 0);
+    var emits = additive || "intensity" in v || "cyan" in v || "color_wheel" in v;
+    if (!emits) return {r: 0, g: 0, b: 0, a: 0, prog: prog, strobe: strobe, m: m};
+    if (!additive) {            // white source shaped by CMY flags and/or a color wheel (movers)
+      r = 1 - (v.cyan || 0); g = 1 - (v.magenta || 0); b = 1 - (v.yellow || 0);
+      if (wheel) {
+        var h = parseInt(wheel.slice(1), 16);
+        r *= ((h >> 16) & 255) / 255; g *= ((h >> 8) & 255) / 255; b *= (h & 255) / 255;
+      }
+    }
     var mx = Math.max(r, g, b, 1);
     var strength = Math.min(1, Math.max(r, g, b)) * level;
     return {r: r / mx, g: g / mx, b: b / mx, a: strength, prog: prog, strobe: strobe, m: m};
@@ -366,30 +379,210 @@
     var ov = el("span", null, "Overlap"); ov.style.setProperty("--c", "var(--kill)"); lg.appendChild(ov);
   }
 
-  // ------------------------------------------------------------------ add fixtures
-  function renderAdd() {
-    var sel = $("addprofile"), keep = sel.value; sel.textContent = "";
-    S.profiles.forEach(function (p) {
-      sel.appendChild(el("option", {value: p.key}, (p.manufacturer ? p.manufacturer + " " : "") + p.name));
+  // ------------------------------------------------------------------ fixture library
+  // Search runs on the server over the bundled library (Open Fixture Library + QLC+).
+  // Fixture types already in Beatwash (built in, imported, custom) are matched here too.
+  var LIB = {q: null, cat: "", results: [], total: 0, sel: null, detail: null, mode: null, seq: 0, timer: null};
+  var CAT_LABEL = {"Color Changer": "PARs and washes", "Pixel Bar": "Bars", "Moving Head": "Moving heads",
+    "Smoke": "Fog", "Hazer": "Haze", "Laser": "Lasers"};
+
+  function localMatches(q) {
+    var toks = q.toLowerCase().split(/\s+/).filter(Boolean);
+    return S.profiles.filter(function (p) {
+      if (p.source && p.source.library) return false;          // came from the library: shown there
+      if (LIB.cat && p.categories.indexOf(LIB.cat) < 0) return false;
+      var hay = ((p.manufacturer || "") + " " + p.name + " " + p.categories.join(" ") + " " +
+        p.modes.map(function (m) { return m.channels.length + "ch " + m.name; }).join(" ")).toLowerCase();
+      var flat = hay.replace(/[^a-z0-9]/g, "");
+      return toks.every(function (t) { return hay.indexOf(t) >= 0 || flat.indexOf(t.replace(/[^a-z0-9]/g, "")) >= 0; });
+    }).map(function (p) {
+      return {id: "local:" + p.key, key: p.key, manufacturer: p.manufacturer, name: p.name, categories: p.categories,
+        hazard: p.hazard || "", source: "local", features: [],
+        modes: p.modes.map(function (m) { return {name: m.name, channels: m.channels.length}; })};
     });
-    if (keep && profiles[keep]) sel.value = keep;
-    fillModes();
   }
-  function fillModes() {
-    var p = profiles[$("addprofile").value], ms = $("addmode"); ms.textContent = "";
-    if (!p) return;
-    p.modes.forEach(function (m) { ms.appendChild(el("option", {value: m.name}, m.name + " (" + m.channels.length + " ch)")); });
+
+  function renderAdd() {          // called on every state load
+    if (LIB.q === null) { LIB.q = ""; searchLib(); loadLibInfo(); }
+    else renderLibResults();
+    if (LIB.sel && LIB.sel.source === "local" && profiles[LIB.sel.key]) renderLibDetail();
   }
-  $("addprofile").onchange = fillModes;
-  $("addbtn").onclick = function () {
-    var body = {profile: $("addprofile").value, mode: $("addmode").value,
-      count: parseInt($("addcount").value, 10) || 1, universe: parseInt($("adduni").value, 10) || 1,
-      groups: $("addgroup").value.trim() ? [$("addgroup").value.trim()] : []};
-    api("POST", "/api/fixtures", body).then(function (r) {
-      if (r.ok) { $("addmsg").textContent = "Added " + r.added.length + "."; load(r); }
-      else $("addmsg").textContent = r.detail || (r.issues || []).map(function (i) { return i.message; }).join("; ");
+  function loadLibInfo() {
+    api("GET", "/api/catalog/info").then(function (info) {
+      if (!info.total) { $("libsub").textContent = "Fixture library not installed. Fixture types below still work."; return; }
+      $("libsub").textContent = info.total.toLocaleString() + " fixtures from Open Fixture Library and QLC+";
+      var sel = $("libcat");
+      info.categories.forEach(function (c) {
+        sel.appendChild(el("option", {value: c[0]}, (CAT_LABEL[c[0]] || c[0]) + " (" + c[1] + ")"));
+      });
     });
+  }
+  function searchLib() {
+    var my = ++LIB.seq;
+    var qs = "?limit=60&q=" + encodeURIComponent(LIB.q) + "&category=" + encodeURIComponent(LIB.cat);
+    api("GET", "/api/catalog" + qs).then(function (r) {
+      if (my !== LIB.seq) return;              // a newer search is on its way
+      LIB.results = r.results || []; LIB.total = r.total || 0;
+      renderLibResults();
+    });
+  }
+  $("libq").oninput = function () {
+    LIB.q = $("libq").value.trim();
+    clearTimeout(LIB.timer); LIB.timer = setTimeout(searchLib, 140);
   };
+  $("libcat").onchange = function () { LIB.cat = $("libcat").value; searchLib(); };
+
+  function modeCounts(e) {
+    var seen = [];
+    e.modes.forEach(function (m) { if (seen.indexOf(m.channels) < 0) seen.push(m.channels); });
+    return seen.sort(function (a, b) { return a - b; }).join(" · ") + " ch";
+  }
+  function libRow(e) {
+    var b = el("button", {"class": "lr", role: "option", "aria-selected": String(!!(LIB.sel && LIB.sel.id === e.id))});
+    var t = el("span", {"class": "lrt"});
+    t.appendChild(el("small", null, e.manufacturer || "Custom"));
+    t.appendChild(el("b", null, e.name));
+    b.appendChild(t);
+    var m = el("span", {"class": "lrm"});
+    if (e.source === "local") m.appendChild(el("span", {"class": "tag mine"}, "In your show list"));
+    else if (e.installed) m.appendChild(el("span", {"class": "tag"}, "Used before"));
+    if (e.hazard === "laser") m.appendChild(el("span", {"class": "tag warn"}, "Laser"));
+    if (e.hazard === "fog") m.appendChild(el("span", {"class": "tag warn"}, "Fog"));
+    m.appendChild(el("span", {"class": "chn"}, modeCounts(e)));
+    b.appendChild(m);
+    b.onclick = function () { pickLib(e); };
+    return b;
+  }
+  function renderLibResults() {
+    var box = $("libres"); box.textContent = "";
+    var mine = localMatches(LIB.q);
+    if (mine.length) {
+      box.appendChild(el("p", {"class": "lh"}, "Your fixture types"));
+      mine.forEach(function (e) { box.appendChild(libRow(e)); });
+    }
+    if (LIB.results.length) {
+      box.appendChild(el("p", {"class": "lh"}, LIB.q || LIB.cat ?
+        LIB.total.toLocaleString() + " in the library" + (LIB.total > LIB.results.length ? ", showing the best " + LIB.results.length : "") :
+        "Library (type to search all " + LIB.total.toLocaleString() + ")"));
+      LIB.results.forEach(function (e) { box.appendChild(libRow(e)); });
+    }
+    if (!mine.length && !LIB.results.length) {
+      box.appendChild(el("p", {"class": "note lh"}, "Nothing matches. Try just the maker, or the LED count like 7x18. " +
+        "Still missing? Build it under New fixture type."));
+    }
+  }
+
+  function pickLib(e) {
+    LIB.sel = e; LIB.detail = null; LIB.mode = null;
+    renderLibResults();
+    if (e.source === "local") { renderLibDetail(); return; }
+    $("libdet").textContent = ""; $("libdet").appendChild(el("p", {"class": "note"}, "Loading…"));
+    api("GET", "/api/catalog/fixture?id=" + encodeURIComponent(e.id)).then(function (d) {
+      if (LIB.sel !== e) return;
+      LIB.detail = d; renderLibDetail();
+    });
+  }
+  var ROLE_NAME = {intensity: "Dimmer", intensity_fine: "Dimmer fine", red: "Red", green: "Green", blue: "Blue",
+    white: "White", amber: "Amber", uv: "UV", cyan: "Cyan", magenta: "Magenta", yellow: "Yellow", lime: "Lime",
+    strobe: "Strobe / shutter", program: "Built-in programs (held off)", program_speed: "Program speed",
+    pan: "Pan", pan_fine: "Pan fine", tilt: "Tilt", tilt_fine: "Tilt fine", fog: "Fog output (held off)",
+    color_wheel: "Color wheel", gobo: "Gobo wheel (held open)"};
+  function renderLibDetail() {
+    var e = LIB.sel, box = $("libdet"); box.textContent = "";
+    if (!e) return;
+    var prof = e.source === "local" ? profiles[e.key] : (LIB.detail && LIB.detail.profile);
+    if (!prof) return;
+    if (!LIB.mode || !prof.modes.some(function (m) { return m.name === LIB.mode; })) {
+      // default to the fullest mode: it gives the engine the most to work with
+      LIB.mode = prof.modes.slice().sort(function (a, b) { return b.channels.length - a.channels.length; })[0].name;
+    }
+    var head = el("div", {"class": "dh"});
+    head.appendChild(el("small", null, (e.manufacturer || "Custom") + " · " + e.categories.map(function (c) { return CAT_LABEL[c] || c; }).join(", ")));
+    head.appendChild(el("h3", null, e.name));
+    box.appendChild(head);
+    if (e.hazard === "laser") box.appendChild(el("p", {"class": "warnbox"},
+      "Lasers stay off. Beatwash holds every channel of a laser at 0 until laser arming and zone limits are built, so you can patch it now safely."));
+    if (e.hazard === "fog") box.appendChild(el("p", {"class": "warnbox"},
+      "The fog output stays off. The show engine doesn't run fog yet, so patching this only reserves its channels."));
+
+    var seg = el("div", {"class": "modes", role: "radiogroup", "aria-label": "DMX mode"});
+    prof.modes.forEach(function (m) {
+      var b = el("button", {"class": "md", role: "radio", "aria-checked": String(m.name === LIB.mode)});
+      b.appendChild(el("b", null, m.channels.length + " ch"));
+      b.appendChild(el("small", null, m.name));
+      b.onclick = function () { LIB.mode = m.name; renderLibDetail(); };
+      seg.appendChild(b);
+    });
+    box.appendChild(el("p", {"class": "lh"}, "Mode (set the same one on the fixture's menu)"));
+    box.appendChild(seg);
+
+    var mode = prof.modes.filter(function (m) { return m.name === LIB.mode; })[0];
+    var ol = el("ol", {"class": "chs"});
+    mode.channels.forEach(function (c) {
+      var li = el("li");
+      li.appendChild(el("span", null, c.key));
+      li.appendChild(el("small", null, e.hazard === "laser" ? "Held at 0" : ROLE_NAME[c.role] || "Held at " + c.default));
+      ol.appendChild(li);
+    });
+    box.appendChild(ol);
+
+    var form = el("div", {"class": "row addrow"});
+    function field(label, input) { var l = el("label", {"class": "f"}, label); l.appendChild(input); form.appendChild(l); return input; }
+    var cnt = field("How many", el("input", {type: "number", min: "1", max: "32", value: "1"}));
+    var uni = field("Universe", el("input", {type: "number", min: "1", max: "64", value: String(curUni || 1)}));
+    var addr = field("Start address", el("input", {type: "number", min: "1", max: "512", placeholder: "auto"}));
+    var grp = field("Group", el("input", {type: "text", placeholder: "e.g. PARs", value: defaultGroup(e)}));
+    var go = el("button", {"class": "btn primary"}, "Add to show");
+    form.appendChild(go);
+    box.appendChild(form);
+    var msg = el("p", {"class": "note"});
+    box.appendChild(msg);
+    go.onclick = function () {
+      var body = {mode: LIB.mode, count: parseInt(cnt.value, 10) || 1, universe: parseInt(uni.value, 10) || 1,
+        groups: grp.value.trim() ? [grp.value.trim()] : []};
+      if (addr.value) body.address = parseInt(addr.value, 10);
+      if (e.source === "local") body.profile = e.key; else body.catalog = e.id;
+      go.disabled = true;
+      api("POST", "/api/fixtures", body).then(function (r) {
+        go.disabled = false;
+        if (r.ok) {
+          var first = r.show.fixtures.filter(function (f) { return f.id === r.added[0]; })[0];
+          load(r);
+          msg.className = "note";
+          msg.textContent = "Added " + r.added.length + (first ? ", starting at address " + first.address + " in universe " + first.universe : "") + ".";
+        } else {
+          msg.className = "note err";
+          msg.textContent = r.detail || (r.issues || []).map(function (i) { return i.message; }).join("; ");
+        }
+      });
+    };
+
+    var bits = [];
+    var ph = (LIB.detail && LIB.detail.physical) || {};
+    if (ph.power) bits.push(ph.power + " W");
+    if (ph.weight) bits.push(ph.weight + " kg");
+    if (ph.lens && ph.lens.degreesMinMax && ph.lens.degreesMinMax[1]) bits.push(ph.lens.degreesMinMax.join("–") + "° beam");
+    var foot = el("p", {"class": "note"});
+    var src = e.source === "ofl" ? "Open Fixture Library" : e.source === "qlc" ? "QLC+ fixture library" : "";
+    foot.textContent = bits.concat(src ? ["Profile from " + src] : []).join(" · ");
+    var links = LIB.detail && LIB.detail.links;
+    if (links && links.manual) {
+      foot.appendChild(document.createTextNode(" · "));
+      foot.appendChild(el("a", {href: links.manual, target: "_blank", rel: "noopener"}, "Manual"));
+    }
+    box.appendChild(foot);
+  }
+  function defaultGroup(e) {
+    var c = e.categories || [];
+    if (e.hazard === "laser") return "Lasers";
+    if (e.hazard === "fog") return "Fog";
+    if (c.indexOf("Moving Head") >= 0) return "Movers";
+    if (c.indexOf("Pixel Bar") >= 0) return "Bars";
+    if (c.indexOf("Strobe") >= 0 || c.indexOf("Blinder") >= 0) return "Strobes";
+    if (/par/i.test(e.name)) return "PARs";
+    if (c.indexOf("Color Changer") >= 0) return "Washes";
+    return "";
+  }
 
   // ------------------------------------------------------------------ custom fixture type
   var ROLE_OPTIONS = [

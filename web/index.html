@@ -95,23 +95,23 @@
     <div class="legend" id="legend"></div>
   </section>
 
-  <div class="two">
-    <section class="panel">
-      <div class="ph"><h2>Add fixtures</h2><span>Picks the next free address for you</span></div>
-      <div class="pb" style="display:grid;gap:10px">
-        <label class="f">Fixture type<select id="addprofile"></select></label>
-        <div class="row">
-          <label class="f">Mode<select id="addmode"></select></label>
-          <label class="f">How many<input id="addcount" type="number" min="1" max="32" value="1"></label>
-          <label class="f">Universe<input id="adduni" type="number" min="1" max="64" value="1"></label>
-          <label class="f">Group<input id="addgroup" type="text" placeholder="e.g. PARs"></label>
-        </div>
-        <div class="row"><button class="btn" id="addbtn">Add to show</button><span class="note" id="addmsg"></span></div>
+  <section class="panel" aria-label="Fixture library">
+    <div class="ph"><h2>Add fixtures</h2><span id="libsub">Search every fixture Beatwash knows</span></div>
+    <div class="libbar">
+      <input id="libq" type="search" placeholder="Maker, model or channels, e.g. Chauvet SlimPAR, 7x18, 10ch" aria-label="Search fixtures" autocomplete="off">
+      <select id="libcat" aria-label="Type of fixture"><option value="">All types</option></select>
+    </div>
+    <div class="lib">
+      <div class="libres" id="libres" role="listbox" aria-label="Fixtures"></div>
+      <div class="libdet" id="libdet">
+        <p class="note">Pick a fixture to see its modes and channels.</p>
       </div>
-    </section>
+    </div>
+  </section>
 
+  <div>
     <section class="panel">
-      <div class="ph"><h2>New fixture type</h2><span>List what each channel does, in order</span></div>
+      <div class="ph"><h2>New fixture type</h2><span>For a fixture that isn't in the library: list what each channel does, in order</span></div>
       <div class="pb">
         <div class="row">
           <label class="f">Name<input id="cname" type="text" placeholder="e.g. Uplight RGBW"></label>

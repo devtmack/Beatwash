@@ -33,4 +33,4 @@ version = {attr = "beatwash.__version__"}
 include = ["beatwash*", "prodj*"]
 
 [tool.setuptools.package-data]
-beatwash = ["profiles/*.json", "xdj/vendor/LICENSE", "xdj/vendor/*.md"]
+beatwash = ["profiles/*.json", "catalog/fixtures.json.gz", "catalog/NOTICE.md", "catalog/LICENSE-*.txt", "xdj/vendor/LICENSE", "xdj/vendor/*.md"]
