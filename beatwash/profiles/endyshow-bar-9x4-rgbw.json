@@ -2,8 +2,8 @@
   "name": "LED Wash Bar 9x4W RGBW (PL-32M family)",
   "manufacturer": "ENDYSHOW",
   "categories": ["Color Changer", "Pixel Bar"],
-  "comment": "From the printed manual. CH7 0-50 gives direct control. The strobe 'open' value is an assumption to confirm on Thursday's hardware test.",
-  "physical": {"power": 50},
+  "comment": "From the printed manual. CH7 0-50 gives direct control. The strobe 'open' value is an assumption to confirm on Thursday's hardware test. Size is typical for 9x4W wash bars (about 50 cm); measure the real bar to confirm.",
+  "physical": {"dimensions": [500, 90, 70], "power": 50},
   "availableChannels": {
     "Dimmer": {"capability": {"type": "Intensity"}},
     "Red": {"capability": {"type": "ColorIntensity", "color": "Red"}},
