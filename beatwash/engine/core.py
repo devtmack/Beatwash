@@ -189,7 +189,6 @@ class Settings:
 
 
 class LiveEngine(Source):
-    fail_dark = True
     name = "live"
 
     def __init__(self, music_sources: Dict[str, MusicSource], settings: Optional[Settings] = None,

@@ -112,6 +112,9 @@ explicit approval in writing.
    zeroes every channel at once, whatever the engine is doing, and stays killed until
    restored. Nothing may bypass `Show.killed`. USB and network routes use the same final
    frames. Blackout also zeros every route. USB and network workers fail dark on stale frames.
+   If the live engine raises, the show falls back to `SAFE_LOOK` (a calm warm wash, no
+   strobe, fog or laser) so an unattended room never goes dark from a bug; Kill and
+   Blackout still win over it.
 2. **Strobe limits** (`safety.py`): flashes are capped at `MAX_FLASH_HZ` = 10 Hz, with
    subdivisions kept on the beat grid. A manual strobe hold is capped at `MANUAL_MAX_S` =
    10 s. Strobing may use at most `BUDGET_S` = 40 s in any `WINDOW_S` = 120 s window.

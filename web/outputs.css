@@ -10,3 +10,5 @@ h1 { margin: 0; }
 .output-route label[hidden] { display: none; }
 .output-route input, .output-route select { min-width: 0; }
 .output-table { overflow: auto; }
+.output-route { padding: var(--bw-3); border: 1px solid var(--bw-faint); border-radius: var(--bw-radius); }
+.output-route legend { padding: 0 var(--bw-1); }
