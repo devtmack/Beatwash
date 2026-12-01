@@ -45,7 +45,11 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 - **The patch** (`shows/*.json`, your copy lives in `%APPDATA%\beatwash\show.json`) says
   which fixtures are in the show, their universe, address and left-to-right position.
 - **The Stage view** decodes the exact frames the cable gets, so if the simulator looks
-  right, the output is right.
+  right, the output is right. The **Stage tab** draws the rig in 3D (three.js, bundled in
+  `web/vendor` so it works offline): each fixture is a model of its kind, with beams, haze,
+  mover pan and tilt, lasers and fog. Drag fixtures to where they really are; positions save
+  with the show and chases run left to right in that order. Low detail turns off bloom and
+  real spotlights for slower laptops.
 
 ## The live engine
 

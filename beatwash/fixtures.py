@@ -28,6 +28,45 @@ ROLES = ("intensity", "intensity_fine", *COLOR_ROLES, "strobe", "program", "prog
 # Fixture categories that must never be driven like an ordinary light.
 HAZARD_CATEGORIES = {"Laser": "laser", "Smoke": "fog", "Hazer": "fog"}
 
+# What a fixture looks like, for the Stage view's models and the Patch list's icons.
+KINDS = ("par", "bar", "wash", "moving_head", "scanner", "strobe", "blinder", "laser", "fog",
+         "hazer", "effect", "matrix", "dimmer", "generic")
+
+
+def fixture_kind(categories: List[str], name: str = "", hazard: str = "") -> str:
+    """The body shape a fixture is drawn with, from its OFL categories and name."""
+    cats = set(categories or [])
+    n = (name or "").lower()
+    if hazard == "laser" or "Laser" in cats:
+        return "laser"
+    if "Hazer" in cats or re.search(r"\bhaze", n):
+        return "hazer"
+    if "Smoke" in cats or hazard == "fog":
+        return "fog"
+    if cats & {"Moving Head"}:
+        return "moving_head"
+    if cats & {"Scanner", "Barrel Scanner"}:
+        return "scanner"
+    if "Pixel Bar" in cats or re.search(r"\bbar\b|batten|strip|\blinear", n):
+        return "bar"
+    if "Blinder" in cats:
+        return "blinder"
+    if "Strobe" in cats:
+        return "strobe"
+    if "Matrix" in cats:
+        return "matrix"
+    if cats & {"Flower", "Effect"}:
+        return "effect"
+    if re.search(r"\bpar\b|par ?\d|\bpar[- ]?can", n):
+        return "par"
+    if re.search(r"\bwash\b", n):
+        return "wash"
+    if "Color Changer" in cats:
+        return "par"
+    if "Dimmer" in cats:
+        return "dimmer"
+    return "generic"
+
 _OFL_COLORS = {
     "red": "red", "green": "green", "blue": "blue", "white": "white", "warm white": "white",
     "cold white": "white", "amber": "amber", "uv": "uv", "cyan": "cyan", "magenta": "magenta",
@@ -124,11 +163,31 @@ class Profile:
                 return m
         raise KeyError(f"{self.key} has no mode {name!r} (modes: {[m.name for m in self.modes]})")
 
+    @property
+    def kind(self) -> str:
+        return fixture_kind(self.categories, self.name, self.hazard)
+
+    def shape(self) -> dict:
+        """Physical facts the Stage view draws with: beam angle, size, pan/tilt range."""
+        phys = self.physical or {}
+        out: dict = {}
+        lens = (phys.get("lens") or {}).get("degreesMinMax")
+        if lens:
+            out["beam"] = float(max(lens))
+        dims = phys.get("dimensions")
+        if isinstance(dims, list) and len(dims) == 3:
+            out["size_mm"] = dims
+        focus = phys.get("focus") or {}
+        for k, short in (("panMax", "pan_max"), ("tiltMax", "tilt_max")):
+            if isinstance(focus.get(k), (int, float)):
+                out[short] = focus[k]
+        return out
+
     def to_summary(self) -> dict:
         return {
             "key": self.key, "name": self.name, "manufacturer": self.manufacturer,
             "categories": self.categories, "notes": self.notes, "hazard": self.hazard,
-            "source": self.source,
+            "source": self.source, "kind": self.kind, "shape": self.shape(),
             "modes": [{"name": m.name, "channels": [_channel_summary(c) for c in m.channels]}
                       for m in self.modes],
         }

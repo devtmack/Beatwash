@@ -1,0 +1,1460 @@
+// Beatwash Stage view: the rig in 3D, lit by the exact DMX frames the cable receives.
+//
+// Every fixture is drawn as a model of its kind (PAR, LED bar, moving head, laser, fog...)
+// and placed where it sits in the room. Drag a fixture to move it. Positions save to the
+// show, and the engine runs chases, waves and mover fans in that left-to-right order.
+//
+// Nothing here changes DMX output except saving positions and the Flash button. The view
+// only reads frames, so it can never be the reason the lights misbehave.
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+
+const BW = window.Beatwash;
+const ICONS = window.BeatwashIcons;
+const DEG = Math.PI / 180;
+
+// ---------------------------------------------------------------------------- settings
+const PREFS_KEY = "beatwash.stage";
+const prefs = Object.assign({detail: "high", haze: 0.35, labels: true, edit: true, view: "front"}, readPrefs());
+function readPrefs() { try { return JSON.parse(localStorage.getItem(PREFS_KEY) || "{}"); } catch (e) { return {}; } }
+function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) { /* private mode */ } }
+
+// How each kind of fixture is drawn and where it goes until someone places it.
+const KIND = {
+  par:         {beam: 25, mount: "truss"},
+  bar:         {beam: 30, mount: "floor"},
+  wash:        {beam: 30, mount: "truss"},
+  moving_head: {beam: 13, mount: "truss", mover: true, pan: 540, tilt: 270},
+  scanner:     {beam: 9,  mount: "truss", mover: true, pan: 90, tilt: 60},
+  strobe:      {beam: 100, mount: "truss"},
+  blinder:     {beam: 60, mount: "truss"},
+  laser:       {beam: 0,  mount: "truss"},
+  fog:         {beam: 0,  mount: "floor"},
+  hazer:       {beam: 0,  mount: "floor"},
+  effect:      {beam: 7,  mount: "truss"},
+  matrix:      {beam: 70, mount: "truss"},
+  dimmer:      {beam: 20, mount: "truss"},
+  generic:     {beam: 30, mount: "truss"},
+};
+const DEFAULT_TILT = {truss: 38, stand: 20, floor: -65};   // degrees below level
+const MOUNT_LABEL = {truss: "Truss", stand: "Stand", floor: "Floor"};
+const BEAM_LEN = 16;
+const MAX_SPOTS = 16;
+
+// ---------------------------------------------------------------------------- DOM
+const root = document.getElementById("v-stage");
+let ui = null, inited = false, running = false;
+
+function h(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+function buildUI() {
+  root.textContent = "";
+  const sec = h("section", "s3");
+  sec.setAttribute("aria-label", "Stage in 3D");
+  const bar = h("div", "s3-bar");
+  const views = h("div", "s3-seg");
+  views.setAttribute("role", "group"); views.setAttribute("aria-label", "Camera");
+  [["front", "Front"], ["top", "Top"], ["side", "Side"], ["dj", "DJ"]].forEach(([k, label]) => {
+    const b = h("button", "", label); b.dataset.view = k; b.onclick = () => setView(k, true); views.appendChild(b);
+  });
+  const edit = h("button", "s3-tog", "Move fixtures"); edit.onclick = () => { prefs.edit = !prefs.edit; savePrefs(); syncBar(); };
+  const labels = h("button", "s3-tog", "Labels"); labels.onclick = () => { prefs.labels = !prefs.labels; savePrefs(); syncBar(); };
+  const hazeBox = h("label", "s3-haze");
+  hazeBox.appendChild(h("span", "", "Haze"));
+  const haze = document.createElement("input");
+  haze.type = "range"; haze.min = "0"; haze.max = "100"; haze.value = String(Math.round(prefs.haze * 100));
+  haze.setAttribute("aria-label", "Haze in the room");
+  haze.oninput = () => { prefs.haze = haze.value / 100; savePrefs(); };
+  hazeBox.appendChild(haze);
+  const detail = h("div", "s3-seg");
+  detail.setAttribute("role", "group"); detail.setAttribute("aria-label", "Detail");
+  [["high", "High detail"], ["low", "Low detail"]].forEach(([k, label]) => {
+    const b = h("button", "", label); b.dataset.detail = k; b.onclick = () => setDetail(k); detail.appendChild(b);
+  });
+  bar.append(views, edit, labels, hazeBox, h("span", "s3-sp"), detail);
+
+  const wrap = h("div", "s3-wrap");
+  const canvasBox = h("div", "s3-canvas");
+  const labelsLayer = h("div", "s3-labels");
+  const toast = h("div", "s3-toast"); toast.hidden = true;
+  const foot = h("div", "s3-foot");
+  const order = h("span", "s3-order");
+  const fps = h("span", "s3-fps");
+  foot.append(order, fps);
+  const help = h("div", "s3-help");
+  wrap.append(canvasBox, labelsLayer, toast, help, foot);
+
+  const insp = h("aside", "s3-insp");
+  insp.setAttribute("aria-label", "Selected fixture");
+  sec.append(bar, wrap, insp);
+  root.appendChild(sec);
+  ui = {sec, bar, views, edit, labels, haze, detail, wrap, canvasBox, labelsLayer, toast, foot, order, fps, insp, help};
+  syncBar();
+}
+
+function syncBar() {
+  if (!ui) return;
+  ui.views.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === prefs.view)));
+  ui.detail.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.detail === prefs.detail)));
+  ui.edit.setAttribute("aria-pressed", String(prefs.edit));
+  ui.labels.setAttribute("aria-pressed", String(prefs.labels));
+  ui.labelsLayer.hidden = !prefs.labels;
+  ui.help.textContent = prefs.edit
+    ? "Drag a fixture to move it. Shift-drag to raise it. Drag empty space to look around, right-drag to pan, scroll to zoom."
+    : "Fixtures are locked. Drag to look around, right-drag to pan, scroll to zoom.";
+  ui.sec.classList.toggle("locked", !prefs.edit);
+}
+
+let toastTimer = 0;
+function toast(msg, bad) {
+  if (!ui) return;
+  ui.toast.textContent = msg; ui.toast.hidden = false; ui.toast.classList.toggle("bad", !!bad);
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { ui.toast.hidden = true; }, bad ? 6000 : 2200);
+}
+
+// ---------------------------------------------------------------------------- three.js scene
+let renderer, scene, camera, controls, composer, bloom, pmrem;
+let venue = null;           // room geometry, rebuilt when the stage size changes
+let stage = {width: 8, depth: 5, truss_height: 3.2, truss_y: 0.85};
+let fixtures = [];          // built fixture objects
+let byId = {};
+let selected = null;        // fixture id
+let builtKey = "";
+let dragging = null;
+let fogMass = 0;
+const clock = new THREE.Clock();
+const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
+
+const MAT = {};
+function materials() {
+  MAT.body = new THREE.MeshStandardMaterial({color: 0x1b1c20, metalness: 0.45, roughness: 0.42});
+  MAT.bodyDark = new THREE.MeshStandardMaterial({color: 0x0f1012, metalness: 0.3, roughness: 0.55});
+  MAT.yoke = new THREE.MeshStandardMaterial({color: 0x26272c, metalness: 0.6, roughness: 0.35});
+  MAT.fins = new THREE.MeshStandardMaterial({color: 0x2c2e33, metalness: 0.7, roughness: 0.3});
+  MAT.truss = new THREE.MeshStandardMaterial({color: 0xc3c7ce, metalness: 0.92, roughness: 0.28});
+  MAT.trussDark = new THREE.MeshStandardMaterial({color: 0x30333a, metalness: 0.6, roughness: 0.5});
+  MAT.stand = new THREE.MeshStandardMaterial({color: 0x15161a, metalness: 0.5, roughness: 0.4});
+  MAT.lensOff = new THREE.MeshStandardMaterial({color: 0x0b0c10, metalness: 0.2, roughness: 0.08});
+  MAT.glass = new THREE.MeshStandardMaterial({color: 0x1a2030, metalness: 0.1, roughness: 0.05, transparent: true, opacity: 0.55});
+  MAT.mirror = new THREE.MeshStandardMaterial({color: 0x9aa0aa, metalness: 1, roughness: 0.05});
+  MAT.proxy = new THREE.MeshBasicMaterial({visible: false});
+}
+
+function init() {
+  if (inited) return;
+  inited = true;
+  buildUI();
+  materials();
+  renderer = new THREE.WebGLRenderer({antialias: true, powerPreference: "high-performance"});
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  ui.canvasBox.appendChild(renderer.domElement);
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x030305);
+  scene.fog = new THREE.FogExp2(0x030305, 0.028);
+  pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.12;
+  scene.add(new THREE.HemisphereLight(0x8090b0, 0x050506, 0.18));
+  camera = new THREE.PerspectiveCamera(42, 1, 0.05, 200);
+  controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.maxPolarAngle = 88 * DEG;
+  controls.minDistance = 1.5;
+  controls.maxDistance = 45;
+  controls.addEventListener("start", () => { if (camAnim) camAnim = null; });
+  composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.85, 0.55, 0.55);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  beamFX.init();
+  fogFX.init();
+  new ResizeObserver(resize).observe(ui.canvasBox);
+  bindPointer();
+  applyDetail();
+  rebuild(true);
+  setView(prefs.view, false);
+  BW.onLoad(() => rebuild(false));
+}
+
+function resize() {
+  const w = ui.canvasBox.clientWidth, hgt = ui.canvasBox.clientHeight;
+  if (!w || !hgt) return;
+  renderer.setSize(w, hgt, false);
+  composer.setSize(w, hgt);
+  camera.aspect = w / hgt;
+  camera.updateProjectionMatrix();
+}
+
+function applyDetail() {
+  const high = prefs.detail === "high";
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 1.5 : 1));
+  bloom.enabled = high;
+  fogFX.setCapacity(high ? 700 : 160);
+  resize();
+  syncBar();
+}
+function setDetail(k) {
+  if (prefs.detail === k) return;
+  prefs.detail = k; savePrefs();
+  applyDetail();
+  rebuild(true);           // spotlights vs light pools
+}
+
+// ---------------------------------------------------------------------------- camera
+let camAnim = null;
+function viewPose(k) {
+  const W = stage.width, D = stage.depth, H = stage.truss_height;
+  const booth = boothZ();
+  switch (k) {
+    case "top": return {pos: [0, Math.max(W, D) * 1.45 + 4, D * 0.12 + 0.01], target: [0, 0, 0]};
+    case "side": return {pos: [W * 0.5 + 6, H + 1.6, D * 0.5 + 1.5], target: [0, H * 0.45, -D * 0.15]};
+    case "dj": return {pos: [0, 1.75, booth - 0.75], target: [0, 1.2, D * 0.5 + 6]};
+    default: return {pos: [0, 1.7, D * 0.5 + Math.max(5.2, W * 0.7)], target: [0, H * 0.5, -D * 0.15]};
+  }
+}
+function setView(k, animate) {
+  prefs.view = k; savePrefs(); syncBar();
+  const p = viewPose(k);
+  if (!animate) {
+    camera.position.set(...p.pos); controls.target.set(...p.target); controls.update(); camAnim = null;
+    return;
+  }
+  camAnim = {t: 0, fromPos: camera.position.clone(), fromTarget: controls.target.clone(),
+    toPos: new THREE.Vector3(...p.pos), toTarget: new THREE.Vector3(...p.target)};
+}
+function stepCamera(dt) {
+  if (!camAnim) return;
+  camAnim.t = Math.min(1, camAnim.t + dt / 0.7);
+  const e = camAnim.t < 0.5 ? 4 * camAnim.t ** 3 : 1 - (-2 * camAnim.t + 2) ** 3 / 2;
+  camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, e);
+  controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, e);
+  if (camAnim.t >= 1) camAnim = null;
+}
+
+// ---------------------------------------------------------------------------- the room
+function trussZ() { return (0.5 - stage.truss_y) * stage.depth; }
+function boothZ() { return (0.5 - 0.5) * stage.depth - stage.depth * 0.05; }
+function backZ() { return -stage.depth * 0.5 - 0.35; }
+
+function canvasTexture(w, hgt, draw) {
+  const c = document.createElement("canvas"); c.width = w; c.height = hgt;
+  draw(c.getContext("2d"), w, hgt);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function buildVenue() {
+  if (venue) { scene.remove(venue); disposeTree(venue); }
+  venue = new THREE.Group();
+  const W = stage.width, D = stage.depth, H = stage.truss_height;
+
+  // Floor: dark, slightly glossy, so beams leave pools and the truss reflects.
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(90, 90),
+    new THREE.MeshStandardMaterial({color: 0x0c0d10, roughness: 0.38, metalness: 0.15}));
+  floor.rotation.x = -Math.PI / 2;
+  venue.add(floor);
+
+  // Stage area: a dark deck outline with white spike marks at the corners and centre.
+  const deck = new THREE.Mesh(new THREE.PlaneGeometry(W, D), new THREE.MeshStandardMaterial({color: 0x111216, roughness: 0.6}));
+  deck.rotation.x = -Math.PI / 2; deck.position.y = 0.002;
+  venue.add(deck);
+  const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(W, 0.001, D)),
+    new THREE.LineBasicMaterial({color: 0x3a3d45}));
+  edge.position.y = 0.004;
+  venue.add(edge);
+  const tape = new THREE.MeshBasicMaterial({color: 0x7d8089});
+  [[-W / 2, D / 2], [W / 2, D / 2], [0, D / 2], [-W / 2, -D / 2], [W / 2, -D / 2]].forEach(([x, z]) => {
+    const t = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.03), tape);
+    t.rotation.x = -Math.PI / 2; t.position.set(x, 0.006, z); venue.add(t);
+    const t2 = t.clone(); t2.rotation.z = Math.PI / 2; venue.add(t2);
+  });
+
+  // Backdrop: a black drape with folds, which catches uplights the way real fabric does.
+  const drapeTex = canvasTexture(512, 8, (g, w, hgt) => {
+    for (let x = 0; x < w; x++) {
+      const v = 0.5 + 0.5 * Math.sin(x / w * Math.PI * 2 * 46) * (0.75 + 0.25 * Math.sin(x * 0.37));
+      const c = Math.round(22 + 26 * v);
+      g.fillStyle = `rgb(${c},${c},${c + 3})`; g.fillRect(x, 0, 1, hgt);
+    }
+  });
+  drapeTex.wrapS = THREE.RepeatWrapping; drapeTex.repeat.set(Math.max(1, W / 6), 1);
+  const drape = new THREE.Mesh(new THREE.PlaneGeometry(W + 8, 7.5),
+    new THREE.MeshStandardMaterial({color: 0x2a2b30, map: drapeTex, roughness: 0.95}));
+  drape.position.set(0, 3.75, backZ());
+  venue.add(drape);
+
+  venue.add(buildTruss(W, H, trussZ()));
+  venue.add(buildBooth(boothZ()));
+  [-1, 1].forEach(s => venue.add(buildSpeaker(s * (W / 2 + 0.75), D / 2 - 0.2)));
+  scene.add(venue);
+}
+
+// Box truss: four chords with zig-zag lacing, drawn with instancing so it stays cheap.
+function buildTruss(W, H, z) {
+  const g = new THREE.Group();
+  const SIDE = 0.29, half = SIDE / 2;
+  const towerX = W / 2 - 0.35;
+  const chords = [], laces = [];
+  function segment(list, a, b) { list.push([a.clone(), b.clone()]); }
+  function boxRun(a, b, axisUp) {
+    const dir = b.clone().sub(a), len = dir.length();
+    dir.normalize();
+    const side1 = axisUp ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+    const side2 = new THREE.Vector3().crossVectors(dir, side1).normalize();
+    const corners = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([u, v]) =>
+      side1.clone().multiplyScalar(u * half).add(side2.clone().multiplyScalar(v * half)));
+    corners.forEach(c => segment(chords, a.clone().add(c), b.clone().add(c)));
+    const n = Math.max(1, Math.round(len / SIDE));
+    for (let i = 0; i < n; i++) {
+      const p0 = a.clone().addScaledVector(dir, len * i / n), p1 = a.clone().addScaledVector(dir, len * (i + 1) / n);
+      for (let k = 0; k < 4; k++) {
+        const c0 = corners[k], c1 = corners[(k + 1) % 4];
+        if (i % 2) segment(laces, p0.clone().add(c0), p1.clone().add(c1));
+        else segment(laces, p0.clone().add(c1), p1.clone().add(c0));
+      }
+    }
+  }
+  [-1, 1].forEach(s => boxRun(new THREE.Vector3(s * towerX, 0.05, z), new THREE.Vector3(s * towerX, H + half, z), false));
+  boxRun(new THREE.Vector3(-towerX - half, H, z), new THREE.Vector3(towerX + half, H, z), true);
+  function instanced(list, r, mat) {
+    const geo = new THREE.CylinderGeometry(r, r, 1, 8, 1, false);
+    const mesh = new THREE.InstancedMesh(geo, mat, list.length);
+    const m = new THREE.Matrix4(), up = new THREE.Vector3(0, 1, 0);
+    list.forEach(([a, b], i) => {
+      const d = b.clone().sub(a), len = d.length();
+      tmpQ.setFromUnitVectors(up, d.normalize());
+      m.compose(a.clone().add(b).multiplyScalar(0.5), tmpQ, new THREE.Vector3(1, len, 1));
+      mesh.setMatrixAt(i, m);
+    });
+    return mesh;
+  }
+  g.add(instanced(chords, 0.024, MAT.truss));
+  g.add(instanced(laces, 0.009, MAT.truss));
+  [-1, 1].forEach(s => {
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.04, 0.75), MAT.trussDark);
+    base.position.set(s * towerX, 0.02, z); g.add(base);
+    const top = new THREE.Mesh(new THREE.BoxGeometry(SIDE + 0.06, SIDE + 0.06, SIDE + 0.06), MAT.trussDark);
+    top.position.set(s * towerX, H, z); g.add(top);
+  });
+  return g;
+}
+
+// A DJ booth with a white scrim facade (it glows when an uplight hits it), a generic
+// two-deck controller and a laptop.
+function buildBooth(z) {
+  const g = new THREE.Group();
+  const facade = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.98, 0.62),
+    new THREE.MeshStandardMaterial({color: 0x9a9ca3, roughness: 1, metalness: 0}));
+  facade.position.set(0, 0.49, z); g.add(facade);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.95, 0.04, 0.68), MAT.bodyDark);
+  top.position.set(0, 1.0, z); g.add(top);
+  const unit = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.07, 0.44), MAT.body);
+  unit.position.set(0, 1.055, z - 0.05); g.add(unit);
+  const jogMat = new THREE.MeshStandardMaterial({color: 0x2a2c31, metalness: 0.8, roughness: 0.25});
+  [-0.23, 0.23].forEach(x => {
+    const jog = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.02, 32), jogMat);
+    jog.position.set(x, 1.1, z - 0.08); g.add(jog);
+  });
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.09),
+    new THREE.MeshBasicMaterial({color: 0x2d4f8a, toneMapped: false}));
+  screen.rotation.x = -Math.PI / 2 + 0.5; screen.position.set(0, 1.12, z - 0.17); g.add(screen);
+  const lap = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.012, 0.24), MAT.bodyDark);
+  lap.position.set(0.65, 1.03, z - 0.05); g.add(lap);
+  const lid = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.22), new THREE.MeshBasicMaterial({color: 0x101828, toneMapped: false}));
+  lid.position.set(0.65, 1.14, z - 0.17); lid.rotation.x = -0.25; g.add(lid);
+  return g;
+}
+
+function buildSpeaker(x, z) {
+  const g = new THREE.Group();
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.3, 10), MAT.stand);
+  pole.position.set(x, 0.65, z); g.add(pole);
+  tripod(g, x, z, 0.4);
+  const box = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.62, 0.36), MAT.bodyDark);
+  box.position.set(x, 1.62, z); g.add(box);
+  const grille = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.58), new THREE.MeshStandardMaterial({color: 0x08090a, roughness: 0.9}));
+  grille.position.set(x, 1.62, z + 0.181); g.add(grille);
+  return g;
+}
+
+function tripod(g, x, z, r) {
+  for (let i = 0; i < 3; i++) {
+    const a = i * Math.PI * 2 / 3 + 0.5;
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.62, 6), MAT.stand);
+    leg.position.set(x + Math.cos(a) * r * 0.5, 0.25, z + Math.sin(a) * r * 0.5);
+    leg.lookAt(x, 0.55, z); leg.rotateX(Math.PI / 2);
+    g.add(leg);
+  }
+}
+
+function disposeTree(o) {
+  o.traverse(n => {
+    if (n.geometry) n.geometry.dispose();
+    if (n.material && n.material !== MAT.proxy && !Object.values(MAT).includes(n.material)) {
+      (Array.isArray(n.material) ? n.material : [n.material]).forEach(m => m.dispose());
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------- beams
+// Fake volumetric beams: an open cone, added on top of the scene, brightest where you look
+// across it and fading with distance. Cut off at the floor and the back wall.
+const beamFX = {
+  vert: `
+    uniform float uLen;
+    varying float vAlong; varying vec3 vWorld; varying vec3 vN; varying vec3 vV;
+    void main() {
+      vAlong = position.z / uLen;
+      vec4 w = modelMatrix * vec4(position, 1.0);
+      vWorld = w.xyz;
+      vec4 mv = viewMatrix * w;
+      vN = normalize(normalMatrix * normal);
+      vV = normalize(-mv.xyz);
+      gl_Position = projectionMatrix * mv;
+    }`,
+  frag: `
+    uniform vec3 uColor; uniform float uLevel; uniform float uHaze; uniform float uBack;
+    varying float vAlong; varying vec3 vWorld; varying vec3 vN; varying vec3 vV;
+    void main() {
+      if (vWorld.y < 0.0 || vWorld.z < uBack) discard;
+      float edge = abs(dot(normalize(vN), normalize(vV)));
+      edge = mix(0.3, 1.0, edge * edge * (3.0 - 2.0 * edge));
+      float fade = pow(max(0.0, 1.0 - vAlong), 2.4) * smoothstep(0.0, 0.02, vAlong);
+      float ground = smoothstep(0.0, 0.25, vWorld.y);
+      float a = uLevel * uHaze * fade * edge * ground;
+      gl_FragColor = vec4(uColor * a, 1.0);
+    }`,
+  init() {},
+  material() {
+    return new THREE.ShaderMaterial({
+      uniforms: {uColor: {value: new THREE.Color()}, uLevel: {value: 0}, uHaze: {value: 0.4},
+        uLen: {value: BEAM_LEN}, uBack: {value: -100}},
+      vertexShader: this.vert, fragmentShader: this.frag,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    });
+  },
+  cone(rStart, angleDeg, segs) {
+    const rEnd = rStart + Math.tan(Math.min(80, angleDeg) * DEG / 2) * BEAM_LEN;
+    const geo = new THREE.CylinderGeometry(rStart, rEnd, BEAM_LEN, segs || 28, 1, true);
+    geo.translate(0, -BEAM_LEN / 2, 0);
+    geo.rotateX(-Math.PI / 2);      // narrow end at the lens, pointing along +Z
+    return geo;
+  },
+};
+
+let glowTex = null, poolTex = null;
+function radialTexture(stops) {
+  return canvasTexture(128, 128, (g, w) => {
+    const grd = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+    stops.forEach(([o, c]) => grd.addColorStop(o, c));
+    g.fillStyle = grd; g.fillRect(0, 0, w, w);
+  });
+}
+
+// ---------------------------------------------------------------------------- fog
+const fogFX = {
+  cap: 0, n: 0, points: null, data: null,
+  init() {
+    const tex = radialTexture([[0, "rgba(255,255,255,0.9)"], [0.4, "rgba(255,255,255,0.35)"], [1, "rgba(255,255,255,0)"]]);
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: {uTex: {value: tex}, uScale: {value: 300}},
+      vertexShader: `
+        attribute float aSize; attribute float aAlpha; varying float vAlpha;
+        uniform float uScale;
+        void main() { vAlpha = aAlpha; vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * uScale / -mv.z; gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `
+        uniform sampler2D uTex; varying float vAlpha;
+        void main() { vec4 t = texture2D(uTex, gl_PointCoord); gl_FragColor = vec4(vec3(0.62, 0.65, 0.7), t.a * vAlpha); }`,
+      transparent: true, depthWrite: false,
+    });
+  },
+  setCapacity(cap) {
+    if (this.points) { scene.remove(this.points); this.points.geometry.dispose(); }
+    this.cap = cap; this.n = 0;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(cap * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute("aSize", new THREE.BufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute("aAlpha", new THREE.BufferAttribute(new Float32Array(cap), 1).setUsage(THREE.DynamicDrawUsage));
+    this.vel = new Float32Array(cap * 3); this.age = new Float32Array(cap); this.life = new Float32Array(cap);
+    this.points = new THREE.Points(geo, this.mat);
+    this.points.frustumCulled = false;
+    this.points.renderOrder = 2;
+    scene.add(this.points);
+  },
+  emit(pos, dir, rate, dt) {
+    const want = rate * dt;
+    let k = Math.floor(want) + (Math.random() < want % 1 ? 1 : 0);
+    const P = this.points.geometry.attributes.position.array;
+    while (k-- > 0) {
+      if (this.n >= this.cap) return;
+      const i = this.n++;
+      P[i * 3] = pos.x; P[i * 3 + 1] = pos.y; P[i * 3 + 2] = pos.z;
+      const sp = 1.6 + Math.random() * 1.4;
+      this.vel[i * 3] = dir.x * sp + (Math.random() - 0.5) * 0.5;
+      this.vel[i * 3 + 1] = dir.y * sp + Math.random() * 0.25;
+      this.vel[i * 3 + 2] = dir.z * sp + (Math.random() - 0.5) * 0.5;
+      this.age[i] = 0; this.life[i] = 5 + Math.random() * 5;
+    }
+  },
+  step(dt) {
+    const g = this.points.geometry, P = g.attributes.position.array, S = g.attributes.aSize.array, A = g.attributes.aAlpha.array;
+    for (let i = 0; i < this.n; i++) {
+      this.age[i] += dt;
+      if (this.age[i] >= this.life[i]) {      // swap in the last particle
+        const j = --this.n;
+        for (let c = 0; c < 3; c++) { P[i * 3 + c] = P[j * 3 + c]; this.vel[i * 3 + c] = this.vel[j * 3 + c]; }
+        this.age[i] = this.age[j]; this.life[i] = this.life[j];
+        i--; continue;
+      }
+      const drag = Math.exp(-dt * 0.9);
+      this.vel[i * 3] *= drag; this.vel[i * 3 + 2] *= drag;
+      this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * drag + dt * 0.05;
+      for (let c = 0; c < 3; c++) P[i * 3 + c] += this.vel[i * 3 + c] * dt;
+      if (P[i * 3 + 1] < 0.1) P[i * 3 + 1] = 0.1;
+      const t = this.age[i] / this.life[i];
+      S[i] = 0.5 + t * 3.2;
+      A[i] = Math.min(1, this.age[i] * 3) * (1 - t) * 0.22;
+    }
+    g.setDrawRange(0, this.n);
+    g.attributes.position.needsUpdate = g.attributes.aSize.needsUpdate = g.attributes.aAlpha.needsUpdate = true;
+  },
+};
+
+// ---------------------------------------------------------------------------- fixture models
+function mesh(geo, mat, x, y, z) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x || 0, y || 0, z || 0);
+  return m;
+}
+function cylZ(r, len, mat, segs) {         // a cylinder lying along Z
+  const g = new THREE.CylinderGeometry(r, r, len, segs || 32);
+  g.rotateX(Math.PI / 2);
+  return new THREE.Mesh(g, mat);
+}
+function lensMat() { return new THREE.MeshBasicMaterial({color: 0x000000, toneMapped: false}); }
+
+// U-shaped bracket around a body of half-width w, hanging above (hung) or standing below.
+function yoke(fx, w, reach, hung) {
+  const s = hung ? 1 : -1;
+  const arm = new THREE.BoxGeometry(0.025, reach, 0.045);
+  [-1, 1].forEach(side => fx.root.add(mesh(arm, MAT.yoke, side * (w + 0.02), s * reach / 2, 0)));
+  fx.root.add(mesh(new THREE.BoxGeometry(w * 2 + 0.07, 0.025, 0.06), MAT.yoke, 0, s * reach, 0));
+  [-1, 1].forEach(side => {
+    const k = new THREE.CylinderGeometry(0.03, 0.03, 0.03, 16); k.rotateZ(Math.PI / 2);
+    fx.root.add(mesh(k, MAT.fins, side * (w + 0.045), 0, 0));
+  });
+  if (hung) {     // half-coupler clamp onto the truss chord
+    fx.root.add(mesh(new THREE.BoxGeometry(0.05, 0.09, 0.05), MAT.fins, 0, reach + 0.06, 0));
+  }
+}
+
+const BUILD = {
+  par(fx, hung) {
+    const r = 0.15;
+    fx.aim.add(cylZ(r, 0.11, MAT.body).translateZ(-0.01));
+    for (let i = 0; i < 9; i++) {                 // cooling fins on the back
+      const f = mesh(new THREE.BoxGeometry(0.006, r * 1.6, 0.05), MAT.fins, -0.1 + i * 0.025, 0, -0.085);
+      fx.aim.add(f);
+    }
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(r - 0.012, 0.012, 8, 40), MAT.body);
+    bezel.position.z = 0.045; fx.aim.add(bezel);
+    const lens = cylZ(r - 0.022, 0.01, fx.lensMat); lens.position.z = 0.048; fx.aim.add(lens);
+    const dotG = new THREE.SphereGeometry(0.019, 12, 8);
+    const dots = [[0, 0]].concat([...Array(6)].map((_, i) => [Math.cos(i * Math.PI / 3) * 0.07, Math.sin(i * Math.PI / 3) * 0.07]));
+    dots.forEach(([x, y]) => { const d = mesh(dotG, MAT.glass, x, y, 0.053); d.scale.z = 0.5; fx.aim.add(d); });
+    yoke(fx, r, 0.22, hung);
+    fx.beamOrigins = [[0, 0, 0.06, r - 0.03]];
+    fx.lensSize = r;
+  },
+  dimmer(fx, hung) {
+    const r = 0.13;
+    fx.aim.add(cylZ(r, 0.32, MAT.body).translateZ(-0.06));
+    const lens = cylZ(r - 0.02, 0.01, fx.lensMat); lens.position.z = 0.105; fx.aim.add(lens);
+    [-1, 1].forEach(s => {                         // barn doors
+      const d = mesh(new THREE.BoxGeometry(0.24, 0.005, 0.12), MAT.body, 0, s * (r + 0.03), 0.16);
+      d.rotation.x = s * 0.5; fx.aim.add(d);
+    });
+    yoke(fx, r, 0.24, hung);
+    fx.beamOrigins = [[0, 0, 0.11, r - 0.03]];
+    fx.lensSize = r;
+  },
+  wash(fx, hung) {
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.32, 0.32, 0.18), MAT.body, 0, 0, -0.02));
+    const face = mesh(new THREE.BoxGeometry(0.27, 0.27, 0.01), fx.lensMat, 0, 0, 0.075); fx.aim.add(face);
+    const cell = new THREE.SphereGeometry(0.032, 14, 10);
+    for (let r = -1; r <= 1; r++) for (let c = -1; c <= 1; c++) {
+      const d = mesh(cell, MAT.glass, c * 0.085, r * 0.085, 0.08); d.scale.z = 0.4; fx.aim.add(d);
+    }
+    yoke(fx, 0.16, 0.25, hung);
+    fx.beamOrigins = [[0, 0, 0.09, 0.12]];
+    fx.lensSize = 0.15;
+  },
+  bar(fx, hung) {
+    const L = 1.0;
+    fx.aim.add(mesh(new THREE.BoxGeometry(L, 0.085, 0.11), MAT.body, 0, 0, -0.01));
+    for (let i = 0; i < 9; i++) {
+      const x = -L / 2 + 0.07 + i * (L - 0.14) / 8;
+      fx.aim.add(mesh(new THREE.BoxGeometry(0.075, 0.06, 0.012), fx.lensMat, x, 0, 0.05));
+      const d = mesh(new THREE.SphereGeometry(0.024, 12, 8), MAT.glass, x, 0, 0.056); d.scale.z = 0.4; fx.aim.add(d);
+    }
+    [-1, 1].forEach(s => {                       // feet / hanging brackets
+      fx.root.add(mesh(new THREE.BoxGeometry(0.02, 0.09, 0.08), MAT.yoke, s * 0.42, hung ? 0.07 : -0.07, 0));
+      if (!hung) fx.root.add(mesh(new THREE.BoxGeometry(0.06, 0.012, 0.16), MAT.yoke, s * 0.42, -0.11, 0));
+    });
+    fx.beamOrigins = [[-0.33, 0, 0.06, 0.12], [0, 0, 0.06, 0.12], [0.33, 0, 0.06, 0.12]];
+    fx.lensSize = 0.5;
+  },
+  strobe(fx, hung) {
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.52, 0.2, 0.13), MAT.body, 0, 0, -0.02));
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.44, 0.11, 0.012), fx.lensMat, 0, 0, 0.05));
+    yoke(fx, 0.27, 0.16, hung);
+    fx.beamOrigins = [[0, 0, 0.06, 0.2]];
+    fx.lensSize = 0.35; fx.beamScale = 0.35;
+  },
+  blinder(fx, hung) {
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.46, 0.46, 0.16), MAT.body, 0, 0, -0.02));
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([x, y]) => {
+      const l = cylZ(0.085, 0.012, fx.lensMat); l.position.set(x * 0.11, y * 0.11, 0.062); fx.aim.add(l);
+    });
+    yoke(fx, 0.24, 0.3, hung);
+    fx.beamOrigins = [[0, 0, 0.07, 0.2]];
+    fx.lensSize = 0.3; fx.beamScale = 0.5;
+  },
+  matrix(fx, hung) {
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.5, 0.5, 0.1), MAT.body, 0, 0, -0.02));
+    for (let r = 0; r < 5; r++) for (let c = 0; c < 5; c++)
+      fx.aim.add(mesh(new THREE.BoxGeometry(0.07, 0.07, 0.01), fx.lensMat, -0.18 + c * 0.09, -0.18 + r * 0.09, 0.035));
+    yoke(fx, 0.26, 0.3, hung);
+    fx.beamOrigins = [[0, 0, 0.04, 0.22]];
+    fx.lensSize = 0.3; fx.beamScale = 0.4;
+  },
+  effect(fx, hung) {
+    const dome = new THREE.SphereGeometry(0.16, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2);
+    dome.rotateX(Math.PI / 2);
+    fx.aim.add(new THREE.Mesh(dome, MAT.glass));
+    fx.aim.add(mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.1, 24).rotateX(Math.PI / 2), MAT.body, 0, 0, -0.05));
+    const lens = cylZ(0.12, 0.01, fx.lensMat); lens.position.z = 0.01; fx.aim.add(lens);
+    yoke(fx, 0.18, 0.2, hung);
+    fx.beamOrigins = [];
+    fx.spinner = new THREE.Group(); fx.spinner.position.z = 0.05; fx.aim.add(fx.spinner);
+    for (let i = 0; i < 6; i++) fx.beamOrigins.push([0, 0, 0, 0.012, (i % 3 - 1) * 28, (Math.floor(i / 3) - 0.5) * 36, true]);
+    fx.lensSize = 0.12;
+  },
+  laser(fx, hung) {
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.28, 0.13, 0.26), MAT.body, 0, 0, -0.02));
+    for (let i = 0; i < 5; i++) fx.aim.add(mesh(new THREE.BoxGeometry(0.006, 0.08, 0.2), MAT.fins, -0.11 + i * 0.012, 0, -0.03));
+    const ap = cylZ(0.022, 0.01, fx.lensMat); ap.position.set(0.06, 0, 0.113); fx.aim.add(ap);
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.12, 0.08, 0.004), MAT.glass, 0.06, 0, 0.112));
+    yoke(fx, 0.15, 0.12, hung);
+    fx.beamOrigins = [];
+    fx.laserFrom = new THREE.Vector3(0.06, 0, 0.12);
+    fx.lensSize = 0.05;
+  },
+  fog(fx) {
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.3, 0.24, 0.5), MAT.body, 0, 0.12, -0.1));
+    for (let i = 0; i < 4; i++) fx.aim.add(mesh(new THREE.BoxGeometry(0.31, 0.012, 0.06), MAT.fins, 0, 0.06 + i * 0.04, -0.3));
+    fx.aim.add(cylZ(0.022, 0.1, MAT.fins).translateY(0.12).translateZ(0.2));
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.08, 0.03, 0.01), fx.lensMat, -0.08, 0.2, 0.152));
+    fx.fogFrom = new THREE.Vector3(0, 0.12, 0.26);
+    fx.beamOrigins = [];
+    fx.lensSize = 0.03;
+  },
+  hazer(fx) {
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.42, 0.36, 0.3), MAT.body, 0, 0.18, 0));
+    const grille = cylZ(0.12, 0.01, fx.lensMat); grille.position.set(0, 0.18, 0.152); fx.aim.add(grille);
+    for (let i = 0; i < 3; i++) {
+      const b = mesh(new THREE.BoxGeometry(0.22, 0.012, 0.005), MAT.fins, 0, 0.18, 0.16); b.rotation.z = i * Math.PI / 3; fx.aim.add(b);
+    }
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.44, 0.03, 0.03), MAT.yoke, 0, 0.375, 0));
+    fx.fogFrom = new THREE.Vector3(0, 0.18, 0.2);
+    fx.beamOrigins = [];
+    fx.lensSize = 0.03; fx.hazer = true;
+  },
+  moving_head(fx, hung) {
+    // base -> pan (yoke) -> tilt (head). Hung heads are the same model upside down.
+    const flip = new THREE.Group(); if (hung) flip.rotation.z = Math.PI; fx.root.add(flip);
+    flip.add(mesh(new THREE.BoxGeometry(0.36, 0.13, 0.28), MAT.body, 0, 0.065, 0));
+    flip.add(mesh(new THREE.BoxGeometry(0.1, 0.02, 0.06), fx.lensMat2 = new THREE.MeshBasicMaterial({color: 0x1d6a3a, toneMapped: false}), 0.1, 0.07, 0.141));
+    if (hung) fx.root.add(mesh(new THREE.BoxGeometry(0.05, 0.08, 0.05), MAT.fins, 0, 0.1, 0));
+    const pan = new THREE.Group(); pan.position.y = 0.13; flip.add(pan);
+    pan.add(mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.03, 20), MAT.yoke, 0, 0.015, 0));
+    [-1, 1].forEach(s => pan.add(mesh(new THREE.BoxGeometry(0.035, 0.3, 0.1), MAT.yoke, s * 0.17, 0.17, 0)));
+    pan.add(mesh(new THREE.BoxGeometry(0.37, 0.04, 0.11), MAT.yoke, 0, 0.03, 0));
+    const tilt = new THREE.Group(); tilt.position.y = 0.26; pan.add(tilt);
+    const head = new THREE.CylinderGeometry(0.11, 0.13, 0.3, 28);
+    tilt.add(new THREE.Mesh(head, MAT.body));
+    const front = new THREE.Group(); front.rotation.x = -Math.PI / 2; front.position.y = 0.15; tilt.add(front);
+    const lens = cylZ(0.085, 0.012, fx.lensMat); front.add(lens);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.012, 8, 32), MAT.fins); front.add(ring);
+    fx.pan = pan; fx.tilt = tilt; fx.emit = front;
+    fx.beamOrigins = [[0, 0, 0.01, 0.07]];
+    fx.lensSize = 0.09;
+  },
+  scanner(fx, hung) {
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.2, 0.2, 0.5), MAT.body, 0, 0, -0.15));
+    const lens = cylZ(0.06, 0.01, fx.lensMat); lens.position.z = 0.1; fx.aim.add(lens);
+    const mirror = new THREE.Group(); mirror.position.z = 0.17; fx.aim.add(mirror);
+    const m = mesh(new THREE.BoxGeometry(0.13, 0.002, 0.16), MAT.mirror); m.rotation.x = Math.PI / 4; mirror.add(m);
+    yoke(fx, 0.11, 0.2, hung);
+    const emit = new THREE.Group(); emit.position.z = 0.17; fx.aim.add(emit);
+    fx.scanEmit = emit; fx.emit = emit;
+    fx.beamOrigins = [[0, 0, 0, 0.04]];
+    fx.lensSize = 0.06;
+  },
+  generic(fx, hung) {
+    fx.aim.add(mesh(new THREE.BoxGeometry(0.3, 0.26, 0.24), MAT.body, 0, 0, -0.03));
+    const lens = cylZ(0.09, 0.01, fx.lensMat); lens.position.z = 0.095; fx.aim.add(lens);
+    yoke(fx, 0.15, 0.24, hung);
+    fx.beamOrigins = [[0, 0, 0.1, 0.07]];
+    fx.lensSize = 0.1;
+  },
+};
+
+// ---------------------------------------------------------------------------- placement
+function kindOf(f) {
+  const p = BW.profiles()[f.profile];
+  return ICONS.kindOf(p);
+}
+function mountOf(f, kind) { return f.mount || KIND[kind].mount; }
+function placeOf(f, kind) {
+  const mount = mountOf(f, kind);
+  const X = (f.x - 0.5) * stage.width;
+  let Z = (0.5 - f.y) * stage.depth, Y = 0;
+  if (mount === "truss") { Z = trussZ() + 0.0; Y = stage.truss_height - 0.145 - (kind === "moving_head" ? 0.11 : 0.27); }
+  else if (mount === "stand") Y = f.z == null ? 2.0 : f.z;
+  else Y = kind === "moving_head" || kind === "fog" || kind === "hazer" ? 0 : 0.13;
+  return {X, Y, Z, mount, hung: mount === "truss"};
+}
+function tiltOf(f, mount) { return f.aim_tilt == null ? DEFAULT_TILT[mount] : f.aim_tilt; }
+
+function makeFixture(f) {
+  const kind = kindOf(f);
+  const prof = BW.profiles()[f.profile] || null;
+  const mode = BW.modeOf(f);
+  const place = placeOf(f, kind);
+  const fx = {f, kind, prof, mode, place, root: new THREE.Group(), aim: new THREE.Group(), lensMat: lensMat(), beams: [],
+    lit: {r: 0, g: 0, b: 0, a: 0}, pan: null, tilt: null, emit: null, panAngle: 0, tiltAngle: 0, strobePh: Math.random()};
+  fx.root.position.set(place.X, place.Y, place.Z);
+  fx.root.rotation.y = -(f.aim_pan || 0) * DEG;
+  fx.root.add(fx.aim);
+  const fixed = !KIND[kind].mover && kind !== "fog" && kind !== "hazer";
+  if (fixed) fx.aim.rotation.x = tiltOf(f, place.mount) * DEG;
+  (BUILD[kind] || BUILD.generic)(fx, place.hung);
+  if (place.mount === "stand") {      // a stand pole down to the floor
+    const top = place.Y - 0.25;
+    if (top > 0.1) {
+      const pole = mesh(new THREE.CylinderGeometry(0.018, 0.022, top, 10), MAT.stand, 0, -0.25 - top / 2, 0);
+      fx.root.add(pole);
+      tripod(fx.root, 0, 0, 0.5);
+      fx.root.children[fx.root.children.length - 3].position.y -= place.Y; // tripod legs sit on the floor
+      fx.root.children[fx.root.children.length - 2].position.y -= place.Y;
+      fx.root.children[fx.root.children.length - 1].position.y -= place.Y;
+    }
+  }
+
+  // what the pointer grabs: the body only, measured before beams and glow are added
+  fx.root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(fx.root);
+  const size = box.getSize(new THREE.Vector3()), center = box.getCenter(new THREE.Vector3());
+  fx.proxy = new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.35, size.x), Math.max(0.35, Math.min(size.y, 0.9)), Math.max(0.35, size.z)), MAT.proxy);
+  fx.proxy.position.copy(fx.root.worldToLocal(place.mount === "stand" ? new THREE.Vector3(place.X, place.Y, place.Z) : center));
+  fx.proxy.userData.fid = f.id;
+  fx.root.add(fx.proxy);
+
+  // beams
+  const angle = (prof && prof.shape && prof.shape.beam) || KIND[kind].beam;
+  if (fx.beamOrigins.length) {
+    fx.beamMat = beamFX.material();
+    fx.beamOrigins.forEach(([x, y, z, r, yaw, pitch, spin]) => {
+      const m = new THREE.Mesh(beamFX.cone(r, angle * (fx.beamScale ? 1 : 1)), fx.beamMat);
+      m.position.set(x, y, z);
+      if (yaw != null) { m.rotation.y = yaw * DEG; m.rotation.x = pitch * DEG; }
+      m.renderOrder = 3;
+      m.frustumCulled = false;
+      (spin ? fx.spinner : (fx.emit || fx.aim)).add(m);
+      fx.beams.push(m);
+    });
+  }
+  fx.beamAngle = angle;
+
+  // glow on the lens
+  fx.glow = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, toneMapped: false}));
+  fx.glow.renderOrder = 4;
+  (fx.emit || fx.aim).add(fx.glow);
+  fx.glow.position.set(0, 0, (fx.beamOrigins[0] && fx.beamOrigins[0][2]) || 0.08);
+  if (fx.laserFrom) fx.glow.position.copy(fx.laserFrom);
+
+  // laser beams: straight lines out of the aperture, redrawn each frame
+  if (kind === "laser") {
+    const N = 24;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(N * 6), 3).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(N * 6), 3).setUsage(THREE.DynamicDrawUsage));
+    fx.laser = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({vertexColors: true, blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, toneMapped: false}));
+    fx.laser.frustumCulled = false; fx.laser.visible = false; fx.laser.renderOrder = 5;
+    fx.laserN = N;
+    scene.add(fx.laser);
+  }
+
+
+  // label
+  fx.label = h("div", "s3-label");
+  fx.label.appendChild(h("b", "", f.name));
+  fx.label.appendChild(h("span", "", f.universe + "." + String(f.address).padStart(3, "0")));
+  ui.labelsLayer.appendChild(fx.label);
+  scene.add(fx.root);
+  return fx;
+}
+
+// Light: real spotlights in high detail (they light the truss, booth and drape), soft
+// pools on the floor and back wall in low detail.
+function addLighting(fx, useSpot) {
+  if (!fx.beams.length) return;
+  if (useSpot) {
+    fx.spot = new THREE.SpotLight(0xffffff, 0, 30, Math.min(1.2, fx.beamAngle * DEG / 2 + 0.03), 0.45, 1.3);
+    fx.spot.target = new THREE.Object3D();
+    scene.add(fx.spot, fx.spot.target);
+  } else {
+    fx.pool = new THREE.Mesh(new THREE.CircleGeometry(1, 32), new THREE.MeshBasicMaterial({map: poolTex, color: 0x000000,
+      blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, toneMapped: false}));
+    fx.pool.renderOrder = 1;
+    scene.add(fx.pool);
+  }
+}
+
+function clearFixtures() {
+  fixtures.forEach(fx => {
+    scene.remove(fx.root); disposeTree(fx.root);
+    if (fx.spot) { scene.remove(fx.spot, fx.spot.target); fx.spot.dispose(); }
+    if (fx.pool) { scene.remove(fx.pool); fx.pool.geometry.dispose(); fx.pool.material.dispose(); }
+    if (fx.laser) { scene.remove(fx.laser); fx.laser.geometry.dispose(); fx.laser.material.dispose(); }
+    fx.label.remove();
+  });
+  fixtures = []; byId = {};
+}
+
+function rebuild(force) {
+  if (!inited) return;
+  const st = BW.state();
+  if (!st) return;
+  if (dragging) { pendingRebuild = true; return; }
+  const key = JSON.stringify([st.show.stage, st.show.fixtures, Object.keys(BW.profiles()).length, prefs.detail]);
+  if (!force && key === builtKey) { renderInspector(); return; }
+  const stageChanged = !venue || JSON.stringify(st.show.stage) !== JSON.stringify(stage);
+  builtKey = key;
+  if (st.show.stage) stage = Object.assign({}, stage, st.show.stage);
+  if (!glowTex) {
+    glowTex = radialTexture([[0, "rgba(255,255,255,1)"], [0.12, "rgba(255,255,255,0.85)"], [0.35, "rgba(255,255,255,0.18)"], [1, "rgba(255,255,255,0)"]]);
+    poolTex = radialTexture([[0, "rgba(255,255,255,0.9)"], [0.55, "rgba(255,255,255,0.5)"], [1, "rgba(255,255,255,0)"]]);
+  }
+  if (stageChanged) buildVenue();
+  clearFixtures();
+  const high = prefs.detail === "high";
+  let spots = 0;
+  st.show.fixtures.forEach(f => {
+    const fx = makeFixture(f);
+    const spot = high && spots < MAX_SPOTS && fx.beams.length > 0;
+    if (spot) spots++;
+    addLighting(fx, spot);
+    fixtures.push(fx); byId[f.id] = fx;
+  });
+  if (selected && !byId[selected]) selected = null;
+  renderOrder();
+  renderInspector();
+}
+let pendingRebuild = false;
+
+// ---------------------------------------------------------------------------- live DMX
+function decodeFx(fx, frame) {
+  const m = fx.mode;
+  if (!m || !frame) return null;
+  const base = fx.f.address - 1;
+  const v = {};
+  let strobe = 0, wheel = null, prog = 0, panC = null, panF = 0, tiltC = null, tiltF = 0, additive = false;
+  m.channels.forEach((c, i) => {
+    const raw = frame[base + i] || 0, x = raw / 255;
+    if (c.role === "program") prog = raw;
+    else if (c.role === "strobe" && raw !== c.default) strobe = raw;
+    else if (c.role === "pan") panC = raw;
+    else if (c.role === "pan_fine") panF = raw;
+    else if (c.role === "tilt") tiltC = raw;
+    else if (c.role === "tilt_fine") tiltF = raw;
+    if (["red", "green", "blue", "white", "amber", "uv", "lime"].indexOf(c.role) >= 0) additive = true;
+    if (c.role === "color_wheel" && c.slots) c.slots.forEach(sl => { if (raw >= sl[0] && raw <= sl[1]) wheel = sl[2]; });
+    v[c.role] = Math.max(v[c.role] || 0, x);
+  });
+  const out = {r: 0, g: 0, b: 0, a: 0, strobe, prog, fog: 0, laser: false, uv: v.uv || 0,
+    pan: panC == null ? null : (panC * 256 + panF) / 65535, tilt: tiltC == null ? null : (tiltC * 256 + tiltF) / 65535};
+  if (fx.kind === "laser") {
+    const info = (BW.state().lasers || []).find(l => l.id === fx.f.id);
+    out.laser = !!(info && info.index != null && frame[base + info.index] !== info.off);
+    return out;
+  }
+  if (fx.kind === "fog" || fx.kind === "hazer") {
+    out.fog = "fog" in v ? v.fog : (v.intensity || 0);
+    return out;
+  }
+  const level = ("intensity" in v) ? v.intensity : 1;
+  let r = (v.red || 0) + (v.white || 0) + (v.amber || 0) + (v.uv || 0) * 0.45 + (v.lime || 0) * 0.6;
+  let g = (v.green || 0) + (v.white || 0) + (v.amber || 0) * 0.62 + (v.lime || 0);
+  let b = (v.blue || 0) + (v.white || 0) + (v.uv || 0);
+  const emits = additive || "intensity" in v || "cyan" in v || "color_wheel" in v;
+  if (!emits) return out;
+  if (!additive) {
+    r = 1 - (v.cyan || 0); g = 1 - (v.magenta || 0); b = 1 - (v.yellow || 0);
+    if (wheel) {
+      const hx = parseInt(wheel.slice(1), 16);
+      r *= ((hx >> 16) & 255) / 255; g *= ((hx >> 8) & 255) / 255; b *= (hx & 255) / 255;
+    }
+  }
+  const mx = Math.max(r, g, b, 1);
+  out.r = r / mx; out.g = g / mx; out.b = b / mx;
+  out.a = Math.min(1, Math.max(r, g, b)) * level;
+  return out;
+}
+
+const LASER_COLORS = [[1, 0.06, 0.1], [0.1, 1, 0.2], [0.15, 0.3, 1], [1, 0.9, 0.1], [0.1, 1, 1]];
+function drawLaser(fx, on, t, dt) {
+  fx.laser.visible = on;
+  if (!on) return;
+  const N = fx.laserN, P = fx.laser.geometry.attributes.position.array, C = fx.laser.geometry.attributes.color.array;
+  fx.root.updateMatrixWorld();
+  const origin = fx.aim.localToWorld(fx.laserFrom.clone());
+  const q = new THREE.Quaternion(); fx.aim.getWorldQuaternion(q);
+  const scene_ = Math.floor(t / 2.4);           // its own sound show: a new pattern every couple of bars
+  const pattern = scene_ % 3, col = LASER_COLORS[scene_ % LASER_COLORS.length], col2 = LASER_COLORS[(scene_ + 2) % LASER_COLORS.length];
+  for (let i = 0; i < N; i++) {
+    const k = i / (N - 1) - 0.5;
+    let yaw, pitch;
+    if (pattern === 0) { yaw = k * 70 + Math.sin(t * 2.1) * 12; pitch = -8 + Math.sin(t * 3 + i) * 2; }
+    else if (pattern === 1) { yaw = Math.sin(t * 1.4 + i * 0.7) * 35; pitch = -6 + Math.cos(t * 1.1 + i * 1.3) * 14; }
+    else { yaw = k * 50; pitch = -14 + Math.sin(t * 4 + k * 6) * 10; }
+    const d = new THREE.Vector3(Math.sin(yaw * DEG) * Math.cos(pitch * DEG), Math.sin(pitch * DEG), Math.cos(yaw * DEG) * Math.cos(pitch * DEG))
+      .applyQuaternion(q);
+    let len = 30;
+    if (d.y < -0.001) len = Math.min(len, origin.y / -d.y);
+    const end = origin.clone().addScaledVector(d, len);
+    P.set([origin.x, origin.y, origin.z, end.x, end.y, end.z], i * 6);
+    const c = i % 2 ? col : col2;
+    C.set([c[0] * 3, c[1] * 3, c[2] * 3, c[0] * 0.3, c[1] * 0.3, c[2] * 0.3], i * 6);
+  }
+  fx.laser.geometry.attributes.position.needsUpdate = fx.laser.geometry.attributes.color.needsUpdate = true;
+}
+
+const hit = {floor: new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), back: new THREE.Plane(new THREE.Vector3(0, 0, 1), 0)};
+const ray = new THREE.Ray();
+function updateLight(fx, c, haze) {
+  const em = fx.emit || fx.aim;
+  if (fx.spot || fx.pool) {
+    em.getWorldPosition(tmpV);
+    em.getWorldDirection(tmpV2);              // +Z of the emitter = beam direction
+  }
+  const col = new THREE.Color(c.r, c.g, c.b);
+  if (fx.spot) {
+    fx.spot.position.copy(tmpV);
+    fx.spot.target.position.copy(tmpV).add(tmpV2);
+    fx.spot.color.copy(col);
+    fx.spot.intensity = c.a * 22 * (fx.beamScale ? 0.6 : 1);
+  }
+  if (fx.pool) {
+    ray.set(tmpV, tmpV2);
+    hit.back.constant = -backZ();
+    const pf = ray.intersectPlane(hit.floor, new THREE.Vector3());
+    const pb = ray.intersectPlane(hit.back, new THREE.Vector3());
+    let p = pf, normal = new THREE.Vector3(0, 1, 0);
+    if (!p || (pb && pb.distanceTo(tmpV) < p.distanceTo(tmpV))) { p = pb; normal = new THREE.Vector3(0, 0, 1); }
+    if (p && c.a > 0.01) {
+      const dist = p.distanceTo(tmpV);
+      const r = Math.max(0.15, Math.tan(fx.beamAngle * DEG / 2) * dist) * (fx.kind === "bar" ? 1.6 : 1);
+      const cos = Math.max(0.25, Math.abs(normal.dot(tmpV2)));
+      fx.pool.visible = true;
+      fx.pool.position.copy(p).addScaledVector(normal, 0.01);
+      fx.pool.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+      fx.pool.scale.set(r / (normal.y ? 1 : 1), r / cos, 1);
+      if (normal.y) {
+        const yaw = Math.atan2(tmpV2.x, tmpV2.z);
+        fx.pool.rotateZ(-yaw);
+      }
+      fx.pool.material.color.copy(col).multiplyScalar(c.a * 0.55 / Math.max(1, r * 0.6));
+    } else fx.pool.visible = false;
+  }
+}
+
+function animate() {
+  if (!running) return;
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.1, clock.getDelta());
+  const t = clock.elapsedTime;
+  stepCamera(dt);
+  controls.update();
+  const frames = BW.frames();
+  const st = BW.state();
+  const killed = st && st.killed;
+  let fogOut = 0;
+  const baseHaze = prefs.haze;
+  const haze = Math.min(1.4, 0.05 + baseHaze * 0.95 + fogMass * 0.9);
+  scene.fog.density = 0.02 + haze * 0.02;
+  fixtures.forEach(fx => {
+    let c = decodeFx(fx, frames[fx.f.universe]) || {r: 0, g: 0, b: 0, a: 0, strobe: 0, laser: false, fog: 0, pan: null, tilt: null};
+    if (killed) c = Object.assign({}, c, {a: 0, laser: false, fog: 0});
+    // A fixture's own strobe channel flashes it faster than the frames arrive, so draw that here.
+    let a = c.a;
+    if (c.strobe && a > 0) {
+      const hz = 2 + 16 * (c.strobe / 255);
+      fx.strobePh = (fx.strobePh + dt * hz) % 1;
+      if (fx.strobePh > 0.28) a = 0;
+    }
+    // smooth a touch so 25 fps frames don't look steppy, but keep hits sharp
+    fx.lit.a = a > fx.lit.a ? a : fx.lit.a + (a - fx.lit.a) * Math.min(1, dt * 30);
+    fx.lit.r = c.r; fx.lit.g = c.g; fx.lit.b = c.b;
+    const L = fx.lit.a;
+    fx.lensMat.color.setRGB(c.r * (0.04 + L * 2.2), c.g * (0.04 + L * 2.2), c.b * (0.04 + L * 2.2));
+    if (fx.beamMat) {
+      fx.beamMat.uniforms.uColor.value.setRGB(c.r, c.g, c.b);
+      fx.beamMat.uniforms.uLevel.value = L * (fx.beamScale || 1) * (fx.kind === "bar" ? 0.3 : 1) * (fx.kind === "effect" ? 1.6 : 1);
+      fx.beamMat.uniforms.uHaze.value = haze;
+      fx.beamMat.uniforms.uBack.value = backZ();
+    }
+    fx.glow.material.color.setRGB(c.r * L, c.g * L, c.b * L);
+    const gs = fx.lensSize * (1.6 + L * 3.5);
+    fx.glow.scale.set(gs, gs, 1);
+    fx.glow.visible = L > 0.01;
+    // movers
+    const spec = KIND[fx.kind];
+    if (fx.pan && c.pan != null) {
+      const pm = (fx.prof && fx.prof.shape && fx.prof.shape.pan_max) || spec.pan;
+      const tm = (fx.prof && fx.prof.shape && fx.prof.shape.tilt_max) || spec.tilt;
+      fx.pan.rotation.y = (c.pan - 0.5) * pm * DEG;
+      fx.tilt.rotation.x = (c.tilt == null ? 0 : (c.tilt - 0.5) * tm) * DEG;
+    }
+    if (fx.scanEmit && c.pan != null) {
+      fx.scanEmit.rotation.y = (c.pan - 0.5) * spec.pan * DEG;
+      fx.scanEmit.rotation.x = ((c.tilt == null ? 0.5 : c.tilt) - 0.5) * spec.tilt * DEG + 0.4;
+    }
+    if (fx.spinner) fx.spinner.rotation.z += dt * (0.8 + L * 1.5);
+    if (fx.laser) drawLaser(fx, c.laser, t, dt);
+    if (fx.laser) fx.lensMat.color.setRGB(c.laser ? 0.2 : 0.01, c.laser ? 2 : 0.01, c.laser ? 0.4 : 0.01);
+    if (fx.fogFrom) {
+      fx.lensMat.color.setRGB(c.fog > 0.02 ? 2 : 0.02, c.fog > 0.02 ? 0.6 : 0.02, 0.02);
+      if (c.fog > 0.02) {
+        fogOut += c.fog * (fx.hazer ? 0.3 : 1);
+        fx.root.updateMatrixWorld();
+        const p = fx.aim.localToWorld(fx.fogFrom.clone());
+        const d = new THREE.Vector3(0, fx.hazer ? 0.5 : 0.08, 1).normalize().applyQuaternion(fx.aim.getWorldQuaternion(tmpQ));
+        fogFX.emit(p, d, (fx.hazer ? 8 : 70) * c.fog, dt);
+      }
+    }
+    updateLight(fx, {r: c.r, g: c.g, b: c.b, a: L}, haze);
+  });
+  fogMass = Math.min(1, fogMass * Math.exp(-dt / 90) + fogOut * dt * 0.03);
+  fogFX.step(dt);
+  if (prefs.labels) placeLabels();
+  if (dragging) updateDragGuide();
+  if (bloom.enabled) composer.render(); else renderer.render(scene, camera);
+  measure(dt);
+}
+
+// ---------------------------------------------------------------------------- performance
+let fpsAcc = 0, fpsN = 0, slowFor = 0, fpsShown = 0;
+function measure(dt) {
+  fpsAcc += dt; fpsN++;
+  if (fpsAcc >= 1) {
+    const fps = fpsN / fpsAcc;
+    fpsShown = fps;
+    ui.fps.textContent = Math.round(fps) + " fps · " + (prefs.detail === "high" ? "high" : "low") + " detail";
+    if (prefs.detail === "high" && fps < 22 && !document.hidden && !/detail=high/.test(location.search)) {
+      slowFor++;
+      if (slowFor >= 6) {
+        setDetail("low");
+        toast("Switched to low detail to keep this laptop smooth. Switch back any time.");
+        slowFor = 0;
+      }
+    } else slowFor = 0;
+    fpsAcc = 0; fpsN = 0;
+  }
+}
+
+// ---------------------------------------------------------------------------- labels
+function placeLabels() {
+  const w = ui.canvasBox.clientWidth, hgt = ui.canvasBox.clientHeight;
+  fixtures.forEach(fx => {
+    fx.root.getWorldPosition(tmpV);
+    tmpV.y += fx.place.hung ? 0.42 : (fx.kind === "moving_head" ? 0.7 : 0.38);
+    tmpV.project(camera);
+    const vis = tmpV.z < 1 && Math.abs(tmpV.x) < 1.1 && Math.abs(tmpV.y) < 1.1;
+    fx.label.style.display = vis ? "" : "none";
+    if (!vis) return;
+    fx.label.style.transform = `translate(${((tmpV.x + 1) / 2 * w).toFixed(1)}px, ${((1 - tmpV.y) / 2 * hgt).toFixed(1)}px) translate(-50%, -100%)`;
+    fx.label.classList.toggle("sel", fx.f.id === selected);
+  });
+}
+
+// ---------------------------------------------------------------------------- picking and dragging
+const raycaster = new THREE.Raycaster();
+const pointer = new THREE.Vector2();
+let guide = null;
+function pick(ev) {
+  const r = renderer.domElement.getBoundingClientRect();
+  pointer.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+  raycaster.setFromCamera(pointer, camera);
+  const hits = raycaster.intersectObjects(fixtures.map(fx => fx.proxy), false);
+  return hits.length ? hits[0].object.userData.fid : null;
+}
+function planeHit(plane) {
+  const p = new THREE.Vector3();
+  return raycaster.ray.intersectPlane(plane, p) ? p : null;
+}
+
+function bindPointer() {
+  const el = ui.canvasBox;
+  let downAt = null;
+  el.addEventListener("pointerdown", ev => {
+    if (ev.button !== 0) return;
+    const fid = pick(ev);
+    downAt = {x: ev.clientX, y: ev.clientY, fid, t: performance.now()};
+    if (!fid) return;
+    select(fid);
+    if (!prefs.edit) return;
+    controls.enabled = false;           // this drag moves the fixture, not the camera
+    const fx = byId[fid];
+    fx.root.getWorldPosition(tmpV);
+    const vertical = ev.shiftKey || ev.altKey;
+    let plane;
+    if (vertical) {
+      const n = camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize().negate();
+      plane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, tmpV);
+    } else plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -tmpV.y);
+    const start = planeHit(plane);
+    dragging = {fid, plane, vertical, start, origin: tmpV.clone(), moved: false, f: Object.assign({}, fx.f)};
+    el.setPointerCapture(ev.pointerId);
+    ui.sec.classList.add("dragging");
+  }, true);
+  el.addEventListener("pointermove", ev => {
+    if (!dragging) {
+      if (ev.buttons === 0) el.style.cursor = pick(ev) ? (prefs.edit ? "grab" : "pointer") : "";
+      return;
+    }
+    pick(ev);
+    const p = planeHit(dragging.plane);
+    if (!p || !dragging.start) return;
+    const d = p.sub(dragging.start);
+    if (!dragging.moved && d.length() < 0.03) return;
+    dragging.moved = true;
+    el.style.cursor = "grabbing";
+    moveDragged(d, ev.altKey);
+  });
+  const end = ev => {
+    const wasDrag = dragging;
+    if (dragging) {
+      controls.enabled = true;
+      ui.sec.classList.remove("dragging");
+      dragging = null;
+      if (guide) guide.visible = false;
+      if (wasDrag.moved) commit(wasDrag.fid);
+      else if (pendingRebuild) { pendingRebuild = false; rebuild(false); }
+    }
+    if (downAt && !downAt.fid && Math.hypot(ev.clientX - downAt.x, ev.clientY - downAt.y) < 4) select(null);
+    downAt = null;
+  };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", end);
+  el.addEventListener("dblclick", ev => { const fid = pick(ev); if (fid) flash(fid); });
+}
+
+function snap(v, step) { return Math.round(v / step) * step; }
+function moveDragged(d, free) {
+  const fx = byId[dragging.fid], f = fx.f, base = dragging.f;
+  const W = stage.width, D = stage.depth;
+  const step = free ? 0.01 : 0.05;
+  if (dragging.vertical) {
+    // raise or lower: floor fixtures pulled up go onto a stand
+    const y0 = dragging.origin.y;
+    const nz = Math.max(0, Math.min(6, snap(y0 + d.y, step)));
+    if (fx.place.mount === "truss") return;
+    if (nz < 0.25) { f.mount = "floor"; f.z = null; } else { f.mount = "stand"; f.z = +nz.toFixed(2); }
+  } else {
+    const X = Math.max(-W * 0.75, Math.min(W * 0.75, snap((base.x - 0.5) * W + d.x, step)));
+    f.x = +(X / W + 0.5).toFixed(4);
+    if (fx.place.mount !== "truss") {
+      const Z = Math.max(-D * 0.5, Math.min(D * 1.5, snap((0.5 - base.y) * D + d.z, step)));
+      f.y = +(0.5 - Z / D).toFixed(4);
+    }
+  }
+  // move the model in place; the full rebuild happens after saving
+  const place = placeOf(f, fx.kind);
+  const remake = place.mount !== fx.place.mount || Math.abs(place.Y - fx.place.Y) > 1e-6 && place.mount === "stand";
+  if (remake) {
+    const sel = f.id;
+    replaceFixture(fx);
+    select(sel, true);
+  } else {
+    fx.place = place;
+    fx.root.position.set(place.X, place.Y, place.Z);
+  }
+  renderInspector(true);
+}
+
+function replaceFixture(fx) {
+  const i = fixtures.indexOf(fx);
+  scene.remove(fx.root); disposeTree(fx.root); fx.label.remove();
+  if (fx.spot) { scene.remove(fx.spot, fx.spot.target); fx.spot.dispose(); }
+  if (fx.pool) { scene.remove(fx.pool); }
+  if (fx.laser) { scene.remove(fx.laser); }
+  const nf = makeFixture(fx.f);
+  addLighting(nf, !!fx.spot);
+  fixtures[i] = nf; byId[nf.f.id] = nf;
+  return nf;
+}
+
+function updateDragGuide() {
+  const fx = byId[dragging.fid];
+  if (!fx) return;
+  if (!guide) {
+    guide = new THREE.Group();
+    const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0)]);
+    guide.add(new THREE.Line(lineGeo, new THREE.LineDashedMaterial({color: 0xffffff, dashSize: 0.08, gapSize: 0.06, transparent: true, opacity: 0.6})));
+    guide.children[0].computeLineDistances();
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.33, 48), new THREE.MeshBasicMaterial({color: 0xffffff, transparent: true, opacity: 0.7, toneMapped: false}));
+    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01;
+    guide.add(ring);
+    scene.add(guide);
+  }
+  guide.visible = true;
+  fx.root.getWorldPosition(tmpV);
+  guide.position.set(tmpV.x, 0, tmpV.z);
+  guide.children[0].scale.y = Math.max(0.01, tmpV.y);
+}
+
+function select(fid, quiet) {
+  selected = fid;
+  if (!quiet) renderInspector();
+}
+
+// ---------------------------------------------------------------------------- saving
+let saveTimer = 0;
+function commit() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(save, 150);
+}
+function save() {
+  const st = BW.state();
+  const mine = {}; fixtures.forEach(fx => { mine[fx.f.id] = fx.f; });
+  const list = st.show.fixtures.map(f => {
+    const m = mine[f.id];
+    if (!m) return f;
+    return Object.assign({}, f, {x: m.x, y: m.y, mount: m.mount || "", z: m.z == null ? null : m.z,
+      aim_pan: m.aim_pan || 0, aim_tilt: m.aim_tilt == null ? null : m.aim_tilt});
+  });
+  BW.saveLayout(list, stage).then(r => {
+    if (r && r.ok === false) toast("Not saved: " + (r.issues || []).map(i => i.message).join("; "), true);
+    else toast("Saved. Chases now run in this order.");
+  }).catch(() => toast("Couldn't reach Beatwash to save. Your move will be lost if you reload.", true));
+}
+
+function flash(fid) {
+  const st = BW.state();
+  const on = st.identify === fid ? null : fid;
+  BW.identify(on);
+}
+
+// ---------------------------------------------------------------------------- inspector
+function renderOrder() {
+  if (!ui) return;
+  const ord = BW.ordered().filter(f => !["laser", "fog", "hazer"].includes(kindOf(f)));
+  ui.order.textContent = "";
+  ui.order.appendChild(h("small", "", "Chase order, left to right"));
+  ord.forEach((f, i) => {
+    if (i) ui.order.appendChild(h("i", "", "›"));
+    const b = h("button", f.id === selected ? "on" : "", f.name);
+    b.onclick = () => select(f.id);
+    ui.order.appendChild(b);
+  });
+}
+
+function seg(options, value, onPick, label) {
+  const s = h("div", "s3-seg small");
+  s.setAttribute("role", "group"); if (label) s.setAttribute("aria-label", label);
+  options.forEach(([k, text]) => {
+    const b = h("button", "", text);
+    b.setAttribute("aria-pressed", String(k === value));
+    b.onclick = () => onPick(k);
+    s.appendChild(b);
+  });
+  return s;
+}
+function slider(label, min, max, step, value, fmt, onInput, disabled) {
+  const row = h("label", "s3-sl");
+  const top = h("span", "s3-slh");
+  top.append(h("small", "", label), h("b", "", fmt(value)));
+  const r = document.createElement("input");
+  r.type = "range"; r.min = min; r.max = max; r.step = step; r.value = value; r.disabled = !!disabled;
+  r.oninput = () => { top.lastChild.textContent = fmt(+r.value); onInput(+r.value, false); };
+  r.onchange = () => onInput(+r.value, true);
+  row.append(top, r);
+  return row;
+}
+
+let lastInspector = "";
+function renderInspector(live) {
+  if (!ui) return;
+  renderOrder();
+  const box = ui.insp;
+  const fx = selected && byId[selected];
+  if (live && fx) {      // while dragging: just refresh the readouts
+    const p = box.querySelector("[data-pos]");
+    if (p) p.textContent = posText(fx);
+    return;
+  }
+  box.textContent = "";
+  if (!fx) { renderRig(box); return; }
+  const f = fx.f, kind = fx.kind, mount = fx.place.mount;
+  const head = h("div", "s3-ih");
+  head.appendChild(ICONS.node(kind, "lg"));
+  const t = h("div", "");
+  t.append(h("small", "", ICONS.label(kind) + " · " + (fx.prof ? fx.prof.manufacturer || "Custom" : "Unknown type")), h("h3", "", f.name));
+  const fp = fx.mode ? fx.mode.channels.length : 0;
+  t.appendChild(h("span", "s3-addr", "Universe " + f.universe + " · " + f.address + (fp > 1 ? "–" + (f.address + fp - 1) : "") + " · " + (fx.mode ? fx.mode.name : "unknown mode")));
+  head.appendChild(t);
+  const close = h("button", "s3-x", "×"); close.setAttribute("aria-label", "Back to the rig list"); close.onclick = () => select(null);
+  head.appendChild(close);
+  box.appendChild(head);
+
+  const pos = h("p", "s3-pos", posText(fx)); pos.dataset.pos = "1";
+  box.appendChild(pos);
+
+  const sec = (title) => { const s = h("div", "s3-is"); s.appendChild(h("h4", "", title)); box.appendChild(s); return s; };
+  const where = sec("Where it is");
+  where.appendChild(seg([["floor", "Floor"], ["stand", "Stand"], ["truss", "Truss"]], mount, k => {
+    f.mount = k;
+    if (k === "stand" && f.z == null) f.z = 2.0;
+    if (k === "truss") f.y = stage.truss_y;
+    rebuildOne(fx); commit();
+  }, "Mounted on"));
+  const lock = !prefs.edit;
+  where.appendChild(slider("Left to right", -25, 125, 1, Math.round(f.x * 100), v => v + "%", (v, done) => {
+    f.x = v / 100; moveOne(fx); if (done) commit();
+  }, lock));
+  if (mount !== "truss") where.appendChild(slider("Front to back", -100, 100, 1, Math.round(f.y * 100), v => v + "%", (v, done) => {
+    f.y = v / 100; moveOne(fx); if (done) commit();
+  }, lock));
+  if (mount === "stand") where.appendChild(slider("Height", 0.5, 5, 0.05, f.z == null ? 2 : f.z, v => v.toFixed(2) + " m", (v, done) => {
+    f.z = v; if (done) { rebuildOne(fx); commit(); } else moveOne(fx);
+  }, lock));
+
+  const aim = sec("Aim");
+  aim.appendChild(slider("Facing", -180, 180, 5, ((f.aim_pan || 0) + 540) % 360 - 180, v => v === 0 ? "the room" : (v > 0 ? v + "° right" : -v + "° left"), (v, done) => {
+    f.aim_pan = (v + 360) % 360; fx.root.rotation.y = -f.aim_pan * DEG; if (done) commit();
+  }, lock));
+  if (!KIND[kind].mover && kind !== "fog" && kind !== "hazer") {
+    aim.appendChild(slider("Tilt", -90, 90, 5, tiltOf(f, mount), v => v === 0 ? "level" : (v > 0 ? v + "° down" : -v + "° up"), (v, done) => {
+      f.aim_tilt = v; fx.aim.rotation.x = v * DEG; if (done) commit();
+    }, lock));
+  } else if (KIND[kind].mover) {
+    aim.appendChild(h("p", "note", "The engine moves this head with the music. Facing turns the whole fixture, the way you'd hang it."));
+  }
+
+  if (kind === "laser") {
+    const H = fx.place.Y;
+    box.appendChild(h("p", H < 2.4 ? "s3-warn" : "note", H < 2.4
+      ? "This laser sits below head height. Mount it on the truss or a stand above 2.4 m before arming lasers."
+      : "Above head height. Lasers still only run when armed on the Live page."));
+  }
+  const acts = h("div", "s3-acts");
+  const fl = h("button", "btn", BW.state().identify === f.id ? "Stop flashing" : "Flash");
+  fl.onclick = () => { flash(f.id); setTimeout(() => renderInspector(), 120); };
+  const reset = h("button", "btn", "Auto place");
+  reset.title = "Put it back where Beatwash places this kind of fixture";
+  reset.onclick = () => { f.mount = ""; f.z = null; f.aim_pan = 0; f.aim_tilt = null; rebuildOne(fx); commit(); };
+  reset.disabled = lock;
+  acts.append(fl, reset);
+  box.appendChild(acts);
+  lastInspector = f.id;
+}
+
+function posText(fx) {
+  const p = placeOf(fx.f, fx.kind);
+  const side = Math.abs(p.X) < 0.05 ? "centre" : (p.X < 0 ? (-p.X).toFixed(2) + " m left" : p.X.toFixed(2) + " m right");
+  const where = p.mount === "truss" ? "on the truss" : (p.mount === "stand" ? "on a stand" : "on the floor");
+  return `${side} · ${where} · ${p.Y.toFixed(2)} m up`;
+}
+
+function moveOne(fx) {
+  fx.place = placeOf(fx.f, fx.kind);
+  fx.root.position.set(fx.place.X, fx.place.Y, fx.place.Z);
+  const p = ui.insp.querySelector("[data-pos]"); if (p) p.textContent = posText(fx);
+}
+function rebuildOne(fx) {
+  replaceFixture(fx);
+  renderInspector();
+}
+
+function renderRig(box) {
+  const st = BW.state();
+  const head = h("div", "s3-ih");
+  const t = h("div", "");
+  t.append(h("small", "", st.show.name), h("h3", "", st.show.fixtures.length + " fixtures"));
+  head.appendChild(t);
+  box.appendChild(head);
+  box.appendChild(h("p", "note", prefs.edit ? "Pick a fixture here or on the stage, then drag it to where it really is. Chases follow left to right." : "Turn on Move fixtures to place them."));
+  const list = h("ul", "s3-rig");
+  BW.ordered().forEach(f => {
+    const fx = byId[f.id]; if (!fx) return;
+    const li = h("li", "");
+    const b = h("button", "", "");
+    b.append(ICONS.node(fx.kind), h("b", "", f.name), h("small", "", MOUNT_LABEL[fx.place.mount] + " · " + f.universe + "." + String(f.address).padStart(3, "0")));
+    b.onclick = () => select(f.id);
+    li.appendChild(b); list.appendChild(li);
+  });
+  box.appendChild(list);
+
+  const room = h("div", "s3-is");
+  room.appendChild(h("h4", "", "Room"));
+  const lock = !prefs.edit;
+  const setStage = (k, v, done) => {
+    stage[k] = v;
+    if (done) {
+      builtKey = ""; venue && scene.remove(venue); venue = null;
+      buildVenue(); rebuild(true);
+      setView(prefs.view, true);
+      commit();
+    }
+  };
+  room.appendChild(slider("Stage width", 3, 20, 0.5, stage.width, v => v.toFixed(1) + " m", (v, d) => setStage("width", v, d), lock));
+  room.appendChild(slider("Stage depth", 2, 12, 0.5, stage.depth, v => v.toFixed(1) + " m", (v, d) => setStage("depth", v, d), lock));
+  room.appendChild(slider("Truss height", 2, 6, 0.1, stage.truss_height, v => v.toFixed(1) + " m", (v, d) => setStage("truss_height", v, d), lock));
+  room.appendChild(slider("Truss position", 0, 100, 5, Math.round(stage.truss_y * 100), v => v === 0 ? "front" : v === 100 ? "back" : v + "% back", (v, d) => setStage("truss_y", v / 100, d), lock));
+  box.appendChild(room);
+}
+
+// ---------------------------------------------------------------------------- show / hide
+function visible() { return (location.hash || "#live").slice(1) === "stage"; }
+function onView() {
+  if (!visible()) { running = false; return; }
+  if (!BW.state()) { setTimeout(onView, 200); return; }
+  init();
+  resize();
+  if (!running) { running = true; clock.getDelta(); animate(); }
+}
+addEventListener("hashchange", onView);
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) running = false; else onView();
+});
+onView();

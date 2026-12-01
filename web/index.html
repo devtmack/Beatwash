@@ -14,6 +14,8 @@
 <link rel="apple-touch-icon" href="/web/apple-touch-icon.png">
 <link rel="preload" href="/web/fonts/plex-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/web/style.css">
+<link rel="stylesheet" href="/web/stage.css">
+<script type="importmap">{"imports": {"three": "/web/vendor/three/three.module.min.js", "three/addons/": "/web/vendor/three/addons/"}}</script>
 </head>
 <body>
 <header class="top">
@@ -21,6 +23,7 @@
   <div class="status" id="status"></div>
   <nav class="tabs" aria-label="Views">
     <a href="#live" data-view="live">Live</a>
+    <a href="#stage" data-view="stage">Stage</a>
     <a href="#patch" data-view="patch">Patch</a>
     <a href="#effects" data-view="effects">Effects</a>
   </nav>
@@ -143,7 +146,7 @@
 
 <main id="v-patch" hidden>
   <section class="panel">
-    <div class="ph"><h2>Fixtures in this show</h2><span>Left-to-right order sets how chases move. Edits save as you go.</span></div>
+    <div class="ph"><h2>Fixtures in this show</h2><span>Left-to-right order sets how chases move. Place them for real on the Stage tab. Edits save as you go.</span></div>
     <div class="tablewrap"><table>
       <thead><tr><th>Order</th><th>Name</th><th>Fixture</th><th>Mode</th><th>Universe</th><th>Address</th><th>Channels</th><th>Groups</th><th></th></tr></thead>
       <tbody id="patchrows"></tbody>
@@ -192,6 +195,8 @@
   </div>
 </main>
 
+<main id="v-stage" hidden></main>
+
 <main id="v-effects" hidden>
   <section class="panel">
     <div class="ph"><h2>Effect library</h2><span>Stacked by the engine: a color, levels, then gates</span></div>
@@ -203,6 +208,8 @@
   <p id="killnote">Output live <kbd>Esc</kbd> kills</p>
   <button class="kill" id="kill"><b>Kill</b><small>All output</small></button>
 </div>
+<script src="/web/fixture-icons.js"></script>
 <script src="/web/app.js"></script>
+<script type="module" src="/web/stage3d.js"></script>
 </body>
 </html>
