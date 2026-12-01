@@ -10,9 +10,9 @@ from .music import MusicSource, SimMusic
 _engine: Optional[LiveEngine] = None
 
 
-def build_engine(music_sources: Dict[str, MusicSource]) -> LiveEngine:
+def build_engine(music_sources: Dict[str, MusicSource], settings_path=None) -> LiveEngine:
     global _engine
-    _engine = LiveEngine(music_sources)
+    _engine = LiveEngine(music_sources, settings_path=settings_path)
     return _engine
 
 

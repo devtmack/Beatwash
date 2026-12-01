@@ -7,6 +7,8 @@ long sections, so the show keeps moving without repeating itself.
 
 from __future__ import annotations
 
+import json
+import logging
 import random
 import threading
 import time
@@ -17,6 +19,10 @@ from ..render import LightState
 from ..show import Source
 from .effects import Ctx, Layer, apply_layers, hex_rgb
 from .music import MusicSource, MusicState
+from ..safety import StrobeGuard, max_per_beat
+
+log = logging.getLogger(__name__)
+STROBE_EFFECTS = ("strobe", "strobe_ramp", "random_strobe")
 
 LOOKS: Dict[str, List[str]] = {
     "Deep ocean": ["#1d6cff", "#00c2c7", "#5a3dff"],
@@ -99,20 +105,56 @@ class Settings:
     blackout: bool = False
     music: str = "auto"       # auto | audio | xdj | sim | file
 
+    # Only the choices that should survive a restart. hold/strobe/blackout are momentary.
+    SAVED = ("look", "energy", "music")
+
+    def save(self, path) -> None:
+        from pathlib import Path
+        path = Path(path)
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({k: getattr(self, k) for k in self.SAVED}, indent=2))
+        tmp.replace(path)
+
+    @classmethod
+    def load(cls, path) -> "Settings":
+        from pathlib import Path
+        st = cls()
+        try:
+            data = json.loads(Path(path).read_text())
+        except (OSError, ValueError):
+            return st
+        if data.get("look") in LOOKS:
+            st.look = data["look"]
+        if data.get("energy") in ENERGY_MODES:
+            st.energy = data["energy"]
+        if isinstance(data.get("music"), str):
+            st.music = data["music"]
+        return st
+
 
 class LiveEngine(Source):
     name = "live"
 
     def __init__(self, music_sources: Dict[str, MusicSource], settings: Optional[Settings] = None,
-                 seed: Optional[int] = None) -> None:
+                 seed: Optional[int] = None, settings_path=None) -> None:
         self.music_sources = music_sources
-        self.settings = settings or Settings()
+        self.settings_path = settings_path
+        self.settings = settings or (Settings.load(settings_path) if settings_path else Settings())
+        self.guard = StrobeGuard()
+        self.strobe_allowed = True
         self.rng = random.Random(seed)
         self.scene: Optional[Scene] = None
         self.music = MusicState()
         self.active_music = "none"
         self._last_recipe: Dict[str, int] = {}
         self._lock = threading.Lock()
+
+    def save_settings(self) -> None:
+        if self.settings_path:
+            try:
+                self.settings.save(self.settings_path)
+            except OSError as e:
+                log.warning("Could not save settings: %s", e)
 
     # ------------------------------------------------------------------ music
     def pick_music(self, now: float) -> MusicState:
@@ -178,7 +220,16 @@ class LiveEngine(Source):
                 m = MusicState(beat=now * 0.5, bpm=30)
             ctx = Ctx(n=n, xs=[f.x for f in order], groups=[f.groups for f in order], music=m,
                       palette=palette, seed=self.scene.seed, beat0=self.scene.beat0)
-            colors, levels = apply_layers(ctx, self.scene.layers)
+            # Strobe safety: cap how long the room strobes, and let go of a stuck button.
+            if self.guard.manual_expired(now, self.settings.strobe):
+                self.settings.strobe = False
+            strobing = self.settings.strobe or any(
+                ly.effect in STROBE_EFFECTS and (ly.effect != "strobe_ramp" or m.section_progress >= 0.75)
+                for ly in self.scene.layers)
+            self.strobe_allowed = self.guard.tick(now, strobing)
+            layers = self.scene.layers if self.strobe_allowed else \
+                [ly for ly in self.scene.layers if ly.effect not in STROBE_EFFECTS]
+            colors, levels = apply_layers(ctx, layers)
 
             # Drop hit: a white flash on the first beat of a drop.
             if section == "drop" and 0 <= m.beat - m.section_start < 1 and not self.settings.hold:
@@ -197,8 +248,8 @@ class LiveEngine(Source):
                     st.amber = 0.4 * st.intensity
                 out[f.id] = st
 
-            if self.settings.strobe:
-                on = (m.beat * 4 if m.bpm else now * 10) % 1.0 < 0.35
+            if self.settings.strobe and self.strobe_allowed:
+                on = (m.beat * max_per_beat(m.bpm, 4) if m.bpm else now * 8) % 1.0 < 0.35
                 for st in out.values():
                     st.color, st.intensity, st.uv, st.amber = (1.0, 1.0, 1.0), (1.0 if on else 0.0), 0.0, 0.0
             if self.settings.blackout:
@@ -217,4 +268,5 @@ class LiveEngine(Source):
             "scene": {"section": s.section, "layers": [ly.describe() for ly in s.layers], "accent": s.accent,
                       "since_beat": s.beat0} if s else None,
             "settings": vars(self.settings),
+            "safety": self.guard.describe(time.monotonic()),
         }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import shutil
 import sys
@@ -42,6 +43,16 @@ def main(argv=None) -> int:
                     help="what drives the lights at startup (default: live engine)")
     args = ap.parse_args(argv)
 
+    from .system import keep_awake, port_in_use, setup_logging
+    log_path = setup_logging(data_dir())
+    url = f"http://{'127.0.0.1' if args.host == '0.0.0.0' else args.host}:{args.http_port}/"
+    if port_in_use(args.host, args.http_port):
+        # Already running (double-clicked twice): show the running one instead of fighting it.
+        print(f"Beatwash is already running. Control page: {url}")
+        if not args.no_browser:
+            webbrowser.open(url)
+        return 3
+
     show_path = args.show or (data_dir() / "show.json")
     if not show_path.exists():
         shutil.copy(REPO_SHOWS / "tmack-rig.json", show_path)
@@ -78,15 +89,18 @@ def main(argv=None) -> int:
         music["audio"] = AudioInput(dev)
     for src in music.values():
         src.start()
-    engine = build_engine(music)
+    engine = build_engine(music, settings_path=data_dir() / "settings.json")
 
     show = Show(patch, library, outputs, show_path=show_path)
     app = create_app(show, user_profiles, engine_sources(show), engine=engine)
     show.set_source({"live": engine, "test": TestPattern(), "idle": Idle()}[args.start])
     show.start()
 
-    url = f"http://{'127.0.0.1' if args.host == '0.0.0.0' else args.host}:{args.http_port}/"
+    awake = keep_awake(True)
+    logging.getLogger("beatwash").info("Started %s, outputs %s, keep awake %s", __version__,
+                                       [o.kind for o in outputs], awake)
     print(f"Beatwash {__version__}  show: {show_path}")
+    print(f"Log: {log_path}")
     print(f"Outputs: {', '.join(o.kind for o in outputs)}")
     print(f"Control page: {url}")
     if not args.no_browser:
@@ -99,6 +113,7 @@ def main(argv=None) -> int:
         show.stop()
         for src in music.values():
             src.stop()
+        keep_awake(False)
     return 0
 
 

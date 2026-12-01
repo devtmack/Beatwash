@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from pathlib import Path
@@ -13,6 +14,11 @@ from .patch import Patch
 from .render import BLACK, LightState, render_mode
 
 States = Dict[str, LightState]
+log = logging.getLogger(__name__)
+
+# What the rig shows if the active source breaks: a calm warm wash, so the room never
+# goes dark or freezes on a strobe because of a bug.
+SAFE_LOOK = LightState(intensity=0.45, color=(1.0, 0.55, 0.25))
 
 
 class Source:
@@ -82,6 +88,9 @@ class Show:
         self.frames: Dict[int, bytes] = {}
         self.states: States = {}
         self.listeners: List[Callable[[], None]] = []
+        self.source_errors = 0
+        self.last_error = ""
+        self._last_logged = 0.0
         self._lock = threading.RLock()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -101,7 +110,7 @@ class Show:
     def compute(self, now: Optional[float] = None) -> Dict[int, bytes]:
         now = time.monotonic() if now is None else now
         with self._lock:
-            states = {} if self.killed else self.source.states(self, now)
+            states = {} if self.killed else self._source_states(now)
             if self.identify and not self.killed:
                 on = int(now * 4) % 2 == 0
                 states[self.identify] = LightState(intensity=1.0 if on else 0.0, color=(1, 1, 1))
@@ -109,13 +118,15 @@ class Show:
             for f in self.patch.fixtures:
                 try:
                     mode = f.channels(self.library)
+                    st = states.get(f.id)
+                    if st is not None and self.master < 1.0:
+                        st = st.copy()
+                        st.intensity *= self.master
+                    values[f.id] = render_mode(mode, st or BLACK)
                 except KeyError:
                     continue
-                st = states.get(f.id)
-                if st is not None and self.master < 1.0:
-                    st = st.copy()
-                    st.intensity *= self.master
-                values[f.id] = render_mode(mode, st or BLACK)
+                except Exception as e:      # one bad fixture must not take the rest down
+                    self._note_error(f"Fixture {f.id}: {e}", now)
             frames = self.patch.place(self.library, values)
             for u in self.patch.universes():
                 frames.setdefault(u, bytearray(512))
@@ -123,8 +134,30 @@ class Show:
             self.frames = {u: bytes(fr) for u, fr in frames.items()}
             return self.frames
 
+    def _source_states(self, now: float) -> States:
+        try:
+            return self.source.states(self, now)
+        except Exception as e:
+            self._note_error(f"{self.source.name}: {type(e).__name__}: {e}", now, exc=True)
+            return {f.id: SAFE_LOOK.copy() for f in self.patch.fixtures}
+
+    def _note_error(self, msg: str, now: float, exc: bool = False) -> None:
+        self.source_errors += 1
+        self.last_error = msg
+        if now - self._last_logged > 5.0:      # at most one log line every 5 s
+            self._last_logged = now
+            log.error("Show kept running after an error (%d so far): %s", self.source_errors, msg,
+                      exc_info=exc)
+
+    def health(self) -> dict:
+        return {"errors": self.source_errors, "last_error": self.last_error}
+
     def tick(self) -> None:
-        frames = self.compute()
+        try:
+            frames = self.compute()
+        except Exception as e:
+            self._note_error(f"frame: {e}", time.monotonic(), exc=True)
+            return
         for out in self.outputs:
             try:
                 out.send(frames)

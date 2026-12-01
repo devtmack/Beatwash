@@ -40,6 +40,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             "sources": list(sources),
             "killed": show.killed,
             "master": show.master,
+            "health": show.health(),
             "identify": show.identify,
             "ports": list_serial_ports(),
             "engine": engine_info(),
@@ -174,6 +175,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             st.music = str(data["music"])
         if data.get("next_scene") and engine.scene:
             engine.scene = None     # the next tick picks a fresh scene
+        engine.save_settings()
         return {"ok": True, "settings": vars(st)}
 
     @app.post("/api/audio")
@@ -200,6 +202,8 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
                     "frames": {str(u): base64.b64encode(f).decode() for u, f in frames.items()},
                     "source": show.source.describe(),
                     "killed": show.killed,
+                    "master": show.master,
+                    "health": show.health(),
                     "outputs": [o.describe() for o in show.outputs],
                 })
                 await asyncio.sleep(1 / 25)

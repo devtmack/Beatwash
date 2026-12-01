@@ -238,6 +238,8 @@ class AudioInput(MusicSource):
         self._stream = None
         self.error = ""
         self._t_snap = time.monotonic()
+        self._next_try = 0.0
+        self._wanted = False
 
     @staticmethod
     def devices() -> List[dict]:
@@ -249,6 +251,8 @@ class AudioInput(MusicSource):
             return []
 
     def start(self) -> None:
+        self._wanted = True
+        self._next_try = time.monotonic() + 5.0
         try:
             import sounddevice as sd
             self._stream = sd.InputStream(device=self.device, channels=1, samplerate=SR, blocksize=HOP,
@@ -262,6 +266,7 @@ class AudioInput(MusicSource):
         self.tracker.feed(indata[:, 0])
 
     def stop(self) -> None:
+        self._wanted = False
         if self._stream is not None:
             try:
                 self._stream.stop()
@@ -271,7 +276,23 @@ class AudioInput(MusicSource):
         self._stream = None
 
     def state(self, now: Optional[float] = None) -> MusicState:
+        self._keep_alive()
         return self.tracker.snapshot()
+
+    def _keep_alive(self) -> None:
+        """Reopen the input if it died (USB sound card pulled, driver reset). Tries every 5 s."""
+        if not self._wanted or time.monotonic() < self._next_try:
+            return
+        alive = self._stream is not None and getattr(self._stream, "active", True)
+        if alive:
+            return
+        if self._stream is not None:
+            try:
+                self._stream.close()
+            except Exception:
+                pass
+            self._stream = None
+        self.start()
 
     def describe(self) -> dict:
         return {"name": self.name, "device": self.device, "error": self.error,
