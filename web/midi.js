@@ -50,7 +50,8 @@ input.addEventListener("change", () => {
 });
 preset.addEventListener("change", updateHelp);
 
-kill.addEventListener("click", async () => {
+async function killOutput() {
+  kill.classList.add("is-danger", "is-blink");
   try {
     const data = await midiRequest("/api/kill", {
       method: "POST",
@@ -58,10 +59,17 @@ kill.addEventListener("click", async () => {
       body: JSON.stringify({on: true}),
     });
     kill.classList.toggle("is-danger", data.killed);
+    kill.classList.toggle("is-blink", data.killed);
+    status.classList.add("red");
     status.textContent = "Output killed. Restore output from Live.";
   } catch (error) {
     status.textContent = error.message;
   }
+}
+
+kill.addEventListener("click", killOutput);
+addEventListener("keydown", event => {
+  if (event.key === "Escape") killOutput();
 });
 
 document.querySelector("#preset-form").addEventListener("submit", async event => {

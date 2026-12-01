@@ -77,6 +77,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | `beatwash/laser.py` | Laser mode channel only (off vs. sound-active); never drives laser patterns directly |
 | `beatwash/controls.py` | `change_engine()`: the single place settings change; shared by the web API and MIDI |
 | `beatwash/midi.py` | MIDI controllers: hot-plug, learn mode, mappings in `midi.json` |
+| `beatwash/midi_presets.py` | Built-in controller presets (`beatwash/presets/midi/*.json`), picked per port on `/midi`; each must map exactly the required action set and never arming |
 | `beatwash/remote.py` | Tablet and phone access: allow-list, QR code, `beatwash.local` mDNS |
 | `beatwash/server.py` | FastAPI app: REST `/api/*`, WebSocket `/ws` (state and frames), static `web/` |
 | `beatwash/outputs/` | `opendmx.py` (the USB cable), `artnet.py`, `fake.py` (simulator) |
@@ -94,7 +95,7 @@ User data is stored in `%APPDATA%\beatwash\` (or `~/.config/beatwash` elsewhere)
 These protect people at a real event. A change that weakens any of them needs Tyler's
 explicit approval in writing.
 
-1. **Kill always works.** Kill (the button, Esc on the control page, and MIDI "Kill all")
+1. **Kill always works.** Kill (the button, Esc on the control and `/midi` pages, MIDI "Kill all", and a preset's Kill pad)
    zeroes every channel at once, whatever the engine is doing, and stays killed until
    restored. Nothing may bypass `Show.killed`.
 2. **Strobe limits** (`safety.py`): flashes are capped at `MAX_FLASH_HZ` = 10 Hz, with
@@ -108,7 +109,9 @@ explicit approval in writing.
    (`confirm_above_heads` in the API). Arming is never saved and lapses after
    `LASER_ARM_MAX_S` = 6 h. Lasers only switch into their own sound-active mode during
    drops, and only while the master is at or above 0.05.
-5. **Arming fog or lasers is never mappable to MIDI**; it takes the screen.
+5. **Arming fog or lasers is never mappable to MIDI**; it takes the screen. Presets may
+   not include arming either (`midi_presets.load_presets` rejects any action outside the
+   required set). A preset's Kill only engages; restoring output takes the screen.
 6. **Remote access:** tablets and phones are refused (HTTP 403, WebSocket close 1008)
    until the laptop allows them.
 7. **Nothing that runs during a show** should raise out of the frame loop. Catch errors,
@@ -161,34 +164,31 @@ Keep Beatwash's own name, logo and branding; never use Pioneer names or logos.
 
 Done and merged: patch editor and fixture library, live engine with scenes and fills,
 XDJ-XZ link with phrases, per-track intensity score (#18), fog (#19), lasers (#20), iPad
-console access (#21), MIDI controllers (#22), deck-screen UI (#23), and a hardware-look
-control pass (#24, which Tyler rejected; it gets replaced by the design system).
+console access (#21), MIDI controllers (#22), deck-screen UI (#23), AGENTS.md (#26), the
+design system (`DESIGN.md`, `web/tokens.css`, approved by Tyler on Dec 1, 2026) and the
+Live/Patch/Effects rebuild on it (#28), the iPad console at `/console` (#25), the 3D stage
+view (#27), and MIDI controller presets with LED feedback at `/midi` (#29, written by
+ChatGPT).
 
-In progress:
+Notes on what's merged:
 
-1. **Design system (top UI priority).** Write `DESIGN.md` and `web/tokens.css` from
-   freedj-3000 (charcoal faceplate `#2b2e33`, black LCD, faceplate keys `#22252a` with a
-   `#454a52` edge, lit legends in blue `#2f8fff`, orange `#f08a1e`, red `#e83030`, white
-   and green, hot-cue-style pads with a color bar, on-screen tiles that fill blue or
-   orange when active, and the Ubuntu typeface as egui draws it). Then build a visual
-   specimen page for Tyler to approve. **No page restyles until he approves.** Branch:
-   `freedj-tokens`.
-2. **iPad console**: PR #25, a new `/console` page (`web/console.*`) with group levels,
-   a color override and intents over the WebSocket. It is held until it uses the
-   approved tokens.
-3. **3D stage view**: the Stage tab (`web/stage3d.js`). Each fixture is a model of its
-   kind (`fixture_kind()` in `fixtures.py`). Placement lives in the show JSON: `x`, `y`,
-   `mount` (floor, stand, truss, or empty for automatic), `z` (stand height in metres),
-   `aim_pan`, `aim_tilt`, and a `stage` block with the room size. Chases follow `x`.
-   The view only reads frames; it never changes output except Flash and saving positions.
-   Its chrome is built only from `web/tokens.css` classes; the scene draws on `--bw-screen`.
+- **3D stage view**: the Stage tab (`web/stage3d.js`). Each fixture is a model of its
+  kind (`fixture_kind()` in `fixtures.py`). Placement lives in the show JSON: `x`, `y`,
+  `mount` (floor, stand, truss, or empty for automatic), `z` (stand height in metres),
+  `aim_pan`, `aim_tilt`, and a `stage` block with the room size. Chases follow `x`.
+  The view only reads frames; it never changes output except Flash and saving positions.
+- **MIDI presets**: six presets (APC mini, APC mini mk2, APC40 mkII, Launchpad Mini MK3,
+  Launchpad X, a generic 8-fader/16-pad layout). Choice per port is saved in `midi.json`
+  under `presets`. Learned mappings take priority except preset Kill and Shift. Live's
+  Controllers panel links to `/midi`.
 
 Before Friday:
 
 - Thursday, with the cable: run `check_hardware.bat` and verify DMX timing on the real
   SHRS09B, fixture channel maps, and the XDJ-XZ link (hello packets, PSSI phrase mask,
   PWV3 waveform calibration). Fix whatever that turns up.
-- Not yet verified on hardware: MIDI on a real controller, mDNS `beatwash.local` on
+- Not yet verified on hardware: MIDI on a real controller (including preset LED
+  feedback and setup sysex), mDNS `beatwash.local` on
   Windows.
 
 Later: manual cue mode, phrase-color overview, more fixture types (movers are supported),
