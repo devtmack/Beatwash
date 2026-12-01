@@ -40,7 +40,9 @@ def open_page(page, sim, name: str):
     if name == "setup":
         sim.call("POST", "/api/setup", {"action": "restart"})
     page.goto(sim.base + path)
-    wait_for(page, ready, timeout=10_000)
+    # The 3D stage draws through headless Chromium's software GL, which can take well over
+    # 10 s for its first frame on a busy CI runner; every other page is ready in a second.
+    wait_for(page, ready, timeout=30_000 if name == "stage" else 10_000)
     page.wait_for_timeout(500)          # let the first WebSocket frames land
 
 
