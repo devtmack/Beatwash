@@ -23,7 +23,7 @@ from .effects import Ctx, Layer, apply_layers, hex_rgb, part_names, split_parts,
 from .intensity import SOFT_BELOW, label as intensity_label, score as intensity_score
 from .keys import key_palette
 from .music import MusicSource, MusicState
-from ..safety import FogGuard, StrobeGuard, max_per_beat
+from ..safety import FogGuard, LaserGuard, StrobeGuard, max_per_beat
 
 log = logging.getLogger(__name__)
 STROBE_EFFECTS = ("strobe", "strobe_ramp", "random_strobe")
@@ -154,6 +154,7 @@ class Settings:
     music: str = "auto"       # auto | audio | xdj | sim | file
     fills: bool = True        # react to rekordbox drum fills
     fog: bool = False         # fog armed; never saved, so every launch starts disarmed
+    laser: bool = False       # lasers armed (after a confirmation); never saved, lapses after 6 h
 
     # Only the choices that should survive a restart. hold/strobe/blackout/flash are momentary.
     SAVED = ("look", "energy", "music", "fills")
@@ -194,6 +195,8 @@ class LiveEngine(Source):
         self.settings = settings or (Settings.load(settings_path) if settings_path else Settings())
         self.guard = StrobeGuard()
         self.fog = FogGuard()
+        self.lasers = LaserGuard()
+        self.laser_on = False
         self._fog_now = False
         self._fog_drop_seen: Optional[float] = None
         self.strobe_allowed = True
@@ -404,12 +407,28 @@ class LiveEngine(Source):
                 for st in out.values():
                     st.color, st.intensity, st.uv, st.amber = (1.0, 1.0, 1.0), (1.0 if on else 0.0), 0.0, 0.0
             fog = self._fog(m, section, now)
+            self.laser_on = self._laser(m, section, now)
             for st in out.values():
                 st.fog = fog
+                if self.laser_on:
+                    st.extra["laser"] = 1.0
             if self.settings.blackout:
                 for st in out.values():
                     st.intensity = 0.0
             return out
+
+    def _laser(self, m: MusicState, section: str, now: float) -> bool:
+        """Lasers run (their own sound show) only during drops, only when armed, never in
+        Chill or a blackout, and only on tracks hard enough to strobe."""
+        if (self.lasers.armed_at is not None) != self.settings.laser:
+            self.lasers.arm(self.settings.laser, now)
+        if not self.lasers.armed(now):
+            self.settings.laser = False      # lapsed
+            return False
+        if self.settings.blackout or not m.playing or section != "drop" or self.settings.energy == "chill":
+            return False
+        level = self.scene.intensity if self.scene else self.intensity(m)
+        return self.settings.energy == "peak" or level >= BUILD_STROBE_FROM
 
     def fog_now(self) -> bool:
         """The Fog button: one burst on the next frame (still needs arming and the hourly cap)."""
@@ -519,6 +538,7 @@ class LiveEngine(Source):
             "settings": vars(self.settings),
             "safety": self.guard.describe(time.monotonic()),
             "fog": self.fog.describe(time.monotonic()),
+            "laser": {**self.lasers.describe(time.monotonic()), "on": self.laser_on},
             "intensity": self._describe_intensity(m),
         }
 

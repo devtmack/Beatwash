@@ -133,7 +133,10 @@ tr.bad td{background:rgba(217,68,63,.12)}
 .acts{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .fogctl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr)) minmax(0,2fr);gap:6px;align-items:center}
 .fogctl .note{font-size:13px;line-height:1.3}
-#fogarm[aria-pressed="true"]{border-color:var(--armed);color:var(--armed)}
+#fogarm[aria-pressed="true"],#laserarm[aria-pressed="true"]{border-color:var(--armed);color:var(--armed)}
+.confirm{margin-top:8px;padding:10px 12px;border:1px solid var(--armed);border-radius:2px}
+.confirm p{margin:0 0 8px;font-size:14px;line-height:1.4}
+.confirm .row{display:flex;gap:6px;flex-wrap:wrap}
 .seg3{grid-template-columns:repeat(3,1fr)}
 .seg3 button{text-transform:none}
 .act{background:var(--raised);border:1px solid var(--line);border-radius:2px;min-height:48px;cursor:pointer;font-weight:500;touch-action:none}

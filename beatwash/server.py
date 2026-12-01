@@ -48,7 +48,22 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             "identify": show.identify,
             "ports": list_serial_ports(),
             "engine": engine_info(),
+            "lasers": lasers(),
         }
+
+    def lasers():
+        from .laser import laser_control
+        out = []
+        for f in show.patch.fixtures:
+            try:
+                if show.library.get(f.profile).hazard != "laser":
+                    continue
+                ctl = laser_control(f.channels(show.library))
+            except KeyError:
+                continue
+            out.append({"id": f.id, "name": f.name, "ok": ctl is not None,
+                        "detail": f"{ctl.channel}: {ctl.detail}" if ctl else ""})
+        return out
 
     def engine_info():
         if engine is None:
@@ -212,6 +227,10 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
                 setattr(st, k, bool(data[k]))
         if "music" in data:
             st.music = str(data["music"])
+        if "laser" in data:
+            if data["laser"] and not data.get("confirm_above_heads"):
+                raise HTTPException(400, "Confirm the lasers are mounted above head height first")
+            st.laser = bool(data["laser"])
         if data.get("fog_now"):
             engine.fog_now()
         if data.get("next_scene") and engine.scene:

@@ -10,6 +10,9 @@
   restart comes back disarmed). It comes in bursts of at most ``FOG_MAX_BURST_S``, with
   ``FOG_COOLDOWN_S`` between automatic bursts and ``FOG_HOUR_CAP_S`` of fog in any hour, so
   a stuck show can't fill the room or set off a smoke detector.
+- Lasers only run after someone arms them and confirms they are mounted above head
+  height. Arming is never saved and lapses after ``LASER_ARM_MAX_S``. Even armed, a
+  laser is only switched into its own sound-active show during drops (see laser.py).
 """
 
 from __future__ import annotations
@@ -28,6 +31,8 @@ FOG_MAX_BURST_S = 10.0
 FOG_COOLDOWN_S = 90.0
 FOG_HOUR_CAP_S = 120.0
 FOG_LEVEL = 0.8
+
+LASER_ARM_MAX_S = 6 * 3600.0
 
 
 def max_per_beat(bpm: float, wanted: float) -> float:
@@ -154,3 +159,22 @@ class FogGuard:
         return {"armed": self.armed, "on": self.active(now), "used_s": round(self.used(now), 1),
                 "hour_cap_s": self.hour_cap_s, "cooldown_s": round(cool, 1), "burst_s": self.burst_s,
                 "refused": self.last_refused}
+
+
+class LaserGuard:
+    def __init__(self, max_s: float = LASER_ARM_MAX_S) -> None:
+        self.max_s = max_s
+        self.armed_at: Optional[float] = None
+
+    def arm(self, on: bool, now: float) -> None:
+        self.armed_at = now if on else None
+
+    def armed(self, now: float) -> bool:
+        if self.armed_at is not None and now - self.armed_at >= self.max_s:
+            self.armed_at = None
+        return self.armed_at is not None
+
+    def describe(self, now: float) -> dict:
+        armed = self.armed(now)
+        return {"armed": armed, "left_s": round(self.max_s - (now - self.armed_at)) if armed else 0,
+                "max_s": self.max_s}
