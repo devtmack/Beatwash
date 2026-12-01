@@ -78,3 +78,8 @@
   .s3-wrap{height:62vh}
   .s3-help{display:none}
 }
+
+/* The stage borrowed by another view (setup wizard, effect editor): a fixed share of the
+   window, since the kill bar and header no longer sit directly around it. */
+.s3.is-borrowed{height:min(60vh,560px);min-height:360px}
+@media (max-width:900px){.s3.is-borrowed{grid-template-columns:minmax(0,1fr)}.s3.is-borrowed .s3-insp{display:none}}
