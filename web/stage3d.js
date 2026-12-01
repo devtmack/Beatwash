@@ -47,6 +47,9 @@ const BEAM_LEN = 16;
 // ---------------------------------------------------------------------------- DOM
 const root = document.getElementById("v-stage");
 let ui = null, inited = false, running = false;
+// Another view (the setup wizard, the effect editor) can borrow the stage: mount() moves it
+// into that view's box, unmount() puts it back on the Stage tab.
+let host = null;
 
 function h(tag, cls, text) {
   const e = document.createElement(tag);
@@ -190,6 +193,7 @@ function init() {
 }
 
 function fitToWindow() {
+  if (host) return;              // a borrowed stage keeps the height its host view gives it
   const killbar = document.querySelector(".killbar");
   const kh = killbar ? killbar.getBoundingClientRect().height : 0;
   document.documentElement.style.setProperty("--killbar-h", Math.ceil(kh) + "px");
@@ -1453,7 +1457,7 @@ function renderRig(box) {
 }
 
 // ---------------------------------------------------------------------------- show / hide
-function visible() { return (location.hash || "#live").slice(1) === "stage"; }
+function visible() { return host ? !!host.offsetParent : (location.hash || "#live").slice(1) === "stage"; }
 function onView() {
   if (!visible()) { running = false; return; }
   if (!BW.state()) { setTimeout(onView, 200); return; }
@@ -1463,6 +1467,25 @@ function onView() {
   if (!running) { running = true; clock.getDelta(); animate(); }
 }
 addEventListener("hashchange", onView);
+window.BeatwashStage = {
+  // Show the stage inside ``el`` (the wizard's Place and Test steps, the effect editor).
+  mount(el) {
+    host = el;
+    if (!BW.state()) { setTimeout(() => { if (host === el) window.BeatwashStage.mount(el); }, 200); return; }
+    init();
+    ui.sec.classList.add("is-borrowed");
+    el.appendChild(ui.sec);
+    onView();
+  },
+  unmount() {
+    host = null;
+    if (!ui) return;
+    ui.sec.classList.remove("is-borrowed");
+    root.appendChild(ui.sec);
+    onView();
+  },
+  flash,
+};
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) running = false; else onView();
 });

@@ -64,6 +64,7 @@ def main(argv=None) -> int:
 
     show_path = args.show or (data_dir() / ("pixel-demo.json" if args.pixel_demo else "show.json"))
     new_show = not show_path.exists()
+    fresh = new_show      # first launch: the setup wizard opens by itself
     if not show_path.exists():
         shutil.copy(REPO_SHOWS / "tmack-rig.json", show_path)
     patch = Patch.load(show_path)
@@ -125,8 +126,10 @@ def main(argv=None) -> int:
     midi.start()
     from .venues import VenueStore
     venues = VenueStore(data_dir() / "venues", show, engine=engine, midi=midi, user_profile_dir=user_profiles)
+    from .setup import SetupFlow
+    setup = SetupFlow(data_dir() / "setup.json", fresh=fresh)
     app = create_app(show, user_profiles, engine_sources(show), engine=engine, remote=remote, midi=midi,
-                     venues=venues)
+                     venues=venues, setup=setup)
     show.set_source({"live": engine, "test": TestPattern(), "idle": Idle()}[args.start])
     show.start()
 

@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="/web/tokens.css">
 <link rel="stylesheet" href="/web/style.css">
 <link rel="stylesheet" href="/web/stage.css">
+<link rel="stylesheet" href="/web/setup.css">
 <script type="importmap">{"imports": {"three": "/web/vendor/three/three.module.min.js", "three/addons/": "/web/vendor/three/addons/"}}</script>
 </head>
 <body>
@@ -111,7 +112,7 @@
   </div>
 
   <section class="panel" aria-label="Setup">
-    <div class="ph"><h2>Inputs and mode</h2><span id="sourcenote"></span></div>
+    <div class="ph"><h2>Inputs and mode</h2><span id="sourcenote"></span><button class="btn small" id="rerunsetup" type="button">Run setup again</button></div>
     <div class="pb row">
       <div class="row" id="sources"></div>
       <label class="f">Music from<select id="musicsel"></select></label>
@@ -204,6 +205,8 @@
 
 <main id="v-stage" hidden></main>
 
+<main id="v-setup" class="bw" hidden></main>
+
 <main id="v-effects" hidden>
   <section class="panel">
     <div class="ph"><h2>Effect library</h2><span>Stacked by the engine: a color, levels, then gates</span></div>
@@ -217,6 +220,7 @@
 </div>
 <script src="/web/fixture-icons.js"></script>
 <script src="/web/app.js"></script>
+<script src="/web/setup.js"></script>
 <script type="module" src="/web/stage3d.js"></script>
 </body>
 </html>

@@ -1,0 +1,50 @@
+/* Setup wizard (#setup): layout only. Every colour, face and type style comes from
+   tokens.css (see DESIGN.md); the channel map reuses the Patch view's .uni grid. */
+#v-setup{display:block}
+#v-setup[hidden]{display:none}
+.sw{display:grid;gap:var(--bw-3);padding-bottom:var(--bw-4);border-radius:var(--bw-radius)}
+.sw-top{display:flex;align-items:center;gap:var(--bw-2);background:var(--bw-bar);padding-right:var(--bw-2)}
+.sw-top h1{flex:1;margin:0}
+.sw-steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--bw-1);list-style:none;margin:0;padding:0 var(--bw-4)}
+.sw-steps .bw-key{width:100%}
+.sw-head{padding:0 var(--bw-4)}
+.sw-head h2{margin:0 0 var(--bw-1);font:300 var(--bw-fs-title)/1.2 var(--bw-font)}
+.sw-head p{margin:0;max-width:60em}
+.sw>.bw-banner{margin:0 var(--bw-4)}
+.sw-body{display:grid;gap:var(--bw-3);padding:0 var(--bw-4);align-content:start;min-height:280px}
+.sw-body>.bw-key{justify-self:start}
+.sw-nav{display:flex;flex-wrap:wrap;gap:var(--bw-1);padding:0 var(--bw-4)}
+.sw-sp{flex:1}
+.sw-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:var(--bw-1)}
+.sw-choices .bw-key{min-height:88px;padding-left:var(--bw-4)}
+.sw-notice{max-width:48em}
+.sw-notice .bw-key{justify-self:start;margin-top:var(--bw-2)}
+.sw-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--bw-1)}
+.sw-row .bw-input{flex:1 1 16rem}
+.sw-cols{display:grid;grid-template-columns:minmax(0,0.8fr) minmax(0,1.2fr);gap:var(--bw-4);align-items:start}
+.sw-col{display:grid;gap:var(--bw-2);min-width:0}
+.sw-col>.bw-bracket{margin:var(--bw-2) 0 0}
+.sw-lib{max-height:420px;overflow:auto}
+.sw-lib>li small{margin-left:auto;font-size:var(--bw-fs-caption);color:inherit;opacity:.7}
+.sw-field{display:grid;gap:var(--bw-1)}
+.sw-field .bw-input{width:6.5rem}
+.sw-name .bw-input{width:min(100%,28rem)}
+.sw-tablewrap{overflow-x:auto}
+.sw-rig td{white-space:normal}
+.sw-num{width:5.5rem}
+.sw-map{display:grid;gap:var(--bw-2)}
+.sw-map .bw-caption{margin:0}
+.sw-uni{padding:0}
+.sw-uni i.is-new{background:var(--bw-key-hi)}
+.sw-uni i.is-new2{background:var(--bw-key)}
+.sw-uni i.is-old{background:var(--bw-faint)}
+.sw-uni i.is-clash{background:var(--bw-red)}
+.sw-map .legend{padding:0}
+.sw-stage{min-width:0}
+.sw-flash{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:var(--bw-1)}
+.sw-off{display:grid;gap:var(--bw-1)}
+.sw-off .bw-key{justify-content:center}
+.sw-readouts{display:grid;grid-template-columns:repeat(2,minmax(0,12rem));gap:var(--bw-1)}
+/* iPad landscape (1180 x 820) keeps both columns; narrower stacks them */
+@media (max-width:1000px){.sw-cols{grid-template-columns:minmax(0,1fr)}.sw-steps{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:560px){.sw-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.sw-choices{grid-template-columns:minmax(0,1fr)}}

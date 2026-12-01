@@ -25,8 +25,8 @@
   // ------------------------------------------------------------------ views
   function show() {
     var v = (location.hash || "#live").slice(1);
-    if (["live", "stage", "patch", "effects"].indexOf(v) < 0) v = "live";
-    ["live", "stage", "patch", "effects"].forEach(function (n) { $("v-" + n).hidden = n !== v; });
+    if (["live", "stage", "patch", "effects", "setup"].indexOf(v) < 0) v = "live";
+    ["live", "stage", "patch", "effects", "setup"].forEach(function (n) { $("v-" + n).hidden = n !== v; });
     document.querySelectorAll(".tabs a").forEach(function (a) {
       if (a.dataset.view === v) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     });
@@ -1048,6 +1048,7 @@
     frames: function () { return lastFrames; },
     modeOf: modeOf,
     ordered: function () { return S ? orderedFixtures() : []; },
+    refresh: function () { return refresh(); },
     onLoad: function (cb) { loadListeners.push(cb); },
     identify: function (id) {
       return api("POST", "/api/identify", {id: id}).then(function (r) { S.identify = r.identify; markIdent(); return r; });
