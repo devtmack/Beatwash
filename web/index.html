@@ -15,20 +15,62 @@
   <nav class="tabs" aria-label="Views">
     <a href="#live" data-view="live">Live</a>
     <a href="#patch" data-view="patch">Patch</a>
+    <a href="#effects" data-view="effects">Effects</a>
   </nav>
   <div class="status" id="status"></div>
 </header>
 
 <main id="v-live">
+  <section class="panel" aria-label="Now playing">
+    <div class="track">
+      <div class="who">
+        <div class="title" id="t-title">Waiting for music</div>
+        <div class="artist" id="t-artist"></div>
+      </div>
+      <div class="stat"><small>BPM</small><span id="t-bpm">–</span></div>
+      <div class="stat"><small>Key</small><span id="t-key">–</span></div>
+      <div class="stat"><small>Section</small><span id="t-sec">–</span></div>
+      <div class="stat drop"><small id="t-droplabel">Drop in</small><span id="t-drop">–</span></div>
+    </div>
+    <div class="timeline" id="timeline"><i class="head" id="head"></i></div>
+    <div class="beatrow"><i></i><i></i><i></i><i></i><span class="pos" id="t-pos"></span><span class="srcnote" id="t-src"></span></div>
+  </section>
+
   <section class="panel" aria-label="Stage">
     <div class="ph"><h2>Stage</h2><span>Decoded from the DMX the cable receives. Click a light to flash it.</span></div>
     <div class="stage" id="stage"></div>
   </section>
-  <section class="panel" aria-label="Source">
-    <div class="ph"><h2>What drives the lights</h2><span id="sourcenote"></span></div>
+
+  <div class="cols">
+    <section class="panel" aria-label="Engine">
+      <div class="ph"><h2>Running now</h2><span id="scenesub">Picked by the engine</span></div>
+      <div class="layers" id="layers"></div>
+      <div class="next row" style="justify-content:space-between"><span id="next"></span><button class="btn small" id="newscene">New scene</button></div>
+    </section>
+
+    <section class="panel" aria-label="Direction">
+      <div class="ph"><h2>Direction</h2><span>The engine works inside these</span></div>
+      <div class="ctl">
+        <div class="crow"><small>Look</small><div class="looks" id="looks"></div></div>
+        <div class="crow"><small>Energy</small><div class="seg" id="energy"></div></div>
+        <div class="crow"><div class="fader"><label for="master" class="note">Master</label><input id="master" type="range" min="0" max="100" value="100"><span id="mval">100</span></div></div>
+        <div class="crow"><small>Override</small>
+          <div class="acts">
+            <button class="act" id="hold" aria-pressed="false">Hold look</button>
+            <button class="act" id="strobe" aria-pressed="false">Strobe (hold)</button>
+            <button class="act" id="black" aria-pressed="false">Blackout</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel" aria-label="Setup">
+    <div class="ph"><h2>Inputs and mode</h2><span id="sourcenote"></span></div>
     <div class="pb row">
       <div class="row" id="sources"></div>
-      <div class="fader"><label for="master" class="note">Master</label><input id="master" type="range" min="0" max="100" value="100"><span id="mval">100</span></div>
+      <label class="f">Music from<select id="musicsel"></select></label>
+      <label class="f">Sound input<select id="audiosel"></select></label>
     </div>
   </section>
 </main>
@@ -82,6 +124,13 @@
       </div>
     </section>
   </div>
+</main>
+
+<main id="v-effects" hidden>
+  <section class="panel">
+    <div class="ph"><h2>Effect library</h2><span>The engine stacks these on its own: a color, one or more levels, then gates.</span></div>
+    <div id="fxlib"></div>
+  </section>
 </main>
 
 <div class="killbar">
