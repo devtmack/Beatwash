@@ -108,6 +108,8 @@ RECIPES: Dict[str, List[List[Layer]]] = {
          L("ramp"), L("strobe_ramp")],
         [L("spread", {"beats": 2}), L("pulse", {"every": 0.5, "depth": 0.8}), L("ramp"), L("strobe_ramp")],
         [L("color_chase", {"beats": 0.5}), L("comet", {"beats": 1, "floor": 0.1}), L("ramp"), L("strobe_ramp")],
+        # QLC+ ports (engine.pixels): meteors pick up pace with the build's ramp
+        [L("spread", {"beats": 2}), L("meteor", {"beats": 1, "floor": 0.1}), L("ramp"), L("strobe_ramp")],
     ],
     "drop": [
         [L("cycle", {"beats": 4}), L("odd_even"), L("pulse", {"depth": 0.4})],
@@ -139,6 +141,7 @@ RECIPES: Dict[str, List[List[Layer]]] = {
         [L("snap"), L("wash", {"bars": 4}), L("sparkle", {"rate": 1.0, "density": 0.3, "base": 0.05, "part": "a"}),
          L("breathe", {"bars": 4, "depth": 0.5, "part": "b"})],
         [L("gradient", {"bars": 8}), L("bounce", {"beats": 16, "width": 0.4, "floor": 0.15})],
+        [L("fire_color"), L("fire", {"floor": 0.1}), L("energy", {"floor": 0.5})],
     ],
     "outro": [
         [L("wash", {"bars": 4}), L("fade_out"), L("breathe", {"bars": 2, "depth": 0.4})],
@@ -480,7 +483,8 @@ class LiveEngine(Source):
                 self._groups_seen = groups
                 self._parts, self.part_names = split_parts(groups), part_names(groups)
             ctx = Ctx(n=n, xs=[f.x for f in order], groups=groups, music=fx_music, palette=palette,
-                      seed=pv["seed"] if pv else self.scene.seed, beat0=beat0, parts=self._parts)
+                      seed=pv["seed"] if pv else self.scene.seed, beat0=beat0, parts=self._parts,
+                      ys=[f.y for f in order])
             # Strobe safety: cap how long the room strobes, and let go of a stuck button.
             if self.guard.manual_expired(now, self.settings.strobe):
                 self.settings.strobe = False
@@ -678,7 +682,7 @@ class LiveEngine(Source):
             self.fade_from = None
             return colors, levels
         old_ctx = Ctx(n=ctx.n, xs=ctx.xs, groups=ctx.groups, music=ctx.music, palette=ctx.palette,
-                      seed=f.seed, beat0=f.beat0, parts=ctx.parts)
+                      seed=f.seed, beat0=f.beat0, parts=ctx.parts, ys=ctx.ys)
         oc, ol = apply_layers(old_ctx, [ly for ly in f.layers if ly.effect not in STROBE_EFFECTS])
         kind = sc.transition or "fade"
         if kind == "dip":

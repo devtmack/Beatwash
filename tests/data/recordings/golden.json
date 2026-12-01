@@ -65,8 +65,8 @@
    57.32,
    "build",
    [
-    "spread",
-    "pulse",
+    "color_chase",
+    "comet",
     "ramp",
     "strobe_ramp"
    ],
