@@ -46,6 +46,7 @@ class BeatTracker:
         self.weights = np.where(freqs < 200, 3.0, np.where(freqs < 2000, 1.0, 0.6)).astype(np.float32)
         self.buf = np.zeros(0, dtype=np.float32)
         self.prev_mag: Optional[np.ndarray] = None
+        self.prev_lin: Optional[np.ndarray] = None
         n = int(HISTORY_S * FPS)
         self.onset = deque(maxlen=n)
         self.low_onset = deque(maxlen=n)     # kick-band flux: dance music's beat lives here
@@ -57,6 +58,9 @@ class BeatTracker:
         self.beat = 0.0                # continuous beat counter
         self._last_analysis = 0
         self._bpm_votes: deque = deque(maxlen=6)
+        self.phase_sharpness = 0.0
+        self._kick_ref = 0.0
+        self._locked = False
         # loudness
         self.rms = 0.0
         self.gain_ref = 1e-3
@@ -89,14 +93,17 @@ class BeatTracker:
             mag = np.abs(np.fft.rfft(x * self.window)).astype(np.float32)
             logmag = np.log1p(100.0 * mag)
             if self.prev_mag is None:
-                self.prev_mag = logmag
+                self.prev_mag, self.prev_lin = logmag, mag
             flux = np.maximum(0.0, logmag - self.prev_mag)
-            self.prev_mag = logmag
+            # Kick-band flux on linear magnitude: the log above evens out loud and quiet,
+            # which is right for finding the tempo but lets room noise look like a kick.
+            low_flux = float(np.maximum(0.0, mag[self.low] - self.prev_lin[self.low]).sum())
+            self.prev_mag, self.prev_lin = logmag, mag
             onset = float((flux * self.weights).sum())
             low = float(mag[self.low].sum())
             high = float(mag[self.high].sum())
             self.onset.append(onset)
-            self.low_onset.append(float(flux[self.low].sum()))
+            self.low_onset.append(low_flux)
             self.low_env.append(low)
             self.frames += 1
 
@@ -150,30 +157,55 @@ class BeatTracker:
         votes = np.array(self._bpm_votes)
         stable = votes.std() < 1.5 if len(votes) >= 3 else False
         self.confidence = float(max(0.0, min(1.0, ac[lag] * 2))) * (1.0 if stable else 0.5)
-        if self.bpm == 0 or (stable and abs(bpm - self.bpm) > 2.0):
-            self.bpm = float(np.median(votes))
-        elif stable:
-            self.bpm = 0.9 * self.bpm + 0.1 * bpm
+        # Phase and fine tempo come from the kick band only. Hats sit on the off-beat, so
+        # locking to the full envelope during a build would put the beat half a beat out.
+        # With no clear kick (breaks, builds) the tempo is held and the counter free-runs.
         low = np.fromiter(self.low_onset, dtype=np.float32)
-        self._lock_phase(low - low.mean() if low.any() else env, period)
+        recent = low[-int(4 * period):] if len(low) > 4 * period else low
+        peak = float(recent.max()) if len(recent) else 0.0
+        # Remember how strong a real kick is; decays slowly so a quieter track can take over.
+        self._kick_ref = max(self._kick_ref * 0.999, peak)   # half-life about 3 minutes
+        # A kick is there when most of the last four beats have a strong low-band hit,
+        # not just one: noise and the odd bass note spike once, a kick drum every beat.
+        per = max(1, int(period))
+        hits = sum(1 for j in range(4) if len(recent) >= (j + 1) * per
+                   and recent[len(recent) - (j + 1) * per:len(recent) - j * per].max() > 0.4 * self._kick_ref)
+        kick = hits >= 3 and peak > 4 * (float(np.median(recent)) + 1e-9)
+        self.kick_present = kick
+        if self.bpm == 0 or (kick and stable and abs(bpm - self.bpm) > 2.0):
+            self.bpm = float(np.median(votes))     # first or new tempo: jump to it
+        # Otherwise the phase loop fine-tunes the tempo. The autocorrelation alone is only
+        # good to a few tenths of a BPM, which drifts visibly over an 8-bar breakdown.
+        self._locked = False
+        if kick:
+            self._lock_phase(low - low.mean(), 60.0 * FPS / self.bpm)
 
     def _lock_phase(self, env: np.ndarray, period: float) -> None:
         """Find where beats fall in the envelope and nudge the beat counter toward it."""
         p = period
-        best, best_off = -1e9, 0
         k = int(len(env) // p) - 1
+        scores = np.empty(int(p))
         for off in range(int(p)):
             idx = (len(env) - 1 - off - np.arange(k) * p).astype(int)
             idx = idx[idx >= 0]
-            s = env[idx].sum()
-            if s > best:
-                best, best_off = s, off
+            scores[off] = env[idx].sum()
+        best_off = int(np.argmax(scores))
+        sharp = (scores[best_off] - scores.mean()) / (scores.std() + 1e-9)
+        self.phase_sharpness = float(sharp)
+        if sharp < 2.5:          # no clear beat in the kick band: don't steer by noise
+            return
         # The most recent beat was best_off frames ago, plus about half a window of
         # analysis delay: the phase now is that over the period.
         target = (best_off + (WIN / 2) / HOP) / p
         cur = self.beat - math.floor(self.beat)
         err = (target - cur + 0.5) % 1.0 - 0.5
-        self.beat += 0.25 * err if self.confidence > 0.2 else err
+        self._locked = True
+        if self.confidence > 0.2 and abs(err) < 0.2:
+            self.beat += 0.25 * err
+            # second-order loop: a steady phase error means the tempo is slightly off
+            self.bpm += max(-0.2, min(0.2, 2.0 * err))
+        else:
+            self.beat += 0.25 * err if self.confidence > 0.2 else err
 
     # ------------------------------------------------------------------ sections
     def _accumulate_bar(self, low: float, high: float) -> None:
