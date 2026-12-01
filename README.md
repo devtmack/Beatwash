@@ -36,8 +36,25 @@ input. Pick a different input (a line-in or USB interface) on the Live page, or 
 `--audio-device "Line In"`. `--music-file mix.wav` plays a recorded mix through the beat
 tracker, which is handy for testing at home.
 
-Other options: `--artnet 127.0.0.1` also sends Art-Net (for visualizers or network
-nodes), `--host 127.0.0.1` keeps the control page to this laptop only.
+Other options: `--artnet 127.0.0.1` mirrors all show universes to Art-Net for an
+explicitly selected visualizer or node. `--host 127.0.0.1` keeps the control page to this laptop only.
+
+### Routing DMX outputs
+
+Open **DMX outputs** from Patch or visit `/outputs`. A route connects one Beatwash
+show universe to the USB cable, an Art-Net node and Port-Address, or an sACN universe.
+Add multiple routes for a mirror. Leave a show universe unrouted for no physical
+output. Art-Net Port-Addresses start at 0. sACN universe numbers start at 1. An empty
+sACN destination uses IPv4 multicast. Otherwise enter a unicast IPv4 address.
+Discovery lists Art-Net nodes heard on the local network and their advertised
+Port-Addresses.
+
+Routes are saved in the show's `output_routing` object. Shows with no saved routing
+retain automatic USB on universe 1. Simulator mode previews saved routes without
+sending them to hardware. An explicit `--artnet` mirror still runs in simulation.
+Kill and blackout zero the shared frame before it is sent. USB and network workers
+also zero stale frames if the show stops publishing. On orderly shutdown, USB and
+Art-Net send a final zero frame and sACN terminates the stream.
 
 ### Running it from an iPad
 
