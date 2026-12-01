@@ -1,0 +1,223 @@
+{
+  "label": "Novation Launchpad X",
+  "help": "Select the MIDI port, rather than DAW. Looks are on the top row. The bottom four pads in each of the left three columns set PARs, Bars and Master. The two lowest pads on the far right are Kill and Blackout.",
+  "controls": {
+    "note:1:81": "look:Deep ocean",
+    "note:1:82": "look:Sunset",
+    "note:1:83": "look:Acid",
+    "note:1:84": "look:Ice",
+    "note:1:85": "look:Fire",
+    "note:1:86": "look:Neon",
+    "note:1:87": "look:Warm white",
+    "note:1:88": "look:From the key",
+    "note:1:71": "energy:chill",
+    "note:1:72": "energy:groove",
+    "note:1:73": "energy:peak",
+    "note:1:74": "energy:auto",
+    "note:1:61": "flash",
+    "note:1:62": "strobe",
+    "note:1:63": "hold",
+    "note:1:64": "next_scene",
+    "note:1:51": "speed:0.5",
+    "note:1:52": "speed:1",
+    "note:1:53": "speed:2",
+    "note:1:28": "blackout",
+    "note:1:18": "kill",
+    "note:1:11": {
+      "action": "group:PARs",
+      "level": 0
+    },
+    "note:1:21": {
+      "action": "group:PARs",
+      "level": 0.333
+    },
+    "note:1:31": {
+      "action": "group:PARs",
+      "level": 0.667
+    },
+    "note:1:41": {
+      "action": "group:PARs",
+      "level": 1
+    },
+    "note:1:12": {
+      "action": "group:Bars",
+      "level": 0
+    },
+    "note:1:22": {
+      "action": "group:Bars",
+      "level": 0.333
+    },
+    "note:1:32": {
+      "action": "group:Bars",
+      "level": 0.667
+    },
+    "note:1:42": {
+      "action": "group:Bars",
+      "level": 1
+    },
+    "note:1:13": {
+      "action": "master",
+      "level": 0
+    },
+    "note:1:23": {
+      "action": "master",
+      "level": 0.333
+    },
+    "note:1:33": {
+      "action": "master",
+      "level": 0.667
+    },
+    "note:1:43": {
+      "action": "master",
+      "level": 1
+    }
+  },
+  "leds": {
+    "note:1:81": [
+      1,
+      37
+    ],
+    "note:1:82": [
+      1,
+      37
+    ],
+    "note:1:83": [
+      1,
+      37
+    ],
+    "note:1:84": [
+      1,
+      37
+    ],
+    "note:1:85": [
+      1,
+      37
+    ],
+    "note:1:86": [
+      1,
+      37
+    ],
+    "note:1:87": [
+      1,
+      37
+    ],
+    "note:1:88": [
+      1,
+      37
+    ],
+    "note:1:71": [
+      1,
+      37
+    ],
+    "note:1:72": [
+      1,
+      37
+    ],
+    "note:1:73": [
+      1,
+      37
+    ],
+    "note:1:74": [
+      1,
+      37
+    ],
+    "note:1:61": [
+      1,
+      37
+    ],
+    "note:1:62": [
+      1,
+      37
+    ],
+    "note:1:63": [
+      1,
+      37
+    ],
+    "note:1:51": [
+      1,
+      37
+    ],
+    "note:1:52": [
+      1,
+      37
+    ],
+    "note:1:53": [
+      1,
+      37
+    ],
+    "note:1:28": [
+      1,
+      5
+    ],
+    "note:1:18": [
+      1,
+      5
+    ],
+    "note:1:11": [
+      1,
+      37
+    ],
+    "note:1:21": [
+      1,
+      37
+    ],
+    "note:1:31": [
+      1,
+      37
+    ],
+    "note:1:41": [
+      1,
+      37
+    ],
+    "note:1:12": [
+      1,
+      37
+    ],
+    "note:1:22": [
+      1,
+      37
+    ],
+    "note:1:32": [
+      1,
+      37
+    ],
+    "note:1:42": [
+      1,
+      37
+    ],
+    "note:1:13": [
+      1,
+      37
+    ],
+    "note:1:23": [
+      1,
+      37
+    ],
+    "note:1:33": [
+      1,
+      37
+    ],
+    "note:1:43": [
+      1,
+      37
+    ]
+  },
+  "setup": [
+    0,
+    32,
+    41,
+    2,
+    12,
+    14,
+    1
+  ],
+  "reset": [
+    0,
+    32,
+    41,
+    2,
+    12,
+    14,
+    0
+  ]
+}

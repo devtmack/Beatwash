@@ -33,12 +33,16 @@ class FakePort:
 class FakeBackend:
     def __init__(self):
         self.devices = {}
+        self.outputs = {}
 
     def names(self):
         return list(self.devices)
 
     def open(self, name):
         return self.devices[name]
+
+    def open_feedback(self, name):
+        return self.outputs.get(name)
 
 
 def setup(tmp_path, clock=None):
@@ -159,3 +163,152 @@ def test_api(tmp_path):
     r = c.get("/api/midi").json()
     assert r["mapping"][0]["action"] == "next_scene" and r["learning"] is None
     assert c.post("/api/midi/clear").json()["mapping"] == []
+
+
+PRESET_IDS = [
+    "akai-apc-mini", "akai-apc-mini-mk2", "akai-apc40-mkii",
+    "novation-launchpad-mini-mk3", "novation-launchpad-x", "generic-8-fader-16-pad",
+]
+
+
+def message_for(key, press=True):
+    kind, channel, number = key.split(":")
+    ch, num = int(channel) - 1, int(number)
+    return note(num, 127 if press else 0, ch) if kind == "note" else cc(num, 64 if press else 0, ch)
+
+
+@pytest.mark.parametrize("preset_id", PRESET_IDS)
+def test_each_preset_controls_the_simulated_show(tmp_path, preset_id):
+    show, eng, midi, port, _ = setup(tmp_path)
+    show.set_source(eng)
+    assert set(midi.presets) == set(PRESET_IDS)
+    midi.set_preset("APC mini", preset_id)
+    preset = midi.presets[preset_id]
+
+    for bindings, shift in ((preset.controls, None), (preset.shifted, preset.shift)):
+        if shift:
+            send(midi, port, message_for(shift))
+        for key, binding in bindings.items():
+            action, _, value = binding.action.partition(":")
+            eng.scene = object()
+            send(midi, port, message_for(key))
+            assert midi.last["action"] == binding.action
+            if action in {"look", "energy", "speed"}:
+                assert getattr(eng.settings, action) == (float(value) if action == "speed" else value)
+            elif action in {"flash", "strobe", "hold", "blackout"}:
+                assert getattr(eng.settings, action)
+            elif action == "next_scene":
+                assert eng.scene is None
+            elif action == "kill":
+                assert show.killed and all(not any(frame) for frame in show.compute().values())
+                send(midi, port, message_for(key))  # accidental double press cannot restore
+                assert show.killed
+                show.killed = False
+            else:
+                level = binding.level if binding.level is not None else 64 / 127
+                if action == "master":
+                    assert show.master == pytest.approx(level)
+                elif action == "group":
+                    assert eng.settings.groups.get(value, 1) == pytest.approx(level, abs=0.001)
+                else:
+                    pytest.fail(f"Unexpected preset action {binding.action}")
+            send(midi, port, message_for(key, False))
+            if action in {"flash", "strobe"}:
+                assert not getattr(eng.settings, action)
+        if shift:
+            send(midi, port, message_for(shift, False))
+    assert not eng.settings.fog and not eng.settings.laser
+
+
+def test_preset_is_per_input_and_custom_learn_wins(tmp_path):
+    show, eng, midi, port, backend = setup(tmp_path)
+    backend.devices["Other"] = other = FakePort()
+    midi.scan()
+    midi.set_preset("APC mini", "akai-apc-mini")
+    send(midi, other, note(56))
+    assert midi.last["action"] == ""
+    midi.learn("blackout")
+    send(midi, port, note(56), note(56, 0), note(56))
+    assert eng.settings.blackout and midi.last["action"] == "blackout"
+
+    midi.learn("hold")
+    send(midi, port, note(89))
+    assert show.killed and midi.learning == "hold"
+    reloaded = Midi(show, eng, midi.path, backend=backend)
+    assert reloaded.selected == {"APC mini": "akai-apc-mini"}
+    assert reloaded.mapping == {"note:1:56": "blackout"}
+    reloaded.scan()
+    reloaded.set_preset("APC mini", "")
+    assert reloaded.selected == {}
+    assert reloaded.mapping == {"note:1:56": "blackout"}
+
+
+def test_preset_kill_overrides_a_conflicting_old_mapping(tmp_path):
+    show, _, midi, port, _ = setup(tmp_path)
+    midi.learn("hold")
+    send(midi, port, note(89))
+    midi.set_preset("APC mini", "akai-apc-mini")
+    send(midi, port, note(89))
+    assert show.killed
+    assert midi.mapping["note:1:89"] == "hold"
+
+
+@pytest.mark.parametrize("preset_id", PRESET_IDS[:-1])
+def test_feedback_follows_engine_and_reconnects(tmp_path, preset_id):
+    t = [0.0]
+    show, eng, midi, _, backend = setup(tmp_path, clock=lambda: t[0])
+    class Output:
+        def __init__(self):
+            self.messages = []
+            self.closed = False
+
+        def send(self, message):
+            self.messages.append(message)
+
+        def close(self):
+            self.closed = True
+
+    backend.outputs["APC mini"] = output = Output()
+    midi.set_preset("APC mini", preset_id)
+    preset = midi.presets[preset_id]
+    if preset.setup:
+        assert output.messages[0] == mido.Message("sysex", data=preset.setup)
+    key = next(k for k, b in preset.controls.items() if b.action == "look:Sunset")
+    channel, velocity = preset.leds[key]
+    number = int(key.split(":")[-1])
+    eng.settings.look = "Sunset"  # a change from the web console also lights the pad
+    midi.poll()
+    assert note(number, velocity, channel - 1) in output.messages
+    output.messages.clear()
+    t[0] += 0.1
+    midi.poll()
+    assert output.messages == []
+    eng.settings.look = "Ice"
+    t[0] += 0.1
+    midi.poll()
+    assert note(number, 0, channel - 1) in output.messages
+    flash = next(k for k, b in preset.controls.items() if b.action == "flash")
+    send(midi, backend.devices["APC mini"], message_for(flash))
+    assert eng.settings.flash
+    backend.devices.pop("APC mini")
+    midi.scan()
+    assert output.closed and not eng.settings.flash
+    if preset.reset:
+        assert output.messages[-1] == mido.Message("sysex", data=preset.reset)
+    backend.devices["APC mini"] = FakePort()
+    backend.outputs["APC mini"] = new_output = Output()
+    midi.scan()
+    t[0] += 0.1
+    midi.poll()
+    assert new_output.messages
+
+
+def test_preset_picker_api(tmp_path):
+    show, eng, midi, _, _ = setup(tmp_path)
+    client = TestClient(create_app(show, tmp_path / "p", engine=eng, midi=midi))
+    assert 'id="midi-preset"' in client.get("/midi").text
+    assert client.put("/api/midi/preset", json={"port": "Other", "preset": PRESET_IDS[0]}).status_code == 400
+    assert client.put("/api/midi/preset", json={"port": "APC mini", "preset": "bad"}).status_code == 400
+    data = client.put("/api/midi/preset", json={"port": "APC mini", "preset": PRESET_IDS[0]}).json()
+    assert data["selected_presets"] == {"APC mini": PRESET_IDS[0]}
+    assert {preset["id"] for preset in data["presets"]} == set(PRESET_IDS)

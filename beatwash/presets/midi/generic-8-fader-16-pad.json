@@ -1,0 +1,33 @@
+{
+  "label": "Generic 8 faders and 16 pads",
+  "help": "Use channel 1, pad notes 36–51 and fader CCs 48–55. Faders 1, 2 and 8 control PARs, Bars and Master. Hold pad 16 for alternate controls. Shift + pad 1 is Kill.",
+  "controls": {
+    "note:1:36": "look:Deep ocean",
+    "note:1:37": "look:Sunset",
+    "note:1:38": "look:Acid",
+    "note:1:39": "look:Ice",
+    "note:1:40": "look:Fire",
+    "note:1:41": "look:Neon",
+    "note:1:42": "look:Warm white",
+    "note:1:43": "look:From the key",
+    "note:1:44": "energy:chill",
+    "note:1:45": "energy:groove",
+    "note:1:46": "energy:peak",
+    "note:1:47": "energy:auto",
+    "note:1:48": "flash",
+    "note:1:49": "strobe",
+    "note:1:50": "hold",
+    "cc:1:48": "group:PARs",
+    "cc:1:49": "group:Bars",
+    "cc:1:55": "master"
+  },
+  "shift": "note:1:51",
+  "shifted": {
+    "note:1:36": "kill",
+    "note:1:37": "blackout",
+    "note:1:38": "next_scene",
+    "note:1:39": "speed:0.5",
+    "note:1:40": "speed:1",
+    "note:1:41": "speed:2"
+  }
+}

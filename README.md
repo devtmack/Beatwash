@@ -35,6 +35,18 @@ iPad drops off the Wi-Fi, and the lights keep running on the laptop whatever the
 Safari, Share > Add to Home Screen makes it a full-screen app. Until that switch is on,
 only the laptop itself is answered. The page needs no internet: fonts are bundled.
 
+### Using a MIDI controller
+
+Plug in the controller, open `http://127.0.0.1:8765/midi`, select its MIDI input and
+controller preset, then apply it. Use the MIDI interface on a Launchpad and the main
+interface on an APC mini mk2. Launchpad levels use stepped pads. The generic preset
+expects channel 1, notes 36–51 and faders on CCs 48–55.
+
+The preset is remembered per MIDI input. MIDI Learn on Live takes priority except for
+the preset's Kill control and the generic Shift pad. Use **Learned mappings only** to
+remove a preset. A preset Kill button latches Kill. Restore output using the on-screen
+Kill control. Fog and laser arming remain on-screen.
+
 ## How it fits together
 
 ```
