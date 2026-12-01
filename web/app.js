@@ -146,9 +146,13 @@
     api("POST", "/api/master", {value: this.value / 100});
   };
   function setKill(on) {
-    $("kill").classList.toggle("on", on);
-    $("kill").textContent = on ? "Restore" : "Kill all";
-    $("killnote").textContent = on ? "Every light is off. Restore picks up where it left off." : "Kill turns every light off at once.";
+    var k = $("kill");
+    k.classList.toggle("on", on);
+    $("killbar").classList.toggle("on", on);
+    k.setAttribute("aria-pressed", on ? "true" : "false");
+    k.querySelector("b").textContent = on ? "Killed" : "Kill";
+    k.querySelector("small").textContent = on ? "Press to restore" : "All output";
+    $("killnote").innerHTML = on ? "Output killed" : "Output live <kbd>Esc</kbd> kills";
   }
   $("kill").onclick = function () {
     var on = !$("kill").classList.contains("on");
@@ -185,7 +189,7 @@
     if (strobeBtnEl) {
       var resting = !!(safety && safety.resting);
       strobeBtnEl.disabled = resting;
-      strobeBtnEl.textContent = resting ? "Strobe resting" : "Strobe (hold)";
+      strobeBtnEl.innerHTML = resting ? "Strobe<small> resting</small>" : "Strobe<small> hold</small>";
     }
     renderAlert(msg);
     $("sourcenote").textContent = msg.source.step ? "Now: " + msg.source.step : "";
@@ -220,7 +224,7 @@
       setAlert("warn", "Something went wrong, so the lights are holding a warm wash.",
         "Beatwash keeps trying and goes back to the show when it can. " + (h.last_error || ""));
     } else if (msg.killed) {
-      setAlert("warn", "Every light is off (Kill).", "Press Restore at the bottom to bring the show back.");
+      setAlert("warn", "Every light is off (Kill).", "Press the Kill key again to bring the show back.");
     } else setAlert(null);
     document.title = msg.killed ? "Killed · Beatwash" : "Beatwash";
   }
