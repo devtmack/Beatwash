@@ -36,6 +36,12 @@ jobs:
           assert s["health"]["errors"] == 0, s["health"]
           assert len(s["show"]["fixtures"]) == 6
           print("app up:", s["source"]["music_source"], s["outputs"][0]["fps"], "fps")
+          # the control page's stage and live view run on this WebSocket
+          from websockets.sync.client import connect
+          with connect("ws://127.0.0.1:8799/ws") as ws:
+              msg = json.loads(ws.recv())
+          assert msg["t"] == "frame" and msg["frames"], msg.keys()
+          print("frame stream up:", list(msg["frames"]))
           PY
       - name: App log
         if: always()

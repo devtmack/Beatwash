@@ -5,7 +5,10 @@ rem If Beatwash ever crashes it starts again by itself after 3 seconds.
 cd /d "%~dp0"
 if not exist .venv\Scripts\python.exe (
   py -3.12 -m venv .venv || python -m venv .venv
-  .venv\Scripts\python -m pip install -e .
+)
+rem Install, and install again whenever the dependencies change after an update.
+fc /b pyproject.toml .venv\installed-pyproject.toml >nul 2>&1 || (
+  .venv\Scripts\python -m pip install -e . && copy /y pyproject.toml .venv\installed-pyproject.toml >nul
 )
 set EXTRA=
 :again
