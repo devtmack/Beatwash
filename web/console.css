@@ -84,7 +84,6 @@ p{margin:0}
 .hzs.wide{grid-column:2/4}
 .hzs.armed{color:var(--bw-orange)}
 .killbox{margin-top:auto;display:grid;gap:var(--bw-1)}
-.kill{min-height:76px}
 .lockbox{display:grid;gap:var(--bw-1)}
 .holdbar{visibility:hidden}
 .holdbar.is-holding{visibility:visible}

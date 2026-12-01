@@ -165,16 +165,16 @@ label.f select,label.f input{text-transform:none;font-size:16px;color:var(--bw-t
 
 /* ------------------------------------------------------------------ kill bar (DESIGN.md: .bw-key.kill) */
 .killbar{position:fixed;left:0;right:0;bottom:0;background:var(--bw-body);display:flex;gap:var(--bw-3);align-items:center;
-  padding:var(--bw-2) max(var(--bw-3),env(safe-area-inset-right)) calc(var(--bw-2) + env(safe-area-inset-bottom,0px)) max(var(--bw-3),env(safe-area-inset-left));z-index:5;box-shadow:0 -1px 0 var(--bw-screen)}
+  padding:var(--bw-1) max(var(--bw-3),env(safe-area-inset-right)) calc(var(--bw-1) + env(safe-area-inset-bottom,0px)) max(var(--bw-3),env(safe-area-inset-left));z-index:5;box-shadow:0 -1px 0 var(--bw-screen)}
 .killbar p{margin:0;color:var(--bw-dim);font-size:13px;text-transform:uppercase;flex:1;min-width:0;display:flex;gap:var(--bw-2);align-items:center}
 .killbar p::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--bw-green);flex:none}
 .killbar.on p{color:var(--bw-red)}
 .killbar.on p::before{background:var(--bw-red)}
 .killbar.preview:not(.on) p::before{background:var(--bw-blue)}
 .killbar kbd{font:300 12px var(--bw-font);background:var(--bw-key-lo);border-radius:var(--bw-radius);padding:2px 6px;color:var(--bw-text)}
-.kill{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:220px;min-height:64px;padding:0 var(--bw-4);cursor:pointer;
+.kill{display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:var(--bw-2);min-width:220px;min-height:44px;padding:0 var(--bw-4);cursor:pointer;
   background:var(--bw-key-lo);box-shadow:inset 0 0 0 1px var(--bw-faint);border:0;border-radius:var(--bw-radius);color:var(--bw-red);text-transform:uppercase}
-.kill b{font:300 22px/1 var(--bw-font);letter-spacing:.04em}
+.kill b{font:300 20px/1 var(--bw-font);letter-spacing:.04em}
 .kill small{font:300 var(--bw-fs-sub)/1 var(--bw-font)}
 .kill small::before{content:"\2013\00a0"}
 .kill:active{background:var(--bw-key-hi)}
@@ -313,7 +313,7 @@ tr.bad td{color:var(--bw-red)}
   .fx label{font-size:10px;white-space:normal;text-align:center;line-height:1.2}
   .two{grid-template-columns:1fr}
   .uni{grid-template-columns:repeat(32,1fr)}
-  .kill{min-width:150px}
+  .kill{min-width:150px;padding:0 var(--bw-3)}
   .cols{grid-template-columns:1fr}
   .lib{grid-template-columns:1fr}
   .libbar{grid-template-columns:1fr}
