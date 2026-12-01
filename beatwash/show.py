@@ -89,6 +89,7 @@ class Show:
         self.show_path = show_path
         self.source: Source = Idle()
         self._killed = False
+        self._preview_only = False
         self._blackout = blackout
         self.master = 1.0
         self.identify: Optional[str] = None      # fixture id to flash
@@ -115,6 +116,19 @@ class Show:
             self._killed = bool(value)
             if self._killed:
                 self._publish(self._zero_frames())
+
+    @property
+    def preview_only(self) -> bool:
+        """Run the show on screen only: the engine, Live view and stage preview keep going
+        from the real music, but USB, Art-Net and sACN get zeros. Never saved, so the
+        lights always come back on at the next start."""
+        return self._preview_only
+
+    @preview_only.setter
+    def preview_only(self, value: bool) -> None:
+        with self._publish_lock:
+            self._preview_only = bool(value)
+            self._publish(self.frames)
 
     def blackout(self) -> bool:
         if self._blackout is not None:
@@ -245,9 +259,15 @@ class Show:
                 pass
 
     def _publish(self, frames: Dict[int, bytes]) -> None:
+        dark = None
         for out in self.outputs:
             try:
-                out.send(frames)
+                if self._preview_only and out.kind != "simulated":
+                    if dark is None:
+                        dark = {u: bytes(UNIVERSE_SIZE) for u in frames}
+                    out.send(dark)
+                else:
+                    out.send(frames)
             except Exception as e:
                 out.stats.errors += 1
                 out.stats.last_error = str(e)

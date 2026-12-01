@@ -69,6 +69,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             "source": show.source.describe(),
             "sources": list(sources),
             "killed": show.killed,
+            "preview_only": show.preview_only,
             "master": show.master,
             "health": show.health(),
             "identify": show.identify,
@@ -475,6 +476,11 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         show.killed = bool(data.get("on", True))
         return {"ok": True, "killed": show.killed}
 
+    @app.post("/api/preview")
+    def preview(data: dict = Body(...)):
+        show.preview_only = bool(data.get("on", True))
+        return {"ok": True, "preview_only": show.preview_only}
+
     @app.post("/api/master")
     def master(data: dict = Body(...)):
         show.master = max(0.0, min(1.0, float(data.get("value", 1.0))))
@@ -527,6 +533,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
                     "frames": {str(u): base64.b64encode(f).decode() for u, f in frames.items()},
                     "source": show.source.describe(),
                     "killed": show.killed,
+                    "preview_only": show.preview_only,
                     "master": show.master,
                     "health": show.health(),
                     "outputs": show.describe_outputs(),
@@ -574,7 +581,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             pbs = [{"n": p["number"], "name": p["name"] or f"Playback {p['number']}", "active": p["active"],
                     "cue": p["cue_name"], "fader": p["fader"], "paused": p["paused"]}
                    for p in cues.describe()["playbacks"] if p["cues"]]
-        d = {"t": "state", "killed": show.killed, "master": show.master, "fixtures": fixtures,
+        d = {"t": "state", "killed": show.killed, "preview_only": show.preview_only, "master": show.master, "fixtures": fixtures,
              "playbacks": pbs,
              "groups": [{"name": g, "level": round(sum(v) / len(v), 3)} for g, v in groups.items()],
              "hazards": hazards, "source": show.source.name, "clients": hub.describe(cid), "engine": None}
