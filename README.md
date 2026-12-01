@@ -16,6 +16,11 @@ run without a lighting operator.
 
 The first run sets up a private Python environment in `.venv`, which takes a minute.
 
+By default the live engine starts right away and listens to the laptop's default sound
+input. Pick a different input (a line-in or USB interface) on the Live page, or start with
+`--audio-device "Line In"`. `--music-file mix.wav` plays a recorded mix through the beat
+tracker, which is handy for testing at home.
+
 Other options: `--artnet 127.0.0.1` also sends Art-Net (for visualizers or network
 nodes), `--host 0.0.0.0` lets a phone on the same network open the control page.
 
@@ -33,6 +38,20 @@ music in ──> engine ──> light states per fixture ──> profiles ──
   which fixtures are in the show, their universe, address and left-to-right position.
 - **The Stage view** decodes the exact frames the cable gets, so if the simulator looks
   right, the output is right.
+
+## The live engine
+
+- **Music sources**: the XDJ-XZ over Pro DJ Link (step 3), the sound input, a WAV file, or
+  a simulated track. "Automatic" uses the best one that is playing.
+- **Beat tracking** from audio is plain numpy: tempo from the onset envelope's
+  autocorrelation, beat phase locked to the kick band, sections (groove, build, drop,
+  break) from whether the kick is there and whether the highs are rising.
+- **Scenes** stack effects from the library (`beatwash/engine/effects.py`): a color layer,
+  level layers (chases, pulses, waves, ramps) and gates (strobes, blackout snaps). The
+  engine picks a new scene on every section change and every 8 bars, never the same one
+  twice in a row, with a white hit on the first beat of each drop.
+- **Direction** from the control page: look (palette), energy (auto, chill, groove,
+  peak), master, hold look, strobe while held, blackout, and kill.
 
 ## Develop
 

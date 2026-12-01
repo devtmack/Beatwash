@@ -14,6 +14,9 @@ dependencies = [
   "uvicorn>=0.29",
   "pyserial>=3.5",
   "numpy>=1.26",
+  "sounddevice>=0.4.6",
+  "construct==2.10.70",
+  "psutil>=5.9",
 ]
 
 [project.optional-dependencies]
@@ -26,7 +29,7 @@ beatwash = "beatwash.__main__:main"
 version = {attr = "beatwash.__version__"}
 
 [tool.setuptools.packages.find]
-include = ["beatwash*"]
+include = ["beatwash*", "prodj*"]
 
 [tool.setuptools.package-data]
-beatwash = ["profiles/*.json"]
+beatwash = ["profiles/*.json", "xdj/vendor/LICENSE", "xdj/vendor/*.md"]
