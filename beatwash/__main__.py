@@ -115,6 +115,8 @@ def main(argv=None) -> int:
     engine = build_engine(music, settings_path=data_dir() / "settings.json")
     from .cues import CueEngine
     engine.manual = CueEngine(data_dir() / "cues.json")
+    from .engine.user_effects import UserEffectStore
+    engine.user_effects = UserEffectStore(data_dir() / "effects.json")
 
     show = Show(patch, library, outputs, show_path=show_path, blackout=lambda: engine.settings.blackout)
     from .remote import RemoteAccess

@@ -1,0 +1,29 @@
+/* Effect editor ("Your effects" on the Effects tab): layout only. Every colour, face and
+   type style comes from tokens.css (see DESIGN.md). */
+.fxe{display:grid;gap:var(--bw-3);padding-bottom:var(--bw-4);margin-bottom:var(--bw-4);border-radius:var(--bw-radius)}
+.fxe[hidden]{display:none}
+.fxe-top{display:flex;align-items:center;flex-wrap:wrap;gap:var(--bw-1);background:var(--bw-bar);padding-right:var(--bw-2)}
+.fxe-top h2{flex:1;margin:0}
+.fxe>.bw-banner{margin:0 var(--bw-4)}
+.fxe-cols{display:grid;grid-template-columns:minmax(0,0.7fr) minmax(0,1.6fr);gap:var(--bw-4);padding:0 var(--bw-4);align-items:start}
+.fxe-list{max-height:640px;overflow:auto}
+.fxe-list>li{flex-wrap:wrap;padding-top:var(--bw-1);padding-bottom:var(--bw-1)}
+.fxe-list>li small{flex-basis:100%;font-size:var(--bw-fs-caption);opacity:.7}
+.fxe-edit{display:grid;gap:var(--bw-2);min-width:0}
+.fxe-edit>.bw-bracket{margin:var(--bw-2) 0 0}
+.fxe-edit>.bw-key{justify-self:start}
+.fxe-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--bw-2)}
+.fxe-field{display:grid;gap:var(--bw-1);min-width:0}
+.fxe-nameinput{width:min(100%,22rem)}
+.fxe-pair,.fxe-secs{display:flex;flex-wrap:wrap;gap:var(--bw-1)}
+.fxe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:var(--bw-2)}
+.fxe-grid .bw-select{width:100%}
+.fxe-layer{display:grid;gap:var(--bw-2)}
+.fxe-layerhead h3{flex:1;margin:0}
+.fxe-layer>.bw-caption{margin:0}
+.fxe-swatches{display:flex;flex-wrap:wrap;align-items:center;gap:var(--bw-1)}
+.fxe-swatch{width:56px;padding:4px}
+.fxe-acts{padding-top:var(--bw-2)}
+.fxe-stage{padding:0 var(--bw-4);min-width:0}
+/* iPad landscape (1180 x 820) keeps the list beside the editor; narrower stacks them */
+@media (max-width:1000px){.fxe-cols{grid-template-columns:minmax(0,1fr)}.fxe-list{max-height:260px}}

@@ -147,10 +147,16 @@ class VenueStore:
         cues = self._cues()
         if cues is not None:
             data["cues"] = cues.to_dict()
+        mine = self._effects()
+        if mine is not None:
+            data["effects"] = mine.venue_effects()
         return data
 
     def _cues(self):
         return getattr(self.engine, "manual", None) if self.engine is not None else None
+
+    def _effects(self):
+        return getattr(self.engine, "user_effects", None) if self.engine is not None else None
 
     def check(self, data: dict) -> Patch:
         """Raise ValueError if ``data`` isn't a venue this library can load."""
@@ -173,6 +179,12 @@ class VenueStore:
                 clean_cues(data["cues"])
             except (TypeError, ValueError, AttributeError) as e:
                 raise ValueError(f"Bad cues in the venue: {e}") from e
+        if "effects" in data:
+            from .engine.user_effects import clean_venue_effects
+            try:
+                clean_venue_effects(data["effects"])
+            except (TypeError, ValueError, AttributeError) as e:
+                raise ValueError(f"Bad effects in the venue: {e}") from e
         return patch
 
     def apply(self, data: dict) -> None:
@@ -192,6 +204,9 @@ class VenueStore:
                 cues.load_dict(data["cues"])     # stops every playback, then replaces the cues
             else:
                 cues.release_all()               # a venue saved before cues keeps today's cues
+        mine = self._effects()
+        if mine is not None and "effects" in data:
+            mine.load_venue(data["effects"])     # global effects stay; venue effects swap
 
     # ------------------------------------------------------------------ API
     def summary(self, vid: str, data: dict) -> dict:
@@ -201,6 +216,7 @@ class VenueStore:
                 "fixtures": len(fixtures),
                 "groups": sorted({g for f in fixtures for g in (f.get("groups") or [])}),
                 "cues": len((data.get("cues") or {}).get("cues") or []) if isinstance(data.get("cues"), dict) else 0,
+                "effects": len(data.get("effects") or []) if isinstance(data.get("effects"), list) else 0,
                 "current": vid == self.current}
 
     def list(self) -> List[dict]:
@@ -303,6 +319,9 @@ class VenueStore:
             if "cues" in data:
                 from .cues import clean_doc
                 clean["cues"] = clean_doc(data["cues"])
+            if "effects" in data:
+                from .engine.user_effects import clean_venue_effects
+                clean["effects"] = clean_venue_effects(data["effects"])
             vid = self._free_id(name)
             self._write(vid, clean)
             return vid

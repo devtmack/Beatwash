@@ -370,7 +370,7 @@ class Layer:
 
     def run(self, ctx: Ctx):
         e = LIBRARY[self.effect]
-        return e.fn(ctx, {**e.defaults, **{k: v for k, v in self.params.items() if k != "part"}})
+        return e.fn(ctx, {**e.defaults, **{k: v for k, v in self.params.items() if k not in ("part", "group")}})
 
     def describe(self) -> dict:
         e = LIBRARY[self.effect]
@@ -380,6 +380,8 @@ class Layer:
 
 def summarize(layer: Layer) -> str:
     p = {**LIBRARY[layer.effect].defaults, **layer.params}
+    if layer.effect.startswith("user_") and p.get("label"):
+        return p["label"]
     if layer.effect == "chase":
         names = {"left_to_right": "left to right", "right_to_left": "right to left", "ping_pong": "ping-pong",
                  "center_out": "center out", "outside_in": "outside in", "random": "random"}
@@ -437,7 +439,8 @@ def part_names(groups: List[List[str]]) -> Dict[str, str]:
 
 def apply_layers(ctx: Ctx, layers: Sequence[Layer]):
     """Run a stack of layers and return (colors, levels) per fixture.
-    A layer with a ``part`` param ("a" or "b") only touches that part of the rig."""
+    A layer with a ``part`` param ("a" or "b") only touches that part of the rig, and one
+    with a ``group`` param only the fixtures in that group (none in it: the layer is skipped)."""
     colors: List[RGB] = [(1.0, 1.0, 1.0)] * ctx.n
     levels = [1.0] * ctx.n
     gates = [True] * ctx.n
@@ -446,9 +449,15 @@ def apply_layers(ctx: Ctx, layers: Sequence[Layer]):
         if kind == "pixel":
             continue   # pixel layers run against a different layout in engine.pixels
         part = layer.params.get("part")
-        if part:
-            parts = ctx.parts or split_parts(ctx.groups)
-            idx = parts.get(part) or list(range(ctx.n))
+        group = layer.params.get("group")
+        if part or group:
+            if group:
+                idx = [i for i, gs in enumerate(ctx.groups) if group in gs]
+                if not idx:
+                    continue
+            else:
+                parts = ctx.parts or split_parts(ctx.groups)
+                idx = parts.get(part) or list(range(ctx.n))
             sub = layer.run(ctx.subset(idx))
             neutral = {"color": None, "level": 1.0, "gate": True}[kind]
             vals = [neutral] * ctx.n
