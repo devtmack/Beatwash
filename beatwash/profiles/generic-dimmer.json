@@ -1,0 +1,7 @@
+{
+  "name": "Generic dimmer (1-channel)",
+  "manufacturer": "Generic",
+  "categories": ["Dimmer"],
+  "availableChannels": {"Dimmer": {"capability": {"type": "Intensity"}}},
+  "modes": [{"name": "1-channel", "shortName": "1ch", "channels": ["Dimmer"]}]
+}

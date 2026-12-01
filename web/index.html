@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1a1b1d">
+<title>Beatwash</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="name">Beatwash</div>
+  <nav class="tabs" aria-label="Views">
+    <a href="#live" data-view="live">Live</a>
+    <a href="#patch" data-view="patch">Patch</a>
+  </nav>
+  <div class="status" id="status"></div>
+</header>
+
+<main id="v-live">
+  <section class="panel" aria-label="Stage">
+    <div class="ph"><h2>Stage</h2><span>Decoded from the DMX the cable receives. Click a light to flash it.</span></div>
+    <div class="stage" id="stage"></div>
+  </section>
+  <section class="panel" aria-label="Source">
+    <div class="ph"><h2>What drives the lights</h2><span id="sourcenote"></span></div>
+    <div class="pb row">
+      <div class="row" id="sources"></div>
+      <div class="fader"><label for="master" class="note">Master</label><input id="master" type="range" min="0" max="100" value="100"><span id="mval">100</span></div>
+    </div>
+  </section>
+</main>
+
+<main id="v-patch" hidden>
+  <section class="panel">
+    <div class="ph"><h2>Fixtures in this show</h2><span>Left-to-right order sets how chases move. Edits save as you go.</span></div>
+    <div class="tablewrap"><table>
+      <thead><tr><th>Order</th><th>Name</th><th>Fixture</th><th>Mode</th><th>Universe</th><th>Address</th><th>Channels</th><th>Groups</th><th></th></tr></thead>
+      <tbody id="patchrows"></tbody>
+    </table></div>
+    <div class="pb note" id="patchmsg"></div>
+  </section>
+
+  <section class="panel">
+    <div class="ph"><h2 id="unititle">Universe 1</h2><span id="unisub"></span></div>
+    <div class="row pb" id="unitabs" style="padding-bottom:0"></div>
+    <div class="uni" id="uni"></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <div class="two">
+    <section class="panel">
+      <div class="ph"><h2>Add fixtures</h2><span>Picks the next free address for you</span></div>
+      <div class="pb" style="display:grid;gap:10px">
+        <label class="f">Fixture type<select id="addprofile"></select></label>
+        <div class="row">
+          <label class="f">Mode<select id="addmode"></select></label>
+          <label class="f">How many<input id="addcount" type="number" min="1" max="32" value="1"></label>
+          <label class="f">Universe<input id="adduni" type="number" min="1" max="64" value="1"></label>
+          <label class="f">Group<input id="addgroup" type="text" placeholder="e.g. PARs"></label>
+        </div>
+        <div class="row"><button class="btn" id="addbtn">Add to show</button><span class="note" id="addmsg"></span></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="ph"><h2>New fixture type</h2><span>List what each channel does, in order</span></div>
+      <div class="pb">
+        <div class="row">
+          <label class="f">Name<input id="cname" type="text" placeholder="e.g. Uplight RGBW"></label>
+          <label class="f">Maker<input id="cmaker" type="text" placeholder="optional"></label>
+        </div>
+        <div class="chlist" id="chlist"></div>
+        <div class="row"><button class="btn small" id="chadd">Add channel</button><button class="btn" id="csave">Save fixture type</button><span class="note" id="cmsg"></span></div>
+        <details style="margin-top:12px"><summary class="note">Import from Open Fixture Library</summary>
+          <p class="note">On open-fixture-library.org, open a fixture, choose Download, then "OFL JSON", and paste it here.</p>
+          <textarea id="ofl" aria-label="Open Fixture Library JSON"></textarea>
+          <div class="row" style="margin-top:8px"><button class="btn" id="oflbtn">Import</button><span class="note" id="oflmsg"></span></div>
+        </details>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="killbar">
+  <p id="killnote">Kill turns every light off at once.</p>
+  <button class="kill" id="kill">Kill all</button>
+</div>
+<script src="/web/app.js"></script>
+</body>
+</html>
