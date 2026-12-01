@@ -15,23 +15,22 @@ fixture profile that isn't built in, so a venue moves to another laptop whole.
 from __future__ import annotations
 
 import json
-import re
 import threading
 import time
 from pathlib import Path
 from typing import Dict, List, Optional
 
+from .fixtures import PROFILE_KEY, make_key
 from .patch import Patch
+from .system import save_json
 
 FORMAT = "beatwash-venue"
 VERSION = 1
 ENGINE_KEYS = ("look", "energy", "speed", "fills")
-_SLUG = re.compile(r"[^a-z0-9]+")
-_KEY = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
 def slug(name: str) -> str:
-    return _SLUG.sub("-", name.strip().lower()).strip("-")[:48] or "venue"
+    return make_key(name)[:48] or "venue"
 
 
 def _clean_name(name) -> str:
@@ -106,9 +105,7 @@ class VenueStore:
     def _write(self, vid: str, data: dict) -> None:
         self.folder.mkdir(parents=True, exist_ok=True)
         path = self._path(vid)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(data, indent=2), encoding="utf-8")
-        tmp.replace(path)
+        save_json(path, data)
 
     def _free_id(self, name: str) -> str:
         base = slug(name)
@@ -282,7 +279,7 @@ class VenueStore:
             for f in (data.get("patch") or {}).get("fixtures") or []:
                 key = f.get("profile", "")
                 path = self.user_profile_dir / f"{key}.json"
-                if _KEY.fullmatch(key or "") and key not in profiles and path.is_file():
+                if PROFILE_KEY.fullmatch(key or "") and key not in profiles and path.is_file():
                     try:
                         profiles[key] = json.loads(path.read_text(encoding="utf-8"))
                     except (OSError, ValueError):
@@ -303,7 +300,7 @@ class VenueStore:
             for key, prof in profiles.items():
                 if key in lib.profiles:
                     continue
-                if not _KEY.fullmatch(str(key)) or self.user_profile_dir is None:
+                if not PROFILE_KEY.fullmatch(str(key)) or self.user_profile_dir is None:
                     raise ValueError(f"Bad fixture profile name {key!r}")
                 try:
                     lib.add(key, prof, self.user_profile_dir)

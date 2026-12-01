@@ -473,6 +473,14 @@
         edit(f.id, {groups: groups.value.split(",").map(function (s) { return s.trim(); }).filter(Boolean)});
       };
       tr.appendChild(wrap(groups));
+      var curve = el("select", {"aria-label": f.name + " brightness curve", "title": "Soft, Medium and Deep keep low levels dimmer, for fixtures that look too bright when turned down"});
+      [["linear", "Linear"], ["soft", "Soft"], ["medium", "Medium"], ["deep", "Deep"]].forEach(function (c) {
+        var o = el("option", {value: c[0]}, c[1]);
+        if ((f.curve || "linear") === c[0]) o.selected = true;
+        curve.appendChild(o);
+      });
+      curve.onchange = function () { edit(f.id, {curve: curve.value}); };
+      tr.appendChild(wrap(curve));
       var tdA = el("td");
       var flash = el("button", {"class": "btn small"}, "Flash");
       flash.onclick = function () { api("POST", "/api/identify", {id: S.identify === f.id ? null : f.id}).then(function (r) { S.identify = r.identify; markIdent(); }); };
@@ -486,7 +494,7 @@
       tb.appendChild(tr);
     });
     if (!ord.length) {
-      var tr = el("tr"); var td = el("td", {colspan: "8", "class": "note"}, "No fixtures yet. Add some below.");
+      var tr = el("tr"); var td = el("td", {colspan: "9", "class": "note"}, "No fixtures yet. Add some below.");
       tr.appendChild(td); tb.appendChild(tr);
     }
   }
@@ -605,6 +613,7 @@
     else if (e.installed) m.appendChild(el("span", {"class": "tag"}, "Used before"));
     if (e.hazard === "laser") m.appendChild(el("span", {"class": "tag warn"}, "Laser"));
     if (e.hazard === "fog") m.appendChild(el("span", {"class": "tag warn"}, "Fog"));
+    if (e.hazard === "haze") m.appendChild(el("span", {"class": "tag"}, "Haze"));
     m.appendChild(el("span", {"class": "chn"}, modeCounts(e)));
     b.appendChild(m);
     b.onclick = function () { pickLib(e); };
@@ -642,7 +651,7 @@
   var ROLE_NAME = {intensity: "Dimmer", intensity_fine: "Dimmer fine", red: "Red", green: "Green", blue: "Blue",
     white: "White", amber: "Amber", uv: "UV", cyan: "Cyan", magenta: "Magenta", yellow: "Yellow", lime: "Lime",
     strobe: "Strobe / shutter", program: "Built-in programs (held off)", program_speed: "Program speed",
-    pan: "Pan", pan_fine: "Pan fine", tilt: "Tilt", tilt_fine: "Tilt fine", fog: "Fog output (armed on Live)",
+    pan: "Pan", pan_fine: "Pan fine", tilt: "Tilt", tilt_fine: "Tilt fine", fog: "Fog output (armed on Live)", haze: "Haze output (switched on Live)",
     color_wheel: "Color wheel", gobo: "Gobo wheel (held open)"};
   function renderLibDetail() {
     var e = LIB.sel, box = $("libdet"); box.textContent = "";
@@ -659,6 +668,8 @@
     box.appendChild(head);
     if (e.hazard === "laser") box.appendChild(el("p", {"class": "warnbox"},
       "Beatwash never aims a laser. Once you arm lasers on the Live page (confirming they're above head height), it switches this one into its own sound-active show during drops and off otherwise. Every other channel stays at 0. A laser without off and sound modes in its profile always stays off."));
+    if (e.hazard === "haze") box.appendChild(el("p", {"class": "warnbox"},
+      "A hazer runs a thin, steady haze at a low level. Switch it on and set its level on the Live page. It never bursts, and it starts off every launch."));
     if (e.hazard === "fog") box.appendChild(el("p", {"class": "warnbox"},
       "Fog only runs after you arm it on the Live page. Then it puffs for a few seconds at the start of drops on harder tracks, at most once every 90 seconds and 2 minutes in any hour. Arming never survives a restart."));
 
@@ -734,6 +745,7 @@
     var c = e.categories || [];
     if (e.hazard === "laser") return "Lasers";
     if (e.hazard === "fog") return "Fog";
+    if (e.hazard === "haze") return "Haze";
     if (c.indexOf("Moving Head") >= 0) return "Movers";
     if (c.indexOf("Pixel Bar") >= 0) return "Bars";
     if (c.indexOf("Strobe") >= 0 || c.indexOf("Blinder") >= 0) return "Strobes";
@@ -876,11 +888,26 @@
   $("recon").onchange = function () { api("POST", "/api/recordings", {record: this.checked}).then(renderRecordings); };
   $("recsel").onchange = function () { api("POST", "/api/recordings", {play: this.value}).then(renderRecordings); };
 
+  // Tap tempo: the average of the last few taps (a gap over 2 s starts again). Held by the engine, never saved.
+  var taps = [];
+  $("tap").onclick = function () {
+    var t = performance.now();
+    if (taps.length && t - taps[taps.length - 1] > 2000) taps = [];
+    taps.push(t); taps = taps.slice(-5);
+    if (taps.length < 2) return;
+    var bpm = 60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1));
+    if (bpm >= 60 && bpm <= 200) postEngine({tap_bpm: Math.round(bpm * 10) / 10});
+  };
+  $("tapclear").onclick = function () { taps = []; postEngine({tap_bpm: 0}); };
+
   function renderEngineSettings() {
     var st = S.engine.settings;
     document.querySelectorAll(".look").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.look === st.look)); });
     document.querySelectorAll("#energy button").forEach(function (b) { b.setAttribute("aria-pressed", String(b.dataset.energy === st.energy)); });
     document.querySelectorAll("#speed button").forEach(function (b) { b.setAttribute("aria-pressed", String(parseFloat(b.dataset.speed) === st.speed)); });
+    $("tap").textContent = st.tap_bpm ? "Tap · " + Math.round(st.tap_bpm) : "Tap";
+    $("tap").setAttribute("aria-pressed", String(!!st.tap_bpm));
+    $("tapclear").disabled = !st.tap_bpm;
     $("hold").setAttribute("aria-pressed", String(st.hold));
     $("black").setAttribute("aria-pressed", String(st.blackout));
     $("musicsel").value = st.music;
@@ -890,6 +917,20 @@
   }
   function hasFog() {
     return !!(S && S.show && S.show.fixtures.some(function (f) { var p = profiles[f.profile]; return p && p.hazard === "fog"; }));
+  }
+  function hasHaze() {
+    return !!(S && S.show && S.show.fixtures.some(function (f) { var p = profiles[f.profile]; return p && p.hazard === "haze"; }));
+  }
+  function renderHaze() {
+    var row = $("hazerow"); row.hidden = !hasHaze();
+    if (row.hidden || !S.engine) return;
+    var st = S.engine.settings, pct = Math.round(st.haze_level * 100);
+    $("hazeon").setAttribute("aria-pressed", String(!!st.haze));
+    $("hazeon").textContent = st.haze ? "Haze on" : "Haze off";
+    if (document.activeElement !== $("hazelvl")) $("hazelvl").value = pct;
+    $("hazeval").textContent = pct;
+    $("hazenote").textContent = st.haze ? "Steady haze at " + pct + "%. Kill and blackout stop it."
+                                        : "Off. Switch on for a thin steady haze. It doesn't survive a restart.";
   }
   function renderLaser(src) {
     var ls = (S && S.lasers) || [], row = $("laserrow");
@@ -921,6 +962,8 @@
   $("black").onclick = function () { postEngine({blackout: !S.engine.settings.blackout}); };
   $("fogarm").onclick = function () { postEngine({fog: !S.engine.settings.fog}); };
   $("fognow").onclick = function () { postEngine({fog_now: true}); };
+  $("hazeon").onclick = function () { postEngine({haze: !S.engine.settings.haze}); };
+  $("hazelvl").oninput = function () { $("hazeval").textContent = this.value; postEngine({haze_level: this.value / 100}); };
   $("laserarm").onclick = function () { if (!S.engine.settings.laser) { $("laserconfirm").hidden = false; $("laseryes").focus(); } };
   $("laserno").onclick = function () { $("laserconfirm").hidden = true; };
   $("laseryes").onclick = function () { $("laserconfirm").hidden = true; postEngine({laser: true, confirm_above_heads: true}); };
@@ -976,6 +1019,7 @@
     }
     var m = src.music, playing = m.playing;
     renderFog(src);
+    renderHaze();
     renderLaser(src);
     $("t-title").textContent = playing ? (m.track.title || "Unknown track") : "Waiting for music";
     $("t-artist").textContent = playing ? [m.track.artist, m.track.deck ? "deck " + m.track.deck : "", m.track.mood ? m.track.mood + " mood" : ""].filter(Boolean).join(" · ") : "Playing a slow idle look until music starts";
@@ -1058,7 +1102,7 @@
     // Pick up changes made from another screen (phone and laptop both open).
     if (S && S.engine) {
       var mine = S.engine.settings, theirs = src.settings, changed = false;
-      ["look", "energy", "hold", "blackout", "music", "speed", "fog", "laser"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
+      ["look", "energy", "hold", "blackout", "music", "speed", "tap_bpm", "fog", "haze", "haze_level", "laser"].forEach(function (k) { if (mine[k] !== theirs[k]) { mine[k] = theirs[k]; changed = true; } });
       if (changed) renderEngineSettings();
     }
     $("scenesub").textContent = src.settings.hold ? "Held" : (sc ? (SECTION_NAMES[sc.section] || sc.section) + " scene, picked by the engine" : "");

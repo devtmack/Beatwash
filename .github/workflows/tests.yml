@@ -51,6 +51,21 @@ jobs:
         shell: bash
         run: cat run.log || true
 
+  lint:
+    # Ruff and mypy, configured in pyproject.toml (beatwash/rekordbox and the XDJ vendor code are excluded)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: python -m pip install -e ".[lint]"
+      - name: Ruff
+        run: ruff check .
+      - name: mypy
+        run: mypy
+
   ui:
     # End-to-end UI tests and screenshots in headless Chromium (tests/e2e, tools/screenshots.py)
     runs-on: ubuntu-latest

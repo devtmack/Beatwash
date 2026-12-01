@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from beatwash.engine.audio import SR, BeatTracker
-from beatwash.engine.core import RECIPES, LiveEngine, Settings
+from beatwash.engine.core import RECIPES, LiveEngine
 from beatwash.engine.effects import LIBRARY, Ctx, Layer, apply_layers
 from beatwash.engine.music import MusicState, SimMusic
 from beatwash.fixtures import ProfileLibrary

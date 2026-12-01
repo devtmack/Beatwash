@@ -19,16 +19,25 @@ from functools import cached_property
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+PROFILE_KEY = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")   # a profile's key is also its file name
+
+
+def make_key(text: str) -> str:
+    """Lower-case letters and digits joined by hyphens: \"Acme & Co/Bar 6\" becomes \"acme-co-bar-6\"."""
+    return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")
+
 BUILTIN_DIR = Path(__file__).parent / "profiles"
 
 # Channel roles the renderer understands. Anything else is "generic" and is held at
 # its default value.
 COLOR_ROLES = ("red", "green", "blue", "white", "amber", "uv", "cyan", "magenta", "yellow", "lime")
 ROLES = ("intensity", "intensity_fine", *COLOR_ROLES, "strobe", "program", "program_speed",
-         "pan", "pan_fine", "tilt", "tilt_fine", "fog", "color_wheel", "gobo", "generic")
+         "pan", "pan_fine", "tilt", "tilt_fine", "fog", "haze", "color_wheel", "gobo", "generic")
 
 # Fixture categories that must never be driven like an ordinary light.
-HAZARD_CATEGORIES = {"Laser": "laser", "Smoke": "fog", "Hazer": "fog"}
+# A fogger makes thick bursts (armed, rationed); a hazer makes a thin steady haze (its own
+# on/off and level, no burst limits).
+HAZARD_CATEGORIES = {"Laser": "laser", "Smoke": "fog", "Hazer": "haze"}
 # A channel of a laser built into a multi-part fixture (GigBAR-style: PARs, derbies,
 # strobes and a laser on one bar). Those channels are always held off; see render.py.
 LASER_KEY = re.compile(r"\blaser", re.I)
@@ -54,7 +63,7 @@ def fixture_kind(categories: List[str], name: str = "", hazard: str = "") -> str
         return "bar"
     if "Laser" in cats:
         return "laser"
-    if "Hazer" in cats or re.search(r"\bhaze", n):
+    if hazard == "haze" or "Hazer" in cats or re.search(r"\bhaze", n):
         return "hazer"
     if "Smoke" in cats or hazard == "fog":
         return "fog"
@@ -167,7 +176,7 @@ class Mode:
     def __post_init__(self) -> None:
         heads = self.heads
         if not heads:
-            groups = {}
+            groups: Dict[str, List[int]] = {}
             for i, ch in enumerate(self.channels):
                 if ch.pixel:
                     groups.setdefault(ch.pixel, []).append(i)
@@ -187,7 +196,7 @@ class Mode:
             cells.append(slots)
             keys.append(key)
             if self.positions:
-                points.append(tuple(self.positions[j]))
+                points.append(tuple(self.positions[j] or ()))      # None was skipped above
         if len(cells) <= 1:
             slots = {}
             for i, c in enumerate(self.channels):
@@ -197,7 +206,7 @@ class Mode:
             return
         if not points:
             matches = [re.fullmatch(r"\((\d+),\s*(\d+)(?:,\s*(\d+))?\)", key) for key in keys]
-            points = ([tuple(int(x or 1) for x in match.groups()) for match in matches]
+            points = ([tuple(int(x or 1) for x in match.groups()) for match in matches if match]
                       if all(matches) else [(i, 0, 0) for i in range(len(cells))])
         self.pixels = tuple(Pixel(slots, offset) for slots, offset in zip(cells, pixel_offsets(points)))
 
@@ -244,10 +253,12 @@ class Profile:
 
     @cached_property
     def hazard(self) -> str:
-        """"laser" or "fog" for fixtures that need arming and limits, else ""."""
-        for cat in self.categories:
-            if cat in HAZARD_CATEGORIES and HAZARD_CATEGORIES[cat] == "fog":
-                return "fog"
+        """"laser", "fog" or "haze" for fixtures that must not be driven like a light, else "".
+        A fixture filed as both a fogger and a hazer is treated as a fogger (the stricter rule)."""
+        if "Smoke" in self.categories:
+            return "fog"
+        if "Hazer" in self.categories:
+            return "haze"
         if self._laser_by_name():       # some libraries file lasers as "Effect"
             return "" if self.laser_part else "laser"
         return ""
@@ -405,13 +416,17 @@ def parse_profile(key: str, data: dict) -> Profile:
         if coarse is not None:
             ch.role = _FINE_ROLES.get(coarse.role, "generic")
             ch.default = 0
-    if any(c in ("Smoke", "Hazer") for c in data.get("categories", [])):
-        for ch in channels.values():   # a fog pump must never follow the light level
+    cats = data.get("categories", [])
+    if any(c in ("Smoke", "Hazer") for c in cats):
+        out_role = "fog" if "Smoke" in cats else "haze"
+        for ch in channels.values():   # a fog or haze pump must never follow the light level
             if ch.role == "intensity" and _FOG_WORDS.search(ch.key):
-                ch.role = "fog"
+                ch.role = out_role
+            elif ch.role == "fog":
+                ch.role = out_role
     modes = []
     for m in data.get("modes", []):
-        chs = []
+        chs: List[Channel] = []
         for ch_name in m["channels"]:
             if ch_name is None:   # OFL uses null for an unused slot
                 chs.append(Channel(f"unused{len(chs) + 1}", "generic"))
@@ -465,6 +480,8 @@ class ProfileLibrary:
 
     def add(self, key: str, data: dict, folder: Path) -> Profile:
         """Validate and save a new (custom or imported) profile."""
+        if not PROFILE_KEY.fullmatch(str(key)):          # it becomes a file name: no "..", no slashes
+            raise ValueError(f"Bad fixture profile name {key!r}")
         profile = parse_profile(key, data)
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{key}.json").write_text(json.dumps(data, indent=2), encoding="utf-8")

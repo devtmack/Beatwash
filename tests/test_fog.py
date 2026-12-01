@@ -137,3 +137,74 @@ def test_arming_is_never_saved(tmp_path):
     path = tmp_path / "settings.json"
     Settings(fog=True).save(path)
     assert Settings.load(path).fog is False
+
+
+# ---- hazers: a thin steady haze, not fog bursts ----
+HAZER = {"name": "Test hazer", "categories": ["Hazer"], "availableChannels": {
+    "Haze": {"capability": {"type": "Fog"}}, "Output": {"capability": {"type": "Intensity"}}},
+    "modes": [{"name": "2ch", "channels": ["Haze", "Output"]}]}
+
+
+def rig_with_haze(tmp_path, **settings):
+    lib = ProfileLibrary()
+    lib.add("test-hazer", HAZER, tmp_path / "profiles")
+    patch = Patch.load(RIG)
+    patch.fixtures.append(PatchedFixture("haze1", "Hazer", "test-hazer", "2ch", 1, 500))
+    eng = LiveEngine({"xdj": Clock(HARD)}, Settings(energy="auto", music="xdj", **settings), seed=1)
+    show = Show(patch, lib, [FakeOutput()])
+    show.set_source(eng)
+    return show, eng
+
+
+def haze_byte(show):
+    show.compute(now=10.0)
+    return show.frames[1][499]
+
+
+def test_hazer_is_its_own_hazard_not_fog(tmp_path):
+    lib = ProfileLibrary()
+    lib.add("test-hazer", HAZER, tmp_path / "profiles")
+    p = lib.get("test-hazer")
+    assert p.hazard == "haze" and p.kind == "hazer"
+    assert [c.role for c in p.mode("2ch").channels] == ["haze", "haze"]
+
+
+def test_hazer_off_at_launch_and_never_follows_light_level(tmp_path):
+    show, eng = rig_with_haze(tmp_path)
+    assert haze_byte(show) == 0 and show.frames[1][500] == 0
+
+
+def test_hazer_steady_at_its_level_with_no_bursts(tmp_path):
+    show, eng = rig_with_haze(tmp_path, haze=True, haze_level=0.3)
+    seen = set()
+    for t in range(0, 600):
+        show.compute(now=t * 0.5)     # five minutes, across drops: no cooldown, no cap
+        seen.add(show.frames[1][499])
+    assert seen == {round(0.3 * 255)}
+    assert not eng.fog.armed
+
+
+def test_hazer_stops_on_kill_and_off_switch(tmp_path):
+    show, eng = rig_with_haze(tmp_path, haze=True, haze_level=0.5)
+    assert haze_byte(show) > 0
+    show.killed = True
+    assert haze_byte(show) == 0
+    show.killed = False
+    eng.settings.haze = False
+    assert haze_byte(show) == 0
+
+
+def test_haze_does_not_arm_or_loosen_fog(tmp_path):
+    show, eng = rig_with_haze(tmp_path, haze=True)
+    haze_byte(show)
+    assert eng.fog.armed is False and eng.fog.level(10.0) == 0.0
+
+
+def test_haze_controls_clamp_and_stay_off_by_default(tmp_path):
+    from beatwash.controls import change_engine
+    show, eng = rig_with_haze(tmp_path)
+    assert eng.settings.haze is False and "haze" not in Settings.SAVED
+    change_engine(eng, {"haze": True, "haze_level": 7})
+    assert eng.settings.haze is True and eng.settings.haze_level == 1.0
+    change_engine(eng, {"haze_level": -2})
+    assert eng.settings.haze_level == 0.0

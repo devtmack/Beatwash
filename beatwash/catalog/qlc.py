@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
-from typing import Dict, List, Optional
+from typing import Any, Dict, List
 
 _TYPE_TO_CATEGORIES = {
     "Color Changer": ["Color Changer"], "Dimmer": ["Dimmer"], "Effect": ["Effect"], "Fan": ["Fan"],
@@ -176,6 +176,7 @@ def _channel(ch, fixture_type: str, has_mixing: bool) -> dict:
         cp = el.get("Preset", "")
         text = _text(el)
         res1 = el.get("Res1") or ""
+        cap: Dict[str, Any]
         if is_fog:
             cap = {"type": "NoFunction"} if _is_idle(text) or lo == 0 and hi <= 5 else {"type": "FogOutput"}
         elif group == "Shutter" or cp.startswith(("Shutter", "Strobe", "Pulse", "Ramp")):
@@ -264,7 +265,7 @@ def convert(xml_text: str, source_path: str = "") -> dict:
             base_of[name] = {"Pan": "PositionPan", "Tilt": "PositionTilt"}.get(gt) or \
                 ("Intensity" + colour if colour in _COLORS else "IntensityDimmer")
 
-    modes = []
+    modes: List[Dict[str, Any]] = []
     used = set()
     for m in root.findall("Mode"):
         slots = sorted(m.findall("Channel"), key=lambda e: int(e.get("Number", 0)))
@@ -287,7 +288,11 @@ def convert(xml_text: str, source_path: str = "") -> dict:
             idx = [i for i in idx if i < len(names)]
             if idx:
                 heads.append(idx)
-        mode = {"name": m.get("Name") or f"{len(names)}ch", "channels": names}
+        name = m.get("Name") or f"{len(names)}ch"
+        taken = {md["name"] for md in modes}
+        if name in taken:       # a second mode with the same name could never be picked
+            name = next(f"{name} ({i})" for i in range(2, 99) if f"{name} ({i})" not in taken)
+        mode = {"name": name, "channels": names}
         mode["shortName"] = mode["name"]
         if len(heads) > 1:
             mode["heads"] = heads
@@ -303,7 +308,7 @@ def convert(xml_text: str, source_path: str = "") -> dict:
     available = {k: available[k] for k in order if k in used}
 
     phys = root.find("Physical")
-    physical = {}
+    physical: Dict[str, Any] = {}
     if phys is not None:
         d = phys.find("Dimensions")
         if d is not None:
@@ -322,14 +327,26 @@ def convert(xml_text: str, source_path: str = "") -> dict:
         lens = phys.find("Lens")
         if lens is not None:
             try:
-                lo, hi = float(lens.get("DegreesMin", 0)), float(lens.get("DegreesMax", 0))
-                if hi:
-                    physical["lens"] = {"degreesMinMax": [lo, hi]}
+                deg_lo, deg_hi = float(lens.get("DegreesMin", 0)), float(lens.get("DegreesMax", 0))
+                if deg_hi:
+                    physical["lens"] = {"degreesMinMax": [deg_lo, deg_hi]}
             except ValueError:
                 pass
         b = phys.find("Bulb")
         if b is not None and b.get("Type"):
             physical["bulb"] = {"type": b.get("Type")}
+        f = phys.find("Focus")
+        if f is not None:       # how far a moving head or scanner turns: aiming needs it
+            focus: Dict[str, Any] = {}
+            for attr, key in (("PanMax", "panMax"), ("TiltMax", "tiltMax")):
+                try:
+                    v = float(f.get(attr, 0))
+                except ValueError:
+                    continue
+                if v > 0:
+                    focus[key] = int(v) if v.is_integer() else v
+            if focus:
+                physical["focus"] = focus
 
     return {
         "name": model,

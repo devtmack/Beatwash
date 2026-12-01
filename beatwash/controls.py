@@ -20,9 +20,17 @@ def change_engine(engine, data: dict) -> dict:
         if float(data["speed"]) not in SPEEDS:
             raise ValueError(f"Speed must be one of {list(SPEEDS)}")
         st.speed = float(data["speed"])
-    for k in ("hold", "strobe", "blackout", "flash", "fills", "fog"):
+    if "tap_bpm" in data:      # 0 goes back to following the music
+        from .engine.core import TAP_MAX, TAP_MIN
+        v = float(data["tap_bpm"])
+        if v and not TAP_MIN <= v <= TAP_MAX:
+            raise ValueError(f"Tapped tempo must be {TAP_MIN:.0f} to {TAP_MAX:.0f} BPM")
+        st.tap_bpm = round(v, 1)
+    for k in ("hold", "strobe", "blackout", "flash", "fills", "fog", "haze"):
         if k in data:
             setattr(st, k, bool(data[k]))
+    if "haze_level" in data:
+        st.haze_level = round(max(0.0, min(1.0, float(data["haze_level"]))), 3)
     if "music" in data:
         st.music = str(data["music"])
     if "laser" in data:

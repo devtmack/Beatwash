@@ -14,6 +14,13 @@
   "manual": "https://soundpro.com/content/product-documents/GigBAR_MOVE_ILS_UM_US_Rev13.pdf",
   "replaces": []
  },
+ "physical": {
+  "focus": {
+   "type": "Head",
+   "panMax": 540,
+   "tiltMax": 180
+  }
+ },
  "availableChannels": {
   "Par 1 Red": {
    "capability": {

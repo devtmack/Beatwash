@@ -14,7 +14,7 @@ from .outputs.base import Output
 from .outputs.routing import RoutingOutput
 from .patch import Patch, UNIVERSE_SIZE
 from .laser import laser_values
-from .render import BLACK, LASER_ON, LightState, render_mode
+from .render import BLACK, LASER_ON, LightState, apply_curve, render_mode
 
 States = Dict[str, LightState]
 log = logging.getLogger(__name__)
@@ -139,7 +139,7 @@ class Show:
         return bool(getattr(getattr(self.source, "settings", None), "blackout", False))
 
     def describe_outputs(self) -> list[dict]:
-        result = []
+        result: list[dict] = []
         for out in self.outputs:
             status = out.describe()
             if status["kind"] == "routing":
@@ -216,6 +216,8 @@ class Show:
                     if st is not None and self.master < 1.0:
                         st = st.copy()
                         st.intensity *= self.master
+                    if st is not None and f.curve != "linear":
+                        st = apply_curve(st, f.curve)
                     values[f.id] = render_mode(mode, st or BLACK)
                 except KeyError:
                     continue

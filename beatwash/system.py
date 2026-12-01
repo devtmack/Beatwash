@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Things the laptop has to get right for an unattended gig: a log file, not sleeping,
-and not starting twice."""
+not starting twice, and saves that survive the power going out."""
 
 from __future__ import annotations
 
+import json
 import logging
 import os
 import socket
@@ -11,6 +12,15 @@ import subprocess
 import sys
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+
+
+def save_json(path: Path, data, indent: int = 2) -> None:
+    """Write JSON beside the file, then swap it in: a crash mid-save leaves the old file whole."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=indent), encoding="utf-8")
+    tmp.replace(path)
 
 
 def setup_logging(folder: Path) -> Path:

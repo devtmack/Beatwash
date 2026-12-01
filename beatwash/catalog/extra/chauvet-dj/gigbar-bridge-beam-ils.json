@@ -12,6 +12,13 @@
   "manual": "https://www.chauvetdj.com/wp-content/uploads/2026/05/GigBAR_Bridge_Beam_ILS_UM_Rev2.pdf",
   "replaces": []
  },
+ "physical": {
+  "focus": {
+   "type": "Head",
+   "panMax": 540,
+   "tiltMax": 270
+  }
+ },
  "availableChannels": {
   "Par 1 Red": {
    "capability": {

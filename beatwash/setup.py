@@ -29,15 +29,15 @@ from typing import Dict, List, Optional
 from .patch import UNIVERSE_SIZE, PatchedFixture, Patch
 from .render import LightState
 from .show import Source
+from .system import save_json
 
 STEPS = ("welcome", "output", "fixtures", "place", "test", "save")
-MUSIC_CHOICES = ("xdj", "rekordbox", "audio")
 OUTPUT_KINDS = ("usb-dmx", "art-net", "sacn", "sim")
 # Group names the wizard gives each kind of fixture, so the engine can give PARs and bars
 # different jobs (see effects.split_parts) without anyone typing group names.
 GROUP_FOR_KIND = {"par": "PARs", "bar": "Bars", "wash": "Washes", "moving_head": "Movers",
                   "scanner": "Scanners", "strobe": "Strobes", "blinder": "Blinders",
-                  "laser": "Lasers", "fog": "Fog", "hazer": "Fog", "effect": "Effects",
+                  "laser": "Lasers", "fog": "Fog", "hazer": "Haze", "effect": "Effects",
                   "matrix": "Matrix", "dimmer": "Dimmers"}
 # The notice the rekordbox source itself gives (``describe()["notice"]``) is the one shown;
 # this copy of its words is only for when the source can't be asked.
@@ -92,10 +92,7 @@ class SetupFlow:
         if self.path is None:
             return
         try:
-            self.path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = self.path.with_suffix(".tmp")
-            tmp.write_text(json.dumps(self.describe(), indent=2), encoding="utf-8")
-            tmp.replace(self.path)
+            save_json(self.path, self.describe())
         except OSError:
             pass            # the wizard still works this session; it may open again next launch
 

@@ -71,7 +71,7 @@ def parse_routing(data: dict) -> tuple[Route, ...]:
                     r"COM[1-9][0-9]*|/dev/(?:tty[A-Za-z0-9._-]+|serial/by-id/[A-Za-z0-9._-]+)", port)):
                 raise ValueError("Enter a COM port or a /dev serial device, or leave it blank for Auto")
             route = Route(kind, universe, port=port)
-            endpoint = (kind,)   # Beatwash supports one wired USB cable per show.
+            endpoint: tuple = (kind,)   # Beatwash supports one wired USB cable per show.
         elif kind == "art-net":
             target = _number(item.get("target"), "Art-Net Port-Address", 0, 32767)
             route = Route(kind, universe, target=target, host=_host(item.get("host")))

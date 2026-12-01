@@ -37,13 +37,31 @@ class LightState:
     fog: float = 0.0
     extra: Dict[str, float] = field(default_factory=dict)
     pixels: tuple = ()       # ((RGB, level multiplier), ...) in the profile's physical pixel order
+    haze: float = 0.0        # a hazer's steady output level
 
     def copy(self) -> "LightState":
         return LightState(self.intensity, tuple(self.color), self.white, self.amber, self.uv,
-                          self.strobe_hz, self.pan, self.tilt, self.fog, dict(self.extra), self.pixels)
+                          self.strobe_hz, self.pan, self.tilt, self.fog, dict(self.extra), self.pixels, self.haze)
 
 
 BLACK = LightState(intensity=0.0, color=(0.0, 0.0, 0.0))
+
+# Per-fixture brightness curves: level -> level ** gamma. Cheap LED fixtures bunch up near
+# full at low levels, so a higher gamma makes the bottom half of a fade usable. 0 and 1 map to
+# themselves, so a curve never lights a dark fixture or dims a full one.
+CURVES = {"linear": 1.0, "soft": 1.5, "medium": 2.2, "deep": 3.0}
+
+
+def apply_curve(state: LightState, curve: str) -> LightState:
+    """``state`` with its intensity (and per-pixel levels) run through ``curve``."""
+    g = CURVES.get(curve, 1.0)
+    if g == 1.0:
+        return state
+    s = state.copy()
+    s.intensity = _clamp(s.intensity) ** g
+    if s.pixels:
+        s.pixels = tuple((c, _clamp(lv) ** g) for c, lv in s.pixels)
+    return s
 
 
 def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True) -> bytes:
@@ -58,7 +76,7 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
     r, g, b = (_clamp(c) for c in s.color)
     if s.intensity <= 0:          # dark means every emitter at 0, not just the dimmer
         r = g = b = 0.0
-        s = LightState(0.0, (0.0, 0.0, 0.0), 0.0, 0.0, 0.0, 0.0, s.pan, s.tilt, s.fog, s.extra)
+        s = LightState(0.0, (0.0, 0.0, 0.0), 0.0, 0.0, 0.0, 0.0, s.pan, s.tilt, s.fog, s.extra, haze=s.haze)
     w = _clamp(s.white)
     plan = _plan(mode)
     if pull_white and plan.white_emitter:
@@ -99,6 +117,8 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
             out[i] = _strobe_value(ch, s.strobe_hz)
         elif role == "fog":
             out[i] = _byte(s.fog)
+        elif role == "haze":
+            out[i] = _byte(s.haze)
         elif ch.key in s.extra:
             out[i] = _byte(s.extra[ch.key])
         else:
@@ -255,7 +275,8 @@ def _pattern_value(ch, strobing: bool):
             re.search(r"program|auto", _text(r), re.I)
     steady = next((r for r in ch.ranges if re.search(r"all on|steady", _text(r), re.I)), None)
     manual = next((r for r in ch.ranges if r.kind == "ShutterStrobe" and r.detail.lower() not in ("open", "closed")
-                   and not re.search(r"blackout|no function|all on", _text(r), re.I) and not is_auto(r) and not re.search(r"sound", _text(r), re.I) and r.size >= 10), None)
+                   and not re.search(r"blackout|no function|all on", _text(r), re.I) and not is_auto(r)
+                   and not re.search(r"sound", _text(r), re.I) and r.size >= 10), None)
     dark = next((r for r in ch.ranges if re.search(r"blackout|no function|closed", _text(r), re.I)
                  or r.kind == "NoFunction" or r.detail.lower() == "closed"), None)
     if strobing and manual is not None:
