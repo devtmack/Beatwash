@@ -29,12 +29,18 @@ KILL = {
 }
 
 
+def wait_for(page, selector: str, timeout: int = 5000):
+    """Wait until ``selector`` matches. Polls on a timer, not on animation frames: the 3D stage
+    keeps headless Chromium's software GL busy, so Playwright's frame-based waits can starve."""
+    page.wait_for_function("s => !!document.querySelector(s)", arg=selector, polling=100, timeout=timeout)
+
+
 def open_page(page, sim, name: str):
     path, ready = PAGES[name]
     if name == "setup":
         sim.call("POST", "/api/setup", {"action": "restart"})
     page.goto(sim.base + path)
-    page.wait_for_selector(ready, state="attached", timeout=10_000)
+    wait_for(page, ready, timeout=10_000)
     page.wait_for_timeout(500)          # let the first WebSocket frames land
 
 
@@ -69,7 +75,7 @@ def test_escape_kills_from_every_page(page, sim, name):
 def test_kill_shows_on_screen(page, sim):
     open_page(page, sim, "live")
     page.click("#kill")
-    page.wait_for_selector("#kill.on", timeout=5000)
+    wait_for(page, "#kill.on")
     assert page.get_attribute("#kill", "aria-pressed") == "true"
     page.click("#kill")                  # the main page's Kill toggles back
     sim.wait(lambda: not sim.state()["killed"], what="restore from Live")
@@ -78,7 +84,7 @@ def test_kill_shows_on_screen(page, sim):
 def test_console_kill_needs_a_hold_to_restore(page, sim):
     open_page(page, sim, "console")
     page.click("#kill")
-    page.wait_for_selector("#killbanner:not([hidden])", timeout=5000)
+    wait_for(page, "#killbanner:not([hidden])")
     page.click("#kill")                  # a tap doesn't bring the lights back
     page.wait_for_timeout(500)
     assert sim.state()["killed"] is True
@@ -105,8 +111,9 @@ def test_live_look_and_blackout(page, sim):
 def test_tabs_switch_views(page, sim):
     open_page(page, sim, "live")
     for view in ("stage", "patch", "effects", "live"):
-        page.click(f'.tabs a[data-view="{view}"]')
-        page.wait_for_function(f"!document.getElementById('v-{view}').hidden", timeout=5000)
+        # A plain DOM click: Playwright's click waits for animation frames, which the stage starves.
+        page.evaluate("s => document.querySelector(s).click()", f'.tabs a[data-view="{view}"]')
+        wait_for(page, f"#v-{view}:not([hidden])")
         assert page.get_attribute(f'.tabs a[data-view="{view}"]', "aria-current") == "page"
 
 
@@ -126,7 +133,7 @@ def test_effect_editor_saves_an_effect(page, sim):
 def test_setup_wizard_moves_and_skips(page, sim):
     open_page(page, sim, "setup")
     page.locator("#v-setup button", has_text="Skip setup").first.click()
-    page.wait_for_selector("#v-live:not([hidden])", timeout=5000)
+    wait_for(page, "#v-live:not([hidden])")
 
 
 def test_venue_saves(page, sim):
