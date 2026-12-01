@@ -1,0 +1,170 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Every page loads cleanly, its key controls work, and Kill works from every one of them."""
+
+from __future__ import annotations
+
+import pytest
+
+# page name -> (path, a selector that only shows once the page has drawn from live state)
+PAGES = {
+    "live": ("/#live", "#looks [data-look]"),
+    "stage": ("/#stage", "#v-stage canvas"),
+    "patch": ("/#patch", "#patchrows tr"),
+    "effects": ("/#effects", "#fxlib > *"),
+    "editor": ("/#effects", "#myfx .fxe-top button"),
+    "setup": ("/#setup", "#v-setup button"),
+    "venues": ("/venues", "#v-new-name"),
+    "cues": ("/cues", "#c-pbs > *"),
+    "midi": ("/midi", "#midi-preset option"),
+    "outputs": ("/outputs", "#show-universes option"),
+    "console": ("/console", "#looks [data-look]"),
+}
+
+# page name -> its Kill key, and whether Esc kills there too (the iPad console is touch only)
+KILL = {
+    "live": ("#kill", True), "stage": ("#kill", True), "patch": ("#kill", True),
+    "effects": ("#kill", True), "editor": ("#kill", True), "setup": ("#kill", True),
+    "venues": ("#v-kill", True), "cues": ("#c-kill", True), "midi": ("#midi-kill", True),
+    "outputs": ("#output-kill", True), "console": ("#kill", False),
+}
+
+
+def wait_for(page, selector: str, timeout: int = 5000):
+    """Wait until ``selector`` matches. Polls on a timer, not on animation frames: the 3D stage
+    keeps headless Chromium's software GL busy, so Playwright's frame-based waits can starve."""
+    page.wait_for_function("s => !!document.querySelector(s)", arg=selector, polling=100, timeout=timeout)
+
+
+def open_page(page, sim, name: str):
+    path, ready = PAGES[name]
+    if name == "setup":
+        sim.call("POST", "/api/setup", {"action": "restart"})
+    page.goto(sim.base + path)
+    wait_for(page, ready, timeout=10_000)
+    page.wait_for_timeout(500)          # let the first WebSocket frames land
+
+
+@pytest.mark.parametrize("name", list(PAGES))
+def test_page_loads_without_errors(page, sim, name):
+    open_page(page, sim, name)
+    page.wait_for_timeout(1000)
+    assert page.errors == [], page.errors
+    width = page.evaluate("document.documentElement.scrollWidth")
+    assert width <= 1440, f"{name} scrolls sideways ({width}px)"
+
+
+@pytest.mark.parametrize("name", list(KILL))
+def test_kill_key_kills_from_every_page(page, sim, name):
+    open_page(page, sim, name)
+    key, _ = KILL[name]
+    page.click(key)
+    sim.wait(lambda: sim.state()["killed"], what=f"Kill from {name}")
+    assert sim.dark_frame(), f"frames not all zero after Kill on {name}"
+    assert page.errors == [], page.errors
+
+
+@pytest.mark.parametrize("name", [n for n, (_, esc) in KILL.items() if esc])
+def test_escape_kills_from_every_page(page, sim, name):
+    open_page(page, sim, name)
+    page.locator("body").click(position={"x": 2, "y": 2})     # focus the page, not a field
+    page.keyboard.press("Escape")
+    sim.wait(lambda: sim.state()["killed"], what=f"Esc on {name}")
+    assert sim.dark_frame()
+
+
+def test_kill_shows_on_screen(page, sim):
+    open_page(page, sim, "live")
+    page.click("#kill")
+    wait_for(page, "#kill.on")
+    assert page.get_attribute("#kill", "aria-pressed") == "true"
+    page.click("#kill")                  # the main page's Kill toggles back
+    sim.wait(lambda: not sim.state()["killed"], what="restore from Live")
+
+
+def test_console_kill_needs_a_hold_to_restore(page, sim):
+    open_page(page, sim, "console")
+    page.click("#kill")
+    wait_for(page, "#killbanner:not([hidden])")
+    page.click("#kill")                  # a tap doesn't bring the lights back
+    page.wait_for_timeout(500)
+    assert sim.state()["killed"] is True
+
+
+# ------------------------------------------------------------------ key controls
+
+def look(sim) -> str:
+    return sim.state()["engine"]["settings"]["look"]
+
+
+def test_live_look_and_blackout(page, sim):
+    open_page(page, sim, "live")
+    pads = page.locator("#looks [data-look]")
+    want = pads.nth(1).get_attribute("data-look")
+    pads.nth(1).click()
+    sim.wait(lambda: look(sim) == want, what="look change from Live")
+    page.click("#black")
+    sim.wait(lambda: sim.state()["engine"]["settings"]["blackout"], what="blackout on")
+    page.click("#black")
+    sim.wait(lambda: not sim.state()["engine"]["settings"]["blackout"], what="blackout off")
+
+
+def test_tabs_switch_views(page, sim):
+    open_page(page, sim, "live")
+    for view in ("stage", "patch", "effects", "live"):
+        # A plain DOM click: Playwright's click waits for animation frames, which the stage starves.
+        page.evaluate("s => document.querySelector(s).click()", f'.tabs a[data-view="{view}"]')
+        wait_for(page, f"#v-{view}:not([hidden])")
+        assert page.get_attribute(f'.tabs a[data-view="{view}"]', "aria-current") == "page"
+
+
+def test_patch_lists_the_rig(page, sim):
+    open_page(page, sim, "patch")
+    assert page.locator("#patchrows tr").count() == len(sim.state()["show"]["fixtures"])
+
+
+def test_effect_editor_saves_an_effect(page, sim):
+    open_page(page, sim, "editor")
+    before = len(sim.call("GET", "/api/my-effects")["effects"])
+    page.locator("#myfx .fxe-top button", has_text="New effect").click()
+    page.locator("#fxe-edit button", has_text="Save").first.click()
+    sim.wait(lambda: len(sim.call("GET", "/api/my-effects")["effects"]) == before + 1, what="effect saved")
+
+
+def test_setup_wizard_moves_and_skips(page, sim):
+    open_page(page, sim, "setup")
+    page.locator("#v-setup button", has_text="Skip setup").first.click()
+    wait_for(page, "#v-live:not([hidden])")
+
+
+def test_venue_saves(page, sim):
+    open_page(page, sim, "venues")
+    page.fill("#v-new-name", "E2E club")
+    page.press("#v-new-name", "Enter")
+    sim.wait(lambda: any(v["name"] == "E2E club" for v in sim.call("GET", "/api/venues")["venues"]),
+             what="venue saved")
+
+
+def test_cue_records(page, sim):
+    open_page(page, sim, "cues")
+    page.fill("#c-new-name", "E2E cue")
+    page.press("#c-new-name", "Enter")
+    sim.wait(lambda: any(c["name"] == "E2E cue" for c in sim.call("GET", "/api/cues")["cues"]),
+             what="cue recorded")
+
+
+def test_midi_lists_presets(page, sim):
+    open_page(page, sim, "midi")
+    assert page.locator("#midi-preset option").count() >= 1
+
+
+def test_outputs_lists_universes(page, sim):
+    open_page(page, sim, "outputs")
+    assert page.locator("#show-universes option").count() >= 1
+
+
+def test_console_look(page, sim):
+    open_page(page, sim, "console")
+    pads = page.locator("#looks [data-look]")
+    want = pads.nth(2).get_attribute("data-look")
+    pads.nth(2).click()
+    sim.wait(lambda: look(sim) == want, what="look change from the console")

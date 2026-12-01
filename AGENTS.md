@@ -70,7 +70,8 @@ python -m beatwash --sim --no-browser --no-audio --http-port 8791   # headless, 
   part of `[dev]`: `pip install -e ".[screenshots]"` then `python -m playwright install
   chromium` (skip the install where a Chromium is already provided). `python tools/screenshots.py
   --out <dir>` starts a sim on a fresh data folder and shoots every page at the four sizes
-  below. Check desktop at 1440x900,
+  below; `--docs` regenerates `docs/screenshots/` at desktop, iPad landscape and phone.
+  Check desktop at 1440x900,
   iPad landscape at 1180x820, iPad portrait at 820x1180, and phone at 390x844.
 
 ## Architecture map

@@ -4,6 +4,7 @@
     pip install -e ".[screenshots]"
     python -m playwright install chromium     # skip if a Chromium is already provided
     python tools/screenshots.py --out shots
+    python tools/screenshots.py --docs        # regenerate docs/screenshots/ (desktop, iPad landscape, phone)
 
 It starts ``python -m beatwash --sim`` on a fresh, throwaway data folder (so it never
 touches your own show), marks first-run setup as skipped except for the ``setup`` page,
@@ -61,7 +62,12 @@ def main(argv=None) -> int:
     ap.add_argument("--scale", type=int, default=2, help="device scale factor (2 for people, 1 for checks)")
     ap.add_argument("--chromium", default=os.environ.get("BEATWASH_CHROMIUM", ""),
                     help="a Chromium binary to use instead of Playwright's own download")
+    ap.add_argument("--docs", action="store_true",
+                    help="regenerate docs/screenshots/ at desktop, iPad landscape and phone sizes")
     args = ap.parse_args(argv)
+    if args.docs:
+        args.out = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
+        args.sizes, args.scale = "desktop,ipad-landscape,phone", 1
     try:
         from playwright.sync_api import sync_playwright
     except ImportError:
