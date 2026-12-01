@@ -34,6 +34,10 @@ def test_tray_menu_has_open_and_quit(monkeypatch):
 
     fake = types.SimpleNamespace(Menu=Menu, MenuItem=Item, Icon=Icon)
     monkeypatch.setitem(sys.modules, "pystray", fake)
+    img = types.SimpleNamespace(open=lambda p: types.SimpleNamespace(
+        convert=lambda m: types.SimpleNamespace(resize=lambda size: "image")))
+    monkeypatch.setitem(sys.modules, "PIL", types.SimpleNamespace(Image=img))
+    monkeypatch.setitem(sys.modules, "PIL.Image", img)
     monkeypatch.setattr(sys, "platform", "win32")
     quit_calls = []
     t = tray.create("http://127.0.0.1:8765/", lambda: quit_calls.append(1))
