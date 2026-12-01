@@ -27,7 +27,8 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 from ..engine.music import MusicSource, MusicState, TrackInfo
-from .anlz import read_structure, to_phrases
+from .anlz import read_structure, read_waveform, to_phrases
+from ..engine.intensity import rate_intensity
 from .decks import Deck, DeckFollower, deck_to_music
 
 log = logging.getLogger(__name__)
@@ -282,7 +283,9 @@ class XdjLink(MusicSource):
                 db = p.data.pdb.get_db(src, slot)
                 t = db.get_track(track_id)
                 info = TrackInfo(title=t.title or "", artist=_safe(lambda: db.get_artist(t.artist_id).name),
-                                 key=_safe(lambda: db.get_key(t.key_id).name))
+                                 key=_safe(lambda: db.get_key(t.key_id).name),
+                                 genre=_safe(lambda: db.get_genre(t.genre_id).name),
+                                 bpm=(t.bpm_100 or 0) / 100.0)
                 ext = folder / "ANLZ0000.EXT"
                 if tag == "nomedia" or not ext.is_file():
                     folder.mkdir(parents=True, exist_ok=True)
@@ -297,6 +300,7 @@ class XdjLink(MusicSource):
             phrases = to_phrases(structure) if structure else []
             if structure:
                 info.mood = structure.mood
+            rate_intensity(info, phrases, read_waveform(ext))
             self._info[key] = (info, phrases)
             log.info("Track %r: %d phrases", info.title, len(phrases))
         except Exception as e:

@@ -92,6 +92,22 @@ def read_structure(path: Path) -> Optional[SongStructure]:
     return None
 
 
+def read_waveform(path: Path) -> Optional[bytes]:
+    """The detail waveform (PWV3): 150 entries a second, one byte each, height in the low
+    5 bits (0..31) and whiteness (high-frequency content) in the top 3. None if absent."""
+    data = Path(path).read_bytes()
+    for fourcc, tag in iter_tags(data):
+        if fourcc == "PWV3" and len(tag) >= 24:
+            len_header = struct.unpack(">I", tag[4:8])[0]
+            n = struct.unpack(">I", tag[16:20])[0]
+            return bytes(tag[len_header:len_header + n])
+    return None
+
+
+def build_pwv3(entries: bytes) -> bytes:
+    return b"PWV3" + struct.pack(">IIIII", 24, 24 + len(entries), 1, len(entries), 0x00960000) + entries
+
+
 def to_phrases(s: SongStructure, build_bars: int = 8) -> List[Phrase]:
     """Beatwash phrases (0-based beats). The stretch right before a drop becomes a build
     when rekordbox didn't mark one (mid/low mood tracks have no "Up" phrase)."""

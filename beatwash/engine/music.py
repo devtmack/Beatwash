@@ -19,6 +19,10 @@ class TrackInfo:
     key: str = ""
     deck: str = ""
     mood: str = ""          # rekordbox track mood: high | mid | low ("" = unknown)
+    genre: str = ""
+    bpm: float = 0.0        # the track's own tempo (before the pitch fader)
+    intensity: Optional[float] = None    # 0 soft .. 1 harsh, see engine.intensity
+    intensity_why: List[str] = field(default_factory=list)
 
 
 @dataclass
