@@ -113,7 +113,8 @@ def test_tabs_switch_views(page, sim):
     for view in ("stage", "patch", "effects", "live"):
         # A plain DOM click: Playwright's click waits for animation frames, which the stage starves.
         page.evaluate("s => document.querySelector(s).click()", f'.tabs a[data-view="{view}"]')
-        wait_for(page, f"#v-{view}:not([hidden])")
+        # Leaving the stage waits for its current frame, which software GL can make slow.
+        wait_for(page, f"#v-{view}:not([hidden])", timeout=20_000)
         assert page.get_attribute(f'.tabs a[data-view="{view}"]', "aria-current") == "page"
 
 
