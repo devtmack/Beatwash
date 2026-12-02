@@ -489,7 +489,10 @@
         if (rm.dataset.confirm) { api("DELETE", "/api/fixtures/" + encodeURIComponent(f.id)).then(load); }
         else { rm.dataset.confirm = "1"; rm.textContent = "Confirm remove"; setTimeout(function () { rm.dataset.confirm = ""; rm.textContent = "Remove"; }, 3000); }
       };
-      tdA.appendChild(flash); tdA.appendChild(document.createTextNode(" ")); tdA.appendChild(rm);
+      var sw = el("button", {"class": "btn small", "title": "Put another model or mode in its place"}, "Swap");
+      sw.onclick = function () { startSwap(f); };
+      tdA.appendChild(flash); tdA.appendChild(document.createTextNode(" ")); tdA.appendChild(sw);
+      tdA.appendChild(document.createTextNode(" ")); tdA.appendChild(rm);
       tr.appendChild(tdA);
       tb.appendChild(tr);
     });
@@ -547,7 +550,19 @@
   // ------------------------------------------------------------------ fixture library
   // Search runs on the server over the bundled library (Open Fixture Library + QLC+).
   // Fixture types already in Beatwash (built in, imported, custom) are matched here too.
-  var LIB = {q: null, cat: "", results: [], total: 0, sel: null, detail: null, mode: null, seq: 0, timer: null};
+  var LIB = {q: null, cat: "", results: [], total: 0, sel: null, detail: null, mode: null, seq: 0, timer: null, swap: null};
+  // Swap: the next model picked in the library replaces this fixture, keeping its address,
+  // name, place on the stage, groups and cues.
+  function startSwap(f) {
+    LIB.swap = f.id;
+    $("swapwhat").textContent = "Swapping " + f.name + ": pick its new model and mode below. It keeps its address, name, place on the stage, groups and cues.";
+    $("swapbar").hidden = false;
+    renderLibDetail();
+    $("libq").focus();
+    $("swapbar").scrollIntoView({block: "nearest"});
+  }
+  function endSwap() { LIB.swap = null; $("swapbar").hidden = true; renderLibDetail(); }
+  $("swapcancel").onclick = endSwap;
   var CAT_LABEL = {"Color Changer": "PARs and washes", "Pixel Bar": "Bars", "Moving Head": "Moving heads",
     "Smoke": "Fog", "Hazer": "Haze", "Laser": "Lasers"};
 
@@ -694,7 +709,35 @@
     });
     box.appendChild(ol);
 
+    var swapping = LIB.swap && S.show.fixtures.filter(function (f) { return f.id === LIB.swap; })[0];
+    if (LIB.swap && !swapping) { LIB.swap = null; $("swapbar").hidden = true; }
+    if (swapping) {
+      var srow = el("div", {"class": "row addrow"});
+      var sgo = el("button", {"class": "btn primary"}, "Swap " + swapping.name + " to this");
+      srow.appendChild(sgo);
+      box.appendChild(srow);
+      var smsg = el("p", {"class": "note"});
+      box.appendChild(smsg);
+      sgo.onclick = function () {
+        var body = {mode: LIB.mode};
+        if (e.source === "local") body.profile = e.key; else body.catalog = e.id;
+        sgo.disabled = true;
+        api("POST", "/api/fixtures/" + encodeURIComponent(swapping.id) + "/swap", body).then(function (r) {
+          sgo.disabled = false;
+          if (r.ok) {
+            var name = swapping.name;
+            load(r); endSwap();
+            $("patchmsg").textContent = name + " is now " + e.name + ", " + LIB.mode + ".";
+            $("patchmsg").className = "pb note";
+          } else {
+            smsg.className = "warnbox";
+            smsg.textContent = r.detail || (r.issues || []).map(function (i) { return i.message; }).join("; ");
+          }
+        });
+      };
+    }
     var form = el("div", {"class": "row addrow"});
+    if (swapping) form.hidden = true;
     function field(label, input) { var l = el("label", {"class": "f"}, label); l.appendChild(input); form.appendChild(l); return input; }
     var cnt = field("How many", el("input", {type: "number", min: "1", max: "32", value: "1"}));
     var uni = field("Universe", el("input", {type: "number", min: "1", max: "64", value: String(curUni || 1)}));
