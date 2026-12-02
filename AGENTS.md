@@ -197,7 +197,13 @@ the real lights like Pro DJ Link (and Preview only, like any source).
   statics, per-deck arrays from neighbouring slots, all cross-checked against the beat
   grid: tempo = grid tempo x playhead speed). Lasting disagreement or broken chains drop
   the table and it learns again. The master deck index is learned from play (one deck
-  playing = master) when no known chain works.
+  playing = master) when no known chain works. The table keeps every chain that tracked
+  the master (`master`, then `master_alts`). If the master chain reads nothing or names an
+  empty deck for 5 s while a deck plays, an alternate takes over; when none reads, it is
+  learned again (saved chains come back after 10 agreeing looks). A chain naming a stopped
+  deck while one deck has played alone for 15 s is dropped. Without a chain the last known
+  master stays master while it plays, so a manual switch between two playing decks needs
+  a working chain.
 - `python -m beatwash.rekordbox` (or `check_rekordbox.bat`) runs it standalone, prints
   the decks and saves `rekordbox-check.json`; `--osc HOST:PORT` sends rkbx_link-layout OSC,
   `--link` leads Ableton Link (needs `pip install .[link]`), `--sim` uses the simulator.

@@ -587,7 +587,11 @@ class MasterLearner:
     least 20 looks covering two different master decks, and never disagreed more than 5 %.
     """
 
-    def __init__(self, candidates: Sequence[Chain]):
+    def __init__(self, candidates: Sequence[Chain], known: Sequence[Chain] = ()):
+        # ``known``: chains that worked for this build before (a saved master and its
+        # alternates). They come back after fewer looks and a single master deck.
+        self.known = set(known)
+        candidates = list(dict.fromkeys(list(known) + list(candidates)))
         self.scores: Dict[Chain, List[int]] = {c: [0, 0] for c in candidates}
         self.seen: Dict[Chain, set] = {c: set() for c in candidates}
 
@@ -613,14 +617,25 @@ class MasterLearner:
         for c, s in self.scores.items():
             v = read_field(pm, c, "master")
             if v is None:
-                s[1] += 1
+                if c not in self.known:      # a known chain may just not be filled in yet
+                    s[1] += 1
             elif v == truth:
                 s[0] += 1
                 self.seen[c].add(truth)
             else:
                 s[1] += 1
 
+    def _accepted(self, c: Chain) -> bool:
+        good, bad = self.scores[c]
+        if c in self.known:
+            return good >= 10 and bad == 0
+        return good >= 20 and len(self.seen[c]) >= 2 and bad <= 0.05 * (good + bad)
+
+    def ranked(self) -> List[Chain]:
+        """Every accepted chain, best first: most agreeing looks, then the cheapest chain."""
+        ok = [c for c in self.scores if self._accepted(c)]
+        return sorted(ok, key=lambda c: (-self.scores[c][0], c not in self.known, c.cost()[1]))
+
     def best(self) -> Optional[Chain]:
-        ok = [(s[0], c) for c, s in self.scores.items()
-              if s[0] >= 20 and len(self.seen[c]) >= 2 and s[1] <= 0.05 * (s[0] + s[1])]
-        return max(ok, key=lambda x: (x[0], -x[1].cost()[1]))[1] if ok else None
+        ranked = self.ranked()
+        return ranked[0] if ranked else None

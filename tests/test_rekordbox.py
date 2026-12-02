@@ -872,3 +872,133 @@ def test_copied_clocks_cannot_crowd_out_a_real_deck(tracks):
     out = Discovery(sim, TrackLibrary(), clock.now, clock.sleep, hints=load_seeds()).run()
     assert out.stage == "found", out.notes
     assert out.table.decks[0]["playhead"].text() == sim.expected_chains()["playhead"][0]
+
+
+# ------------------------------------------------------------------ the master deck chain
+def master_reader(tmp_path, sim, chains):
+    """A reader on ``sim`` with a saved table whose master chains are ``chains``."""
+    reader = RekordboxReader(tmp_path, enabled=True, opener=lambda: sim, now=sim.clock.now,
+                             sleep=sim.clock.sleep)
+    reader._attach(sim)
+    table = replay_table(sim)
+    table.build = reader.build
+    table.origin = "cache"
+    table.set_master_chains([Chain.parse(c) for c in chains])
+    reader._use(table, "saved")
+    return reader, table
+
+
+def poll_for(reader, clock, seconds, hz=50):
+    for _ in range(int(seconds * hz)):
+        reader._poll()
+        clock.sleep(1.0 / hz)
+
+
+def test_master_learner_keeps_every_chain_that_tracked_the_master(tmp_path, tracks):
+    sim = SimRekordbox(build=3)
+    sim.mirror_master = True
+    sim.load(0, tracks[0]); sim.load(1, tracks[1])
+    table = replay_table(sim, master=False)
+    for i, d in enumerate(table.decks):
+        d["track_info"] = Chain.parse(sim.expected_chains()["track_info"][i])
+    learner = MasterLearner(MasterLearner.candidates_from(load_seeds(), table))
+    for deck in (0, 1, 0, 1):
+        sim.play(deck); sim.play(1 - deck, False); sim.set_master(deck)
+        for _ in range(12):
+            learner.observe(sim, [deck])
+    e = sim.expected_chains()
+    assert [c.text() for c in learner.ranked()] == [e["master"][0], e["master_mirror"][0]]
+    table.set_master_chains(learner.ranked())
+    store = OffsetStore(tmp_path)
+    table.build = "b"
+    store.save(table)
+    back = store.load("b")
+    assert [c.text() for c in back.master_chains()] == [e["master"][0], e["master_mirror"][0]]
+
+
+def test_master_switch_between_two_playing_decks_survives_a_lost_chain(tmp_path, tracks):
+    """After a restart the chain that worked last time reads nothing (Codex, Dec 2): the
+    reader goes straight to a saved alternate, so a manual master switch while both decks
+    play is still followed, and the alternate becomes the master chain."""
+    sim = SimRekordbox(build=3)
+    sim.mirror_master, sim.mirror_frozen = True, 255        # the old chain: no value any more
+    e = sim.expected_chains()
+    sim.load(2, tracks[0]); sim.load(3, tracks[1])
+    sim.play(2); sim.play(3); sim.set_master(2)
+    reader, table = master_reader(tmp_path, sim, [e["master_mirror"][0], e["master"][0]])
+    poll_for(reader, sim.clock, 1)
+    assert reader.master_reading().deck == 3 and reader.raw_master == 2
+    sim.set_master(3)                                       # DJ presses MASTER on deck 4
+    poll_for(reader, sim.clock, 0.2)
+    assert reader.master_reading().deck == 4
+    poll_for(reader, sim.clock, 6)
+    assert table.master.text() == e["master"][0]
+    assert reader.store.load(reader.build).master.text() == e["master"][0]
+    assert any("master deck now read through" in n for n in reader.notes)
+
+
+def test_master_chain_is_learned_again_when_it_stops_reading(tmp_path, tracks):
+    sim = SimRekordbox(build=3)
+    e = sim.expected_chains()
+    sim.load(0, tracks[0]); sim.load(1, tracks[1])
+    sim.play(0); sim.set_master(0)
+    reader, table = master_reader(tmp_path, sim, [e["master"][0]])
+    poll_for(reader, sim.clock, 1)
+    assert reader.raw_master == 0
+    holder = sim._read_ptr(sim.module_base + sim.root_master) + 0x20
+    manager = sim._read_ptr(holder)
+    sim._wp(manager + 0x278, 0)                              # the chain breaks
+    poll_for(reader, sim.clock, 6)
+    assert table.master is None and reader._master_learner is not None
+    assert any("stopped reading" in n for n in reader.notes)
+    assert reader.master_reading().deck == 1                # rule of thumb meanwhile
+    sim._wp(manager + 0x278, sim.master_addr - 0x124)        # rekordbox fills it in again
+    poll_for(reader, sim.clock, 7)
+    assert table.master is not None and table.master.text() == e["master"][0]
+    assert reader.store.load(reader.build).master.text() == e["master"][0]
+    sim.play(1); sim.set_master(1)                           # now a switch with both playing
+    poll_for(reader, sim.clock, 0.2)
+    assert reader.master_reading().deck == 2
+
+
+def test_a_stale_master_chain_that_contradicts_play_is_dropped(tmp_path, tracks):
+    sim = SimRekordbox(build=3)
+    sim.mirror_master, sim.mirror_frozen = True, 1          # stuck on deck 2
+    e = sim.expected_chains()
+    sim.load(0, tracks[0]); sim.load(1, tracks[1])
+    sim.play(0); sim.set_master(0)
+    reader, table = master_reader(tmp_path, sim, [e["master_mirror"][0]])
+    poll_for(reader, sim.clock, 10)
+    assert reader.master_reading().deck == 2                 # not long enough to judge
+    poll_for(reader, sim.clock, 10)
+    assert table.master is None
+    assert any("while only deck 1 played" in n for n in reader.notes)
+    assert reader.master_reading().deck == 1
+
+
+def test_replayed_master_switch_with_two_decks_playing_and_a_lost_chain(tmp_path):
+    """Codex's real 7.2.20 clip: decks 3 and 4 both play and the DJ moves master from 3 to
+    4. Replayed with the first saved master chain reading nothing."""
+    rows = []
+    stale = None
+    for reader, row in replay_recording(REAL_REKORDBOX_FIXTURES / "master-and-track-change.jsonl", tmp_path):
+        sim = reader.pm
+        if stale is None:
+            stale = Chain.parse(sim.expected_chains()["master_mirror"][0])
+            sim._w(sim.mirror_addr, bytes([255]))
+            reader.table.set_master_chains([stale] + reader.table.master_chains())
+            reader._poll()
+        rows.append((row, reader.master_reading().deck))
+    assert all(deck == row["raw_master"] + 1 for row, deck in rows)
+    assert {deck for _, deck in rows} == {3, 4}
+    assert reader.table.master != stale
+
+
+def test_replayed_master_stays_put_when_the_chain_disappears(tmp_path):
+    """The end of Codex's seek clip: the master chain stops reading while deck 4 plays.
+    The last known master stays master."""
+    last = None
+    for reader, row in replay_recording(REAL_REKORDBOX_FIXTURES / "seek-resume-tempo-tail.jsonl", tmp_path):
+        last = row, reader.master_reading()
+    row, master = last
+    assert row["raw_master"] is None and master is not None and master.deck == 4
