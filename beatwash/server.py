@@ -796,6 +796,23 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             d.update(looks=LOOKS, key_look=KEY_LOOK, energy_modes=list(ENERGY_MODES), speeds=list(SPEEDS))
         return d
 
+    pan_seen: Dict[str, Any] = {"patch": None, "on": False}
+
+    def has_movers() -> bool:
+        """Whether anything patched pans (moving heads, and a GigBAR's heads), for the XY pad."""
+        if pan_seen["patch"] is not show.patch:
+            on = False
+            for f in show.patch.fixtures:
+                try:
+                    mode = show.library.get(f.profile).mode(f.mode)
+                except KeyError:
+                    continue
+                if any(c.role == "pan" for c in mode.channels):
+                    on = True
+                    break
+            pan_seen.update(patch=show.patch, on=on)
+        return bool(pan_seen["on"])
+
     def console_state(cid: int, may_change: bool = True) -> dict:
         lib = show.library
         out = getattr(engine, "last_out", {}) if engine is not None else {}
@@ -830,7 +847,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
              "master": show.master, "fixtures": fixtures,
              "playbacks": pbs,
              "groups": [{"name": g, "level": round(sum(v) / len(v), 3)} for g, v in groups.items()],
-             "hazards": hazards, "source": show.source.name, "clients": hub.describe(cid), "engine": None,
+             "hazards": hazards, "movers": has_movers(), "source": show.source.name, "clients": hub.describe(cid), "engine": None,
              "remote_locked": not may_change}
         if engine is not None:
             e = engine.describe()
@@ -847,6 +864,16 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             return {}
         if t == "kill":
             show.killed = bool(msg.get("on", True))
+            if show.killed:
+                hub.release_xy()         # Kill wins: the heads go back to the music, in the dark
+            return {}
+        if t == "xy":
+            if show.killed:
+                raise ValueError("Killed. Every light is off.")
+            if msg.get("on", True):
+                hub.xy(cid, msg.get("x"), msg.get("y"))
+            else:
+                hub.xy(cid)
             return {}
         if t == "master":
             show.master = max(0.0, min(1.0, float(msg.get("value", 1.0))))
@@ -922,7 +949,8 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
                 if not remote.permits(host, token):
                     break
                 t = msg.get("t")
-                safe = (t == "kill" and msg.get("on", True)) or (t == "hold" and not msg.get("on"))
+                safe = ((t == "kill" and msg.get("on", True)) or (t == "hold" and not msg.get("on"))
+                        or (t == "xy" and not msg.get("on", True)))
                 if not safe and not remote.may_change(host, token):
                     await sock.send_json({"t": "ack", "seq": seq, "ok": False, "error": LOCKED})
                     continue

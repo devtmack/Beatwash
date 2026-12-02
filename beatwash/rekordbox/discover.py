@@ -74,6 +74,7 @@ class Discovery:
         self.max_region = max_region
         self.look_gap = look_gap
         self.notes: List[str] = []
+        self._ambiguous_counters = False
 
     def note(self, msg: str) -> None:
         self.notes.append(msg)
@@ -81,6 +82,7 @@ class Discovery:
 
     # ------------------------------------------------------------------ run
     def run(self) -> Outcome:
+        self._mirrored_only = self._ambiguous_counters = False
         snap = Snapshot(self.pm, max_region=self.max_region, clock=self.now)
         self.note(f"looked at {len(snap.regions)} memory regions, {snap.total_bytes / 1e6:.0f} MB")
         paths = self._find_paths(snap)
@@ -98,7 +100,11 @@ class Discovery:
 
         best = self._playhead_and_bpm(pmap, heads, paths)
         if best is None:
-            return Outcome(stage="failed", detail="no tempo matched a beat grid", notes=self.notes)
+            if self._mirrored_only:
+                return Outcome(stage="waiting_for_play", detail="play a track in rekordbox", notes=self.notes)
+            return Outcome(stage="failed",
+                           detail="no tempo matched a beat grid. Play an analyzed track in rekordbox.",
+                           notes=self.notes)
         play_chain, bpm_chain, rate, sample_rate, matches = best
         self.note(f"playhead {play_chain.text()}, tempo {bpm_chain.text()}, {sample_rate:.0f} Hz")
 
@@ -113,6 +119,8 @@ class Discovery:
         table = self._assemble(play_chain, bpm_chain, path_chains, playing, sample_rate,
                                unique_track=len([f for f in matches if f.anlz_path in path_chains]) == 1)
         if table is None:
+            if self._ambiguous_counters:
+                return Outcome(stage="waiting_for_play", detail="play a track in rekordbox", notes=self.notes)
             return Outcome(stage="failed", detail="could not line up the decks", notes=self.notes)
         self._track_info(snap, pmap, table)
         table.master = self._master(table)
@@ -206,11 +214,17 @@ class Discovery:
             found = self._tempo_near(h, facts, deltas)
             if found is not None:
                 tempo_heads.append((h, *found))
+        self._ambiguous_counters = len(tempo_heads) > MAX_HEADS
         self.note(f"{len(tempo_heads)} of them have a matching tempo beside them")
+        if self._ambiguous_counters:
+            # Several audio objects mirror the same sample clock. Remove exact copies
+            # before the scan cap so they cannot crowd out the independent deck players.
+            clocks = Counter(h.value for h, *_ in tempo_heads)
+            tempo_heads = [entry for entry in tempo_heads if clocks[entry[0].value] == 1]
         # a tempo at a known distance from the playhead first, then the slowest-moving
         # (closest to a normal pitch) counters
         tempo_heads.sort(key=lambda x: (x[1] - x[0].addr not in deltas, abs(x[0].rate / x[2] - 1)))
-        candidates = []
+        candidates, mirrored = [], set()
         for h, bpm_addr, sr, matches in tempo_heads[:MAX_HEADS]:
             for chain in reverse_scan(pmap, h.addr, max_depth=4, max_nodes=SCAN_NODES)[:24]:
                 if chain.resolve(self.pm) != h.addr:
@@ -221,13 +235,23 @@ class Discovery:
                     continue
                 bpm_chain = Chain(chain.derefs, bpm_off)
                 # a real chain runs through a per-deck array; a look-alike usually doesn't
-                _, run, real = self._deck_run(chain, {"playhead": chain.final, "bpm": bpm_off})
-                candidates.append(((-real, -min(len(run), MAX_DECKS), self._hint_rank(chain, "playhead"), chain.cost()),
-                                   chain, bpm_chain, h.rate, sr, matches))
+                level, run, real = self._deck_run(chain, {"playhead": chain.final, "bpm": bpm_off})
+                if real >= MAX_DECKS:
+                    siblings = [(chain.with_offset(level, off), bpm_chain.with_offset(level, off)) for off in run]
+                    copies = mirrored_playheads(self.pm, siblings)
+                    if copies:
+                        mirrored.update(copies)
+                        continue
+                shape_rank = self._hint_rank(chain, "playhead")
+                best_rank = (bpm_addr - h.addr not in deltas, shape_rank if self._ambiguous_counters else 0,
+                             -real, -min(len(run), MAX_DECKS), shape_rank, chain.cost())
+                candidates.append((best_rank, chain, bpm_chain, h.rate, sr, matches, h.addr))
+        candidates = [c for c in candidates if c[-1] not in mirrored]
         if not candidates:
+            self._mirrored_only = bool(mirrored)
             return None
         candidates.sort(key=lambda c: c[0])
-        _, chain, bpm_chain, rate, sr, matches = candidates[0]
+        _, chain, bpm_chain, rate, sr, matches, _ = candidates[0]
         return chain, bpm_chain, rate, sr, matches
 
     def _hint_deltas(self) -> List[int]:
@@ -350,6 +374,23 @@ class Discovery:
                   sample_rate: float, unique_track: bool = True) -> Optional[OffsetTable]:
         """Decks are numbered by array slot (deck 1 = the first slot), not by which slots
         happen to hold something, so deck numbers match rekordbox's."""
+        level, base, _ = self._play_layout(play, bpm)
+        if level >= 0:
+            deck = (play.derefs[level] - base) // 8
+            # The browser and preview players can have more populated paths than the actual
+            # deck array. Prefer the path shape and slot of this deck from a known layout.
+            hints = sorted(self.hints, key=lambda table: table.origin != "seed")
+            for hint in hints:
+                known = hint.chain(deck, "anlz_path")
+                if known is None or hint.deck_numbers_assumed:
+                    continue
+                for chain in (c for candidates in paths.values() for c in candidates):
+                    if chain.derefs[1:] == known.derefs[1:] and chain.final == known.final:
+                        return self._build(play, bpm, chain, sample_rate, evidence=True)
+        # When the tempo check matches more counters than we can cross-check, a
+        # plausible library path alone is weak evidence. Wait for a numbered deck path.
+        if self._ambiguous_counters:
+            return None
         own = paths.get(playing.anlz_path) or []
         candidates = own + [c for t, cs in paths.items() if t != playing.anlz_path for c in cs]
         if not candidates:
@@ -364,21 +405,28 @@ class Discovery:
         evidence = unique_track and path_chain in own
         return self._build(play, bpm, path_chain, sample_rate, evidence)
 
-    def _build(self, play: Chain, bpm: Chain, path: Chain, sample_rate: float, evidence: bool) -> OffsetTable:
-        p_level, p_run, _ = self._deck_run(play, {"playhead": play.final, "bpm": bpm.final})
-        assumed = p_level < 0
+    def _play_layout(self, play: Chain, bpm: Chain) -> Tuple[int, int, bool]:
+        level, run, _ = self._deck_run(play, {"playhead": play.final, "bpm": bpm.final})
+        assumed = level < 0
         if assumed:
-            p_level = 1 if play.depth > 1 else -1
-        a_level, a_run, _ = self._deck_run(path, {"anlz_path": path.final})
-        if a_level < 0:
-            a_level = 1 if path.depth > 1 else -1
+            level = 1 if play.depth > 1 else -1
+        if level < 0:
+            return level, 0, assumed
+        offset = play.derefs[level]
+        base = self._slot_base(play, "playhead", level)
+        if base is None or (offset - base) % 8 or not 0 <= (offset - base) // 8 < MAX_DECKS:
+            base = min(run) if run else offset
+        return level, base, assumed
+
+    def _build(self, play: Chain, bpm: Chain, path: Chain, sample_rate: float, evidence: bool) -> OffsetTable:
+        p_level, p_base, assumed = self._play_layout(play, bpm)
         if p_level < 0:
             return OffsetTable(decks=[{"playhead": play, "bpm": bpm, "anlz_path": path}],
                                sample_rate=sample_rate, deck_numbers_assumed=True)
+        a_level, a_run, _ = self._deck_run(path, {"anlz_path": path.final})
+        if a_level < 0:
+            a_level = 1 if path.depth > 1 else -1
         p_off = play.derefs[p_level]
-        p_base = self._slot_base(play, "playhead", p_level)
-        if p_base is None or (p_off - p_base) % 8 or not 0 <= (p_off - p_base) // 8 < MAX_DECKS:
-            p_base = min(p_run) if p_run else p_off
         playing_i = (p_off - p_base) // 8
         a_off = path.derefs[a_level] if a_level >= 0 else 0
         a_base = self._slot_base(path, "anlz_path", a_level) if a_level >= 0 else None
@@ -486,6 +534,21 @@ class Discovery:
         return None
 
 
+def mirrored_playheads(pm: ProcessMemory, pairs: Sequence[Tuple[Optional[Chain], Optional[Chain]]]) -> set[int]:
+    """Four separate slots with one positive sample clock and tempo can be preview
+    players advancing together even with the Performance decks empty."""
+    by_reading: Dict[tuple, set[int]] = {}
+    for play, bpm in pairs:
+        if play is None:
+            continue
+        pos = read_field(pm, play, "playhead")
+        tempo = read_field(pm, bpm, "bpm")
+        addr = play.resolve(pm)
+        if addr is not None and pos and pos > 0 and tempo and plausible("bpm", tempo):
+            by_reading.setdefault((pos, tempo), set()).add(addr)
+    return {addr for group in by_reading.values() if len(group) >= MAX_DECKS for addr in group}
+
+
 def _filled(name: str, value) -> bool:
     """A slot with something loaded, as opposed to an empty deck."""
     return value not in (None, "", 0, 0.0)
@@ -524,7 +587,11 @@ class MasterLearner:
     least 20 looks covering two different master decks, and never disagreed more than 5 %.
     """
 
-    def __init__(self, candidates: Sequence[Chain]):
+    def __init__(self, candidates: Sequence[Chain], known: Sequence[Chain] = ()):
+        # ``known``: chains that worked for this build before (a saved master and its
+        # alternates). They come back after fewer looks and a single master deck.
+        self.known = set(known)
+        candidates = list(dict.fromkeys(list(known) + list(candidates)))
         self.scores: Dict[Chain, List[int]] = {c: [0, 0] for c in candidates}
         self.seen: Dict[Chain, set] = {c: set() for c in candidates}
 
@@ -550,14 +617,25 @@ class MasterLearner:
         for c, s in self.scores.items():
             v = read_field(pm, c, "master")
             if v is None:
-                s[1] += 1
+                if c not in self.known:      # a known chain may just not be filled in yet
+                    s[1] += 1
             elif v == truth:
                 s[0] += 1
                 self.seen[c].add(truth)
             else:
                 s[1] += 1
 
+    def _accepted(self, c: Chain) -> bool:
+        good, bad = self.scores[c]
+        if c in self.known:
+            return good >= 10 and bad == 0
+        return good >= 20 and len(self.seen[c]) >= 2 and bad <= 0.05 * (good + bad)
+
+    def ranked(self) -> List[Chain]:
+        """Every accepted chain, best first: most agreeing looks, then the cheapest chain."""
+        ok = [c for c in self.scores if self._accepted(c)]
+        return sorted(ok, key=lambda c: (-self.scores[c][0], c not in self.known, c.cost()[1]))
+
     def best(self) -> Optional[Chain]:
-        ok = [(s[0], c) for c, s in self.scores.items()
-              if s[0] >= 20 and len(self.seen[c]) >= 2 and s[1] <= 0.05 * (s[0] + s[1])]
-        return max(ok, key=lambda x: (x[0], -x[1].cost()[1]))[1] if ok else None
+        ranked = self.ranked()
+        return ranked[0] if ranked else None

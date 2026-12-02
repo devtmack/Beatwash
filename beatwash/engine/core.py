@@ -22,8 +22,9 @@ from ..aim import aim_point, aims_audience, pan_tilt, resolve_aim
 from ..render import STROBE_GATE, LightState
 from ..show import Source
 from .effects import Ctx, Layer, apply_layers, hex_rgb, order_along, part_names, split_parts, strobe_active
+from .moves import SPREAD_SHAPES, offset, phase, shape_of
 from .pixels import apply_pixel_look, stage_pixels
-from .user_effects import compile_layers as compile_user_effect   # also registers the user_* layers
+from .user_effects import BEAM, compile_layers as compile_user_effect   # also registers the user_* layers
 from .intensity import SOFT_BELOW, label as intensity_label, score as intensity_score
 from .keys import key_palette
 from .music import MusicSource, MusicState
@@ -58,6 +59,10 @@ MOVES = {
     "groove": ("figure8", 4, 0.25, 0.12), "break": ("circle", 8, 0.20, 0.10),
     "build": ("sweep", 2, 0.30, 0.05), "drop": ("fan", 1, 0.35, 0.15),
 }
+# Each section also has a newer shape (engine/moves.py); a scene runs one or the other.
+SECTION_SHAPES = {"idle": ("circle",), "intro": ("circle", "leaf"), "outro": ("circle", "leaf"),
+                  "groove": ("figure8", "lissajous"), "break": ("circle", "leaf"),
+                  "build": ("sweep", "diamond"), "drop": ("fan", "square")}
 TILT_MIN = 0.35
 FADE_BEATS = 1.0
 # How a new scene comes in when it doesn't hard-cut, per section: (transition, beats).
@@ -186,6 +191,33 @@ class Scene:
     transition_beats: float = 0.0
     name: str = ""            # the user effect this scene runs, if it's one of yours
     movers: str = ""          # the position your effect points the moving heads at ("" = with the music)
+    beam: Dict[str, str] = field(default_factory=dict)    # its gobo, spin and prism settings
+
+
+# Gobos and prisms on spots that have them. Intros, outros and idle stay open; the rest
+# pick a new gobo every phrase, drops add the prism, breakdowns turn the gobo slowly.
+GOBO_COUNT = 6            # wraps round a smaller wheel
+PHRASE_BEATS = 32         # 8 bars
+SPIN = {"still": 0.0, "slow": 0.15, "fast": 0.6}
+OPEN_SECTIONS = ("idle", "intro", "outro")
+
+
+def beam_look(section: str, beat: float, seed: int, beam: Dict[str, str]) -> Tuple[int, float, bool]:
+    """(gobo, spin, prism) for this moment: 0 is the open wheel."""
+    gobo = beam.get("gobo") or ("open" if section in OPEN_SECTIONS else "change")
+    spin = beam.get("gobo_spin") or ("slow" if section == "break" else "still")
+    prism = beam.get("prism") or ("on" if section == "drop" else "off")
+    k = 0 if gobo == "open" else 1 + (seed + int(beat // PHRASE_BEATS)) % GOBO_COUNT
+    return k, SPIN[spin] if k else 0.0, prism == "on"
+
+
+def xy_pan_tilt(xy) -> Optional[Tuple[float, float]]:
+    """The console XY pad's (across, up), 0..1, as pan and tilt. Up runs from the tilt floor
+    to straight out, so the pad can't point beams lower than the music's shapes do."""
+    if xy is None:
+        return None
+    x, y = (max(0.0, min(1.0, float(v))) for v in xy)
+    return x, TILT_MIN + (1.0 - TILT_MIN) * y
 
 
 @dataclass
@@ -207,6 +239,7 @@ class Settings:
     color: str = ""           # colour override (#rrggbb) over the look; "" follows the look. Never saved
     groups: Dict[str, float] = field(default_factory=dict)   # per fixture group level 0..1 (missing = full). Never saved
     flash_groups: List[str] = field(default_factory=list)    # groups flashed full white while held
+    xy: Optional[Tuple[float, float]] = None  # the console's XY pad while a finger is on it: (across, up) 0..1. Never saved
 
     # Only the choices that should survive a restart. hold/strobe/blackout/flash are momentary.
     SAVED = ("look", "energy", "music", "fills", "haze_level")
@@ -377,10 +410,12 @@ class LiveEngine(Source):
         pick = rng.choice(pool)
         self._last_recipe[section] = pick
         name = movers = ""
+        beam: Dict[str, str] = {}
         if pick[0] == "user":
             assert self.user_effects is not None      # user picks only exist with a store
             eff = self.user_effects.get(pick[1])
             layers, name, movers = compile_user_effect(eff), eff["name"], eff.get("movers", "")
+            beam = {k: eff[k] for k in BEAM if k in eff}
         else:
             layers = list(options[pick[1]])
         mode = self.settings.energy
@@ -393,7 +428,7 @@ class LiveEngine(Source):
             layers = [ly for ly in layers if ly.effect not in STROBE_EFFECTS]
         accent = "uv" if section == "break" else ("amber" if section == "intro" else "")
         return Scene(section, layers, rng.randrange(1 << 30), float(int(beat)), accent, level, name=name,
-                     movers=movers)
+                     movers=movers, beam=beam)
 
     def _user_candidates(self, section: str, level: float) -> List[dict]:
         if self.user_effects is None:
@@ -405,7 +440,8 @@ class LiveEngine(Source):
             return []
 
     # ------------------------------------------------------------------ editor preview
-    def set_preview(self, layers: Optional[List[Layer]], now: float, name: str = "", movers: str = "") -> None:
+    def set_preview(self, layers: Optional[List[Layer]], now: float, name: str = "", movers: str = "",
+                    beam: Optional[Dict[str, str]] = None) -> None:
         """Run ``layers`` instead of the scene for PREVIEW_S seconds (the effect editor
         renews it while open), or stop with None. It goes through the same frame as a
         scene: strobe budget and caps, flash, group levels, fog and laser rules, blackout,
@@ -417,6 +453,7 @@ class LiveEngine(Source):
             m = self.music
             beat = m.beat if m.playing else now * PREVIEW_BPM / 60
             self.preview = {"layers": list(layers), "until": now + PREVIEW_S, "name": name, "movers": movers,
+                            "beam": dict(beam or {}),
                             "seed": self.rng.randrange(1 << 30), "beat0": float(int(beat))}
 
     def _maybe_new_scene(self, m: MusicState, section: str) -> None:
@@ -523,6 +560,9 @@ class LiveEngine(Source):
                 out[f.id] = st
 
             self._move(order, m, section, now, out, show, pv["movers"] if pv else self.scene.movers)
+            gobo, spin, prism = beam_look(section, m.beat, ctx.seed, pv["beam"] if pv else self.scene.beam)
+            for st in out.values():
+                st.gobo, st.gobo_spin, st.prism = gobo, spin, prism
             if self._pixel_patch is not show.patch:
                 self._pixel_patch = show.patch
                 self._pixel_points = stage_pixels(show.patch, show.library)
@@ -538,6 +578,11 @@ class LiveEngine(Source):
                     cues.apply(out, self.strobe_allowed, now)
                 except Exception as e:
                     log.error("Cue playback skipped a frame: %s", e)
+            if self.settings.xy is not None:     # the XY pad wins over cues too, while a finger is on it
+                for fid, (pan, tilt) in self._pos.items():
+                    held = out.get(fid)
+                    if held is not None:
+                        held.pan, held.tilt = pan, tilt
 
             if self.settings.flash:
                 self._flash_since = self._flash_since or now
@@ -668,7 +713,10 @@ class LiveEngine(Source):
         Positions are smoothed so a section change swings the heads instead of snapping.
         A head pointed somewhere on the Stage view, or by the effect that's running, aims
         there instead; one with a laser never aims into the room unless lasers are armed."""
-        shape, bars, pw, tw = MOVES.get(section, MOVES["groove"])
+        _, bars, pw, tw = MOVES.get(section, MOVES["groove"])
+        options = SECTION_SHAPES.get(section, SECTION_SHAPES["groove"])
+        seed = self.scene.seed if self.scene is not None else 0
+        shape = shape_of(movers) or options[seed % len(options)]
         heads = self._heads(show) if show is not None else {}
         stage = show.patch.stage if show is not None else {}
         positions = show.patch.positions if show is not None else []
@@ -677,9 +725,14 @@ class LiveEngine(Source):
         dt = min(0.2, max(0.0, now - self._last_move)) if self._last_move else 0.0
         self._last_move = now
         k = 1 - math.exp(-dt / 0.25) if dt else 1.0
-        for f in order:
+        pad = xy_pan_tilt(self.settings.xy)
+        n = len(order)
+        for i, f in enumerate(order):
             x = f.x - 0.5
-            if shape == "circle":
+            if shape in SPREAD_SHAPES:
+                dx, dy = offset(shape, t + phase(i, n))
+                pan, tilt = 0.5 + pw * dx, 0.6 + tw * dy
+            elif shape == "circle":
                 pan, tilt = 0.5 + pw * math.cos(t + x * 2), 0.6 + tw * math.sin(t + x * 2)
             elif shape == "figure8":
                 pan, tilt = 0.5 + pw * math.sin(t + x), 0.6 + tw * math.sin(2 * (t + x))
@@ -697,6 +750,8 @@ class LiveEngine(Source):
                     aim = None           # a head with a laser: not at the crowd unless lasers are armed
                 if aim is not None:
                     pan, tilt = pan_tilt(f, head[0], stage, aim_point(aim, f, stage, m.beat), self._pos.get(f.id))
+            if pad is not None and not (head is not None and head[1] and not self.settings.laser):
+                pan, tilt = pad       # a head with a laser ignores the pad (it could reach the crowd) until lasers are armed
             prev = self._pos.get(f.id, (pan, tilt))
             pan, tilt = prev[0] + (pan - prev[0]) * k, prev[1] + (tilt - prev[1]) * k
             self._pos[f.id] = (pan, tilt)

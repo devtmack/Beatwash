@@ -74,7 +74,7 @@ def clean_positions(items) -> List[dict]:
         if not isinstance(p, dict):
             continue
         name = " ".join(str(p.get("name") or "").split())[:40]
-        if not name or name.lower() in seen:
+        if not name or name.lower() in seen or name.lower().startswith("shape:"):
             continue
         try:
             aim = clean_aim(p)

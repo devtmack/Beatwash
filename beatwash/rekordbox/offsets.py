@@ -23,6 +23,7 @@ OPTIONAL_FIELDS = ("track_info",)
 KINDS = {"bpm": "f32", "playhead": "i64", "anlz_path": "cstr", "track_info": "cstr", "master": "u8"}
 SEED_FILE = Path(__file__).parent / "data" / "rkbx_wave_offsets"
 TABLE_FORMAT = 1
+MAX_MASTER_CHAINS = 4        # the master chain plus up to three alternates
 
 
 @dataclass
@@ -31,11 +32,21 @@ class OffsetTable:
     build: str = ""
     decks: List[Dict[str, Chain]] = field(default_factory=list)   # index 0 = deck 1
     master: Optional[Chain] = None
+    master_alts: List[Chain] = field(default_factory=list)   # other chains that also tracked the master
     sample_rate: float = 44100.0
     origin: str = ""             # seed | cache | adapted | discovered
     confirmed: bool = False      # passed live cross-checks on this build
     deck_numbers_assumed: bool = False
     learned_at: float = 0.0
+
+    def master_chains(self) -> List[Chain]:
+        """The master chain first, then the alternates, without repeats."""
+        return list(dict.fromkeys(([self.master] if self.master else []) + list(self.master_alts)))
+
+    def set_master_chains(self, chains: List[Chain]) -> None:
+        chains = list(dict.fromkeys(chains))[:MAX_MASTER_CHAINS]
+        self.master = chains[0] if chains else None
+        self.master_alts = chains[1:]
 
     def chain(self, deck: int, name: str) -> Optional[Chain]:
         if 0 <= deck < len(self.decks):
@@ -51,6 +62,7 @@ class OffsetTable:
             "sample_rate": self.sample_rate, "origin": self.origin, "confirmed": self.confirmed,
             "deck_numbers_assumed": self.deck_numbers_assumed, "learned_at": self.learned_at,
             "master": self.master.text() if self.master else None,
+            "master_alts": [c.text() for c in self.master_alts],
             "decks": [{k: c.text() for k, c in d.items()} for d in self.decks],
         }
 
@@ -62,6 +74,7 @@ class OffsetTable:
             confirmed=bool(d.get("confirmed")), deck_numbers_assumed=bool(d.get("deck_numbers_assumed")),
             learned_at=float(d.get("learned_at", 0.0)),
             master=Chain.parse(d["master"]) if d.get("master") else None,
+            master_alts=[Chain.parse(c) for c in d.get("master_alts") or []],
             decks=[{k: Chain.parse(v) for k, v in deck.items() if k in DECK_FIELDS + OPTIONAL_FIELDS} for deck in d.get("decks", [])],
         )
 

@@ -667,7 +667,7 @@
     white: "White", amber: "Amber", uv: "UV", cyan: "Cyan", magenta: "Magenta", yellow: "Yellow", lime: "Lime",
     strobe: "Strobe / shutter", program: "Built-in programs (held off)", program_speed: "Program speed",
     pan: "Pan", pan_fine: "Pan fine", tilt: "Tilt", tilt_fine: "Tilt fine", fog: "Fog output (armed on Live)", haze: "Haze output (switched on Live)",
-    color_wheel: "Color wheel", gobo: "Gobo wheel (held open)"};
+    color_wheel: "Color wheel", gobo: "Gobo wheel", gobo_rotation: "Gobo rotation", prism: "Prism", focus: "Focus"};
   function renderLibDetail() {
     var e = LIB.sel, box = $("libdet"); box.textContent = "";
     if (!e) return;
@@ -909,7 +909,7 @@
     $("rbctl").hidden = !rb;
     if (!rb) return;
     $("rbon").checked = !!rb.enabled;
-    $("rbnote").textContent = rb.enabled ? (rb.status || "") : (rb.notice || "");
+    $("rbnote").textContent = rb.notice || "";
   }
   $("rbon").onchange = function () {
     api("POST", "/api/rekordbox", {enabled: this.checked}).then(renderRekordbox);

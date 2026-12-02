@@ -92,6 +92,25 @@ def swap_shots(pg, size: str, out: Path) -> list:
         shots.append(path)
     return shots
 
+def patch_movers(base: str) -> None:
+    """Two moving heads on the truss, so the console shows its XY pad."""
+    with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+        st = json.loads(r.read())
+    if not any(f["name"].startswith("XY head") for f in st["show"]["fixtures"]):
+        for i in (1, 2):
+            post(base, "/api/fixtures", {"catalog": "ofl:5star-systems/spica-250m", "name": f"XY head {i}"})
+
+
+def hold_xy(pg) -> None:
+    """Put a finger on the console's XY pad (up and to the right) and leave it there."""
+    box = pg.locator("#xy").bounding_box()
+    if box:
+        pg.mouse.move(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * 0.5)
+        pg.mouse.down()
+        pg.mouse.move(box["x"] + box["width"] * 0.72, box["y"] + box["height"] * 0.3, steps=8)
+        pg.wait_for_timeout(1000)
+
+
 
 def capture(pg, path: Path) -> None:
     """Save a full-page shot. Headless Chromium sometimes can't capture while software GL is
@@ -105,7 +124,7 @@ def capture(pg, path: Path) -> None:
     pg.screenshot(path=str(path))
 
 
-MOVER = "ofl:5star-systems/spica-250m"
+MOVER = SPOT = "ofl:5star-systems/spica-250m"    # a moving head with a gobo wheel, gobo rotation and prism
 
 
 def put(base: str, path: str, body: dict) -> dict:
@@ -142,6 +161,14 @@ def aim_shot(base: str, pg, size: str, out: Path) -> Path:
     return path
 
 
+def patch_spot(base: str) -> None:
+    """Patch one spot, so the effect editor shows its gobo, spin and prism fields."""
+    with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+        st = json.loads(r.read())
+    if not any(f["name"] == "Spot" for f in st["show"]["fixtures"]):
+        post(base, "/api/fixtures", {"catalog": SPOT, "name": "Spot"})
+
+
 def preview_shots(base: str, pg, bases: list, size: str, out: Path) -> list:
     """Open an effect of each base in the editor, preview it on the stage and shoot it."""
     names = {key: f"{key.replace('_', ' ').capitalize()} preview" for key in bases}
@@ -164,6 +191,33 @@ def preview_shots(base: str, pg, bases: list, size: str, out: Path) -> list:
     return shots
 
 
+def shape_shot(base: str, pg, shape: str, size: str, out: Path) -> Path:
+    """Four moving heads on the truss running one movement shape, previewed from the editor."""
+    with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+        st = json.loads(r.read())
+    if not any(f["name"].startswith("Shape head") for f in st["show"]["fixtures"]):
+        for i in range(4):
+            post(base, "/api/fixtures", {"catalog": MOVER, "name": f"Shape head {i + 1}"})
+        with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+            st = json.loads(r.read())
+        fixtures = st["show"]["fixtures"]
+        for f in fixtures:
+            if f["name"].startswith("Shape head"):
+                f.update(x=0.2 * int(f["name"][-1]), mount="truss")
+        put(base, "/api/patch", {"name": st["show"]["name"], "stage": st["show"]["stage"], "fixtures": fixtures})
+    name = f"{shape.capitalize()} heads"
+    post(base, "/api/my-effects", {"name": name, "layers": [{"base": "pulse"}], "movers": "shape:" + shape})
+    pg.reload()
+    pg.wait_for_timeout(1500)
+    pg.locator("#fxe-list li", has_text=name).first.click()
+    if pg.get_attribute("#fxe-preview", "aria-pressed") != "true":
+        pg.click("#fxe-preview")
+    pg.wait_for_timeout(3000)
+    path = out / f"effects-shape-{shape}-{size}.png"
+    capture(pg, path)
+    return path
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=Path("screenshots"))
@@ -171,16 +225,21 @@ def main(argv=None) -> int:
                     help="also shoot swapping a fixture's model on the Patch page")
     ap.add_argument("--port", type=int, default=8790)
     ap.add_argument("--pages", default=",".join(PAGES), help="comma-separated, from: " + ", ".join(PAGES))
+    ap.add_argument("--xy", action="store_true",
+                    help="patch two moving heads and hold the console's XY pad while shooting the console")
     ap.add_argument("--sizes", default=",".join(SIZES), help="comma-separated, from: " + ", ".join(SIZES))
     ap.add_argument("--scale", type=int, default=2, help="device scale factor (2 for people, 1 for checks)")
     ap.add_argument("--chromium", default=os.environ.get("BEATWASH_CHROMIUM", ""),
                     help="a Chromium binary to use instead of Playwright's own download")
+    ap.add_argument("--shapes", default="",
+                    help="comma-separated movement shapes to shoot four moving heads running on the effects page")
     ap.add_argument("--docs", action="store_true",
                     help="regenerate docs/screenshots/ at desktop, iPad landscape and phone sizes")
     ap.add_argument("--preview", default="",
                     help="comma-separated editor base types to shoot previewing on the effects page")
     ap.add_argument("--aim", action="store_true",
                     help="also shoot the stage with moving heads pointed at the DJ and a saved sweep")
+    ap.add_argument("--spot", action="store_true", help="patch a spot with a gobo wheel and prism first")
     args = ap.parse_args(argv)
     if args.docs:
         args.out = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
@@ -201,6 +260,8 @@ def main(argv=None) -> int:
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             wait_up(base, proc)
+            if args.spot:
+                patch_spot(base)
             with sync_playwright() as p:
                 browser = p.chromium.launch(**({"executable_path": args.chromium} if args.chromium else {}))
                 for size in args.sizes.split(","):
@@ -217,6 +278,12 @@ def main(argv=None) -> int:
                         pg.wait_for_timeout(2000)
                         if page == "pairing":
                             pg.evaluate("document.getElementById('remotepanel').scrollIntoView()")
+                        if page == "console" and args.xy:
+                            patch_movers(base)
+                            pg.reload()
+                            pg.wait_for_timeout(2000)
+                            pg.locator("#xy").scroll_into_view_if_needed()
+                            hold_xy(pg)
                         wide = pg.evaluate("document.documentElement.scrollWidth")
                         path = args.out / f"{page}-{size}.png"
                         capture(pg, path)
@@ -232,6 +299,9 @@ def main(argv=None) -> int:
                         if page == "effects" and args.preview:
                             for shot in preview_shots(base, pg, args.preview.split(","), size, args.out):
                                 print(shot)
+                        if page == "effects" and args.shapes:
+                            for shape in args.shapes.split(","):
+                                print(shape_shot(base, pg, shape, size, args.out))
                         pg.close()
                 browser.close()
         finally:

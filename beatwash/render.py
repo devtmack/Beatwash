@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, Optional
 
-from .fixtures import LASER_KEY, STROBE_PANEL_KEY, Channel, Mode, hz_of
+from .fixtures import LASER_KEY, STROBE_PANEL_KEY, Channel, Mode, Range, hz_of
 
 
 def _clamp(x: float) -> float:
@@ -38,10 +38,16 @@ class LightState:
     extra: Dict[str, float] = field(default_factory=dict)
     pixels: tuple = ()       # ((RGB, level multiplier), ...) in the profile's physical pixel order
     haze: float = 0.0        # a hazer's steady output level
+    # Spots with a gobo wheel, gobo rotation, prism or focus channel (``_beam_values``).
+    gobo: int = 0            # 0 = open, n = the nth gobo on the wheel (wraps round a smaller wheel)
+    gobo_spin: float = 0.0   # 0 = still, up to 1 = the fastest clockwise turn
+    prism: bool = False
+    focus: Optional[float] = None    # 0 near .. 1 far; None leaves the fixture's own default
 
     def copy(self) -> "LightState":
         return LightState(self.intensity, tuple(self.color), self.white, self.amber, self.uv,
-                          self.strobe_hz, self.pan, self.tilt, self.fog, dict(self.extra), self.pixels, self.haze)
+                          self.strobe_hz, self.pan, self.tilt, self.fog, dict(self.extra), self.pixels, self.haze,
+                          self.gobo, self.gobo_spin, self.prism, self.focus)
 
 
 BLACK = LightState(intensity=0.0, color=(0.0, 0.0, 0.0))
@@ -76,7 +82,8 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
     r, g, b = (_clamp(c) for c in s.color)
     if s.intensity <= 0:          # dark means every emitter at 0, not just the dimmer
         r = g = b = 0.0
-        s = LightState(0.0, (0.0, 0.0, 0.0), 0.0, 0.0, 0.0, 0.0, s.pan, s.tilt, s.fog, s.extra, haze=s.haze)
+        s = LightState(0.0, (0.0, 0.0, 0.0), 0.0, 0.0, 0.0, 0.0, s.pan, s.tilt, s.fog, s.extra, haze=s.haze,
+                       gobo=s.gobo, gobo_spin=s.gobo_spin, prism=s.prism, focus=s.focus)
     w = _clamp(s.white)
     plan = _plan(mode)
     if pull_white and plan.white_emitter:
@@ -126,6 +133,8 @@ def render_mode(mode: Mode, state: Optional[LightState], pull_white: bool = True
     for i, ch in plan.fines:
         if ch.fine_of in fine:
             out[i] = fine[ch.fine_of] & 0xFF
+    for i, kind, data in plan.beam:
+        out[i] = _beam_value(kind, data, s)
     if len(mode.pixels) > 1:
         _render_pixels(mode, s, out, pull_white)
     if plan.parts:
@@ -137,7 +146,7 @@ class _Plan:
     """What render_mode needs to know about a mode's channels that never changes once the
     profile is loaded, worked out on its first frame instead of on every frame."""
     __slots__ = ("white_emitter", "has_master", "has_fine", "mixes", "own_wheels", "fines", "parts",
-                 "laser_can_stop_strobing", "part_channels")
+                 "laser_can_stop_strobing", "part_channels", "beam")
 
     def __init__(self, mode: Mode) -> None:
         chans = mode.channels
@@ -157,6 +166,77 @@ class _Plan:
             any(r.kind == "NoFunction" or re.search(r"no strobe|\boff\b|blackout", _text(r), re.I) for r in ch.ranges)
             for ch in chans if LASER_KEY.search(ch.key) and re.search(r"strobe", ch.key, re.I))
         self.part_channels = tuple((i, c, kind) for i, c in enumerate(chans) if (kind := _part_kind(c)))
+        self.beam = _beam_plan(chans)
+
+
+# ---------------------------------------------------------------------------- gobo, prism, focus
+_ROTATING_WHEEL = re.compile(r"rotat", re.I)
+
+
+def _mid(r: Range) -> int:
+    return (r.lo + r.hi) // 2
+
+
+def _beam_plan(chans) -> tuple:
+    """(index, kind, data) for the channels that pick a gobo, turn it, put the prism in or
+    focus. Their "nothing asked" value is the channel's default (open, no prism, still), so
+    a fixture looks as it always did until a look or an effect asks for more. With two gobo
+    wheels only one is driven: the rotating one when the fixture can turn its gobos."""
+    out: list = []
+    gobos = [(i, c) for i, c in enumerate(chans) if c.role == "gobo"]
+    spins = any(c.role == "gobo_rotation" for c in chans)
+    if gobos:
+        i, c = next(((i, c) for i, c in gobos if spins and _ROTATING_WHEEL.search(c.key)), gobos[0])
+        slots = tuple(_mid(r) for r in c.ranges if r.kind == "WheelSlot" and r.slot == "Gobo")
+        if slots:
+            out.append((i, "gobo", (c.default, slots)))
+    for i, c in enumerate(chans):
+        if c.role == "gobo_rotation":
+            cw = _clockwise(c)
+            if cw is not None:
+                out.append((i, "spin", (c.default, *cw)))
+        elif c.role == "prism":
+            on = next((r for r in c.ranges if r.kind == "Prism" and not re.search(r"\b(open|off|out)\b", _text(r), re.I)), None)
+            if on is not None:
+                off = next((r.lo for r in c.ranges if r.kind == "NoFunction" or
+                            (r.kind == "Prism" and re.search(r"\b(open|off|out)\b", _text(r), re.I))), None)
+                default = c.default if not on.lo <= c.default <= on.hi else (off if off is not None else 0)
+                out.append((i, "prism", (default, _mid(on))))
+        elif c.role == "focus":
+            r = next((r for r in c.ranges if r.kind == "Focus"), None)
+            out.append((i, "focus", (c.default, r.lo if r else 0, r.hi if r else 255)))
+    return tuple(out)
+
+
+_OTHER_WAY = re.compile(r"ccw|counter|anti|backward|reverse|left|random|no rot|stop|still|index", re.I)
+_TURNS = re.compile(r"(?<!c)cw\b|clockwise|forward|right|rotat|spin|fast|slow", re.I)
+
+
+def _clockwise(c: Channel):
+    """(lo, hi, slow first) of the range that turns a gobo one way (clockwise or forward
+    where the profile says), or None."""
+    for r in c.ranges:
+        text = f"{r.start} {r.end} {r.comment} {r.detail}"
+        if r.hi > r.lo and _TURNS.search(text) and not _OTHER_WAY.search(text):
+            fast_first = "fast" in r.start.lower() or re.search(r"fast\s*(to|>|-)", text, re.I) is not None
+            return r.lo, r.hi, not fast_first
+    return None
+
+
+def _beam_value(kind: str, data: tuple, s: "LightState") -> int:
+    if kind == "gobo":
+        default, slots = data
+        return slots[(s.gobo - 1) % len(slots)] if s.gobo > 0 else default
+    if kind == "spin":
+        default, lo, hi, slow_first = data
+        k = _clamp(s.gobo_spin)
+        if k <= 0:
+            return default
+        return round(lo + (hi - lo) * k) if slow_first else round(hi - (hi - lo) * k)
+    if kind == "prism":
+        return data[1] if s.prism else data[0]
+    default, lo, hi = data
+    return default if s.focus is None else round(lo + (hi - lo) * _clamp(s.focus))
 
 
 def _part_kind(ch: Channel) -> str:
