@@ -312,3 +312,82 @@ def test_rekordbox_notice_remains_visible_when_enabled(page, sim):
         assert notice.is_visible() and notice.inner_text() == expected
     finally:
         sim.call("POST", "/api/rekordbox", {"enabled": False})
+
+
+# ------------------------------------------------------------------ energy, speed and tap tempo
+
+def settings(sim) -> dict:
+    return sim.state()["engine"]["settings"]
+
+
+FAKE_CLOCK = "window.__t = 0; performance.now = function () { return window.__t; };"
+
+
+def tap_at(page, gaps_ms, tap_sel="#tap"):
+    """Tap with exact gaps between taps, on a clock the page can't drift."""
+    page.evaluate("window.__t = 100000")
+    for gap in [0] + list(gaps_ms):
+        page.evaluate("g => { window.__t += g; }", gap)
+        page.click(tap_sel)
+        page.wait_for_timeout(60)
+
+
+@pytest.mark.parametrize("name,sel,pressed", [
+    ("live", "#energy button", lambda b: b.get_attribute("aria-pressed") == "true"),
+    ("console", "#energy button", lambda b: "is-on" in (b.get_attribute("class") or "")),
+])
+def test_energy_buttons_agree_with_the_engine(page, sim, name, sel, pressed):
+    open_page(page, sim, name)
+    for mode in ("chill", "groove", "peak", "auto", "chill"):
+        page.click(f'#energy [data-energy="{mode}"]')
+        sim.wait(lambda mode=mode: settings(sim)["energy"] == mode, what=f"engine energy {mode}")
+        page.wait_for_timeout(300)
+        on = [b.get_attribute("data-energy") for b in page.query_selector_all(sel) if pressed(b)]
+        assert on == [mode], on
+    sim.call("POST", "/api/engine", {"energy": "auto"})
+
+
+@pytest.mark.parametrize("name,tap,clear", [("live", "#tap", "#tapclear"), ("console", "#tap", "#tapclear")])
+def test_tap_tempo_is_steady_and_resets(page, sim, name, tap, clear):
+    page.add_init_script(FAKE_CLOCK)
+    open_page(page, sim, name)
+    sim.call("POST", "/api/engine", {"tap_bpm": 0})
+    page.wait_for_timeout(400)
+    tap_at(page, [500] * 4)
+    sim.wait(lambda: settings(sim)["tap_bpm"] == 120.0, what="120 BPM from even taps")
+    page.wait_for_timeout(300)
+    assert "120" in page.inner_text(tap)
+    # one stray double tap in the middle doesn't drag the tempo
+    page.evaluate("window.__t += 500")
+    page.click(tap)
+    page.evaluate("window.__t += 60")
+    page.click(tap)
+    page.evaluate("window.__t += 500")
+    page.click(tap)
+    page.wait_for_timeout(400)
+    assert settings(sim)["tap_bpm"] == 120.0
+    # after a pause the next taps start a new count; one tap alone changes nothing
+    page.evaluate("window.__t += 3000")
+    page.click(tap)
+    page.wait_for_timeout(300)
+    assert settings(sim)["tap_bpm"] == 120.0
+    page.evaluate("window.__t += 600")
+    page.click(tap)
+    sim.wait(lambda: settings(sim)["tap_bpm"] == 100.0, what="new tempo after a pause")
+    page.click(clear)
+    sim.wait(lambda: settings(sim)["tap_bpm"] == 0, what="back to the music's tempo")
+    page.wait_for_timeout(300)
+    assert page.inner_text(tap).strip().lower() == "tap"
+    assert page.is_disabled(clear)
+
+
+def test_tap_tempo_folds_slow_and_fast_taps_into_range(page, sim):
+    page.add_init_script(FAKE_CLOCK)
+    open_page(page, sim, "live")
+    tap_at(page, [1100] * 3)                 # 54.5 BPM: taps on every other beat
+    sim.wait(lambda: settings(sim)["tap_bpm"] == 109.1, what="slow taps doubled")
+    page.click("#tapclear")
+    tap_at(page, [200] * 4)                  # 300 BPM: double time
+    sim.wait(lambda: settings(sim)["tap_bpm"] == 150.0, what="fast taps halved")
+    page.click("#tapclear")
+    sim.wait(lambda: settings(sim)["tap_bpm"] == 0, what="cleared")

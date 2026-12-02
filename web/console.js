@@ -179,15 +179,22 @@
     });
   }
 
-  // Tap tempo: the average of the last few taps (a gap over 2 s starts again).
+  // Tap tempo: the middle gap of the last few taps (a gap over 2 s starts again).
   var taps = [];
   press($("tap"), function () {
     var t = performance.now();
     if (taps.length && t - taps[taps.length - 1] > 2000) taps = [];
-    taps.push(t); taps = taps.slice(-5);
+    taps.push(t); taps = taps.slice(-8);
     if (taps.length < 2) return;
-    var bpm = 60000 / ((taps[taps.length - 1] - taps[0]) / (taps.length - 1));
-    if (bpm >= 60 && bpm <= 200) set({tap_bpm: Math.round(bpm * 10) / 10});
+    // The middle interval, not the average, so one stray or double tap can't drag the tempo; then
+    // fold into 60 to 200 (tapping every other beat, or double time, still lands in range).
+    var gaps = []; for (var i = 1; i < taps.length; i++) gaps.push(taps[i] - taps[i - 1]);
+    gaps.sort(function (a, b) { return a - b; });
+    var mid = gaps.length >> 1, gap = gaps.length % 2 ? gaps[mid] : (gaps[mid - 1] + gaps[mid]) / 2;
+    var bpm = 60000 / Math.max(gap, 1);
+    while (bpm < 60) bpm *= 2;
+    while (bpm > 200) bpm /= 2;
+    set({tap_bpm: Math.round(bpm * 10) / 10});
   });
   press($("tapclear"), function () { taps = []; set({tap_bpm: 0}); });
 

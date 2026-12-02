@@ -15,7 +15,9 @@ def change_engine(engine, data: dict) -> dict:
     if "energy" in data:
         if data["energy"] not in ENERGY_MODES:
             raise ValueError(f"Unknown energy mode {data['energy']!r}")
-        st.energy = data["energy"]
+        if st.energy != data["energy"]:
+            st.energy = data["energy"]
+            engine.energy_changed()
     if "speed" in data:
         if float(data["speed"]) not in SPEEDS:
             raise ValueError(f"Speed must be one of {list(SPEEDS)}")
