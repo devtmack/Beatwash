@@ -43,6 +43,7 @@ NOTICE = ("Reads rekordbox's memory and analysis files on this computer to follo
 
 CONFIRM_LOOKS = 25        # agreeing looks (tempo = grid x speed) to confirm a table
 DOUBT_S = 10.0            # tempo disagreeing with the grid this long, without a break: relearn
+CACHE_STARTUP_S = 15.0   # wait for rekordbox to initialize its globals before dropping a saved table
 BROKEN_S = 8.0            # every chain broken this long: relearn
 SPEED_WINDOW_S = 0.25     # playback speed is measured over at least this long
 SPEED_FIT_S = 1.0         # ... and at most this long
@@ -124,6 +125,8 @@ class RekordboxReader:
         self._broken_since: Optional[float] = None
         self._next_try = 0.0
         self._learn_wait = 5.0
+        self._cache_startup_until = 0.0
+        self._cache_retry_at = 0.0
         self._tick = 0
         self._master_learner: Optional[MasterLearner] = None
         self._sticky_master: Optional[int] = None
@@ -201,6 +204,8 @@ class RekordboxReader:
         self.build = build_id(pm.exe_path, self.version) if pm.exe_path else f"{self.version or 'unknown'}-sim"
         self.table, self._decks, self._track = None, [], {}
         self._learn_wait, self._next_learn = 5.0, 0.0
+        self._cache_startup_until = self.now() + CACHE_STARTUP_S if pm.exe_path else 0.0
+        self._cache_retry_at = 0.0
         log.info("rekordbox %s attached (build %s)", self.version or "?", self.build)
 
     def _detach(self, state: str, why: str = "") -> None:
@@ -215,7 +220,11 @@ class RekordboxReader:
         self.pm, self.table = None, None
         with self._lock:
             self._decks = []
-        self.state = state
+        self.state, self.detail = state, ""
+        if why == "rekordbox closed":
+            # The Windows process can still appear in the process list while it exits.
+            self._next_try = self.now() + 3.0
+            self.detail = "start rekordbox"
 
     # ------------------------------------------------------------------ choosing a table
     def check(self, table: OffsetTable) -> str:
@@ -244,11 +253,17 @@ class RekordboxReader:
 
     def _choose_table(self) -> None:
         now = self.now()
+        if now < self._cache_retry_at:
+            return
         cached = self.store.load(self.build)
         if cached is not None:
             verdict = self.check(cached)
             if verdict != "bad":
                 return self._use(cached, f"saved table for this build ({verdict})")
+            if now < self._cache_startup_until:
+                self.state, self.detail = "waiting_for_rekordbox", "waiting for rekordbox to initialize its decks"
+                self._cache_retry_at = now + 0.5
+                return
             self.notes.append("the saved table no longer reads right; learning again")
             self.store.forget(self.build)
         for seed in load_seeds():
@@ -282,8 +297,9 @@ class RekordboxReader:
         self._track = {}
         self._broken_since = None
         self._master_learner = None
-        if table.master is None or read_field(self.pm, table.master, "master") is None:
-            table.master = None
+        if not plausible("master", read_field(self.pm, table.master, "master")):
+            if table.origin != "cache":
+                table.master = None
             self._master_learner = MasterLearner(MasterLearner.candidates_from(
                 list(self.store.hints(self.version)) + [table], table))
         log.info("rekordbox reader: %s (%s)", why, table.origin)
@@ -467,7 +483,7 @@ class RekordboxReader:
             v = read_field(self.pm, self.table.master, "master")
             if v is not None and 0 <= v < len(readings):
                 idx = self.raw_master = v
-        elif self._master_learner is not None:
+        if idx is None and self._master_learner is not None:
             if self._tick % 25 == 0:
                 self._master_learner.observe(self.pm, playing)
                 best = self._master_learner.best()

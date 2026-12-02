@@ -205,8 +205,8 @@ the real lights like Pro DJ Link (and Preview only, like any source).
   summaries and phrases. The default records every CLI poll. Use `--record-hz` to sample
   less often. Real Windows captures under `tests/fixtures/rekordbox/` are replayed in CI.
 - Windows testing with rekordbox 7.2.20.0 on December 2, 2026 covered four-deck numbering, separate
-  playheads, play/pause and seeking, Beat Sync and Master Tempo, track changes, and
-  following a locally learned master in Live and Stage Preview.
+  playheads, play/pause and seeking, Beat Sync and Master Tempo, track changes, saved-table
+  reuse across restart, and following a locally learned master in Live and Stage Preview.
 
 User data is stored in `%APPDATA%\beatwash\` (`~/Library/Application Support/beatwash` on
 macOS, `~/.config/beatwash` elsewhere; `system.app_data_base()`):

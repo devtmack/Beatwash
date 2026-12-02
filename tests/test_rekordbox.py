@@ -259,9 +259,16 @@ def test_reader_survives_rekordbox_quitting(tmp_path, tracks):
                         now=clock.now, sleep=clock.sleep)
     run(r, clock, 2)
     sim.closed = True
-    procs.clear()
+    # Windows may list the same process for a short time after alive() goes false.
     run(r, clock, 1)
     assert r.state == "waiting_for_rekordbox" and r.readings() == []
+    assert r.detail == "start rekordbox"
+    assert r.notes.count("detached: rekordbox closed") == 1
+
+    replacement = SimRekordbox(build=2, clock=clock)
+    procs[0] = replacement
+    run(r, clock, 3)
+    assert r.state == "reading" and r.table.origin == "cache"
 
 
 def test_buffered_playhead_does_not_cause_a_relearn(tmp_path, tracks):
@@ -784,3 +791,71 @@ def test_replay_rekordbox_7_2_20_on_device(tmp_path, name):
         assert rows[0][1][1].original_bpm == 120 and rows[-1][1][1].original_bpm == 128
         assert rows[0][1][1].anlz_path != rows[-1][1][1].anlz_path
         assert all(decks[3].playing and decks[4].playing for t, decks in rows if t > 0.6)
+
+
+def test_ambiguous_counters_need_a_numbered_path(tracks):
+    sim = SimRekordbox(clock=SimClock(1010.0))
+    sim.load(0, tracks[0])
+    sim.add_preview_clocks(tracks[0].bpm)
+    expected = replay_table(sim)
+    path = str(tracks[0].anlz_dat)
+    library = TrackLibrary()
+    discovery = Discovery(sim, library, sim.clock.now, sim.clock.sleep, hints=[expected])
+    discovery._ambiguous_counters = True
+    track = library.get(path)
+    real = expected.chain(0, "anlz_path")
+    browser = real.with_offset(1, 0x38)
+    assert discovery._assemble(expected.chain(0, "playhead"), expected.chain(0, "bpm"),
+                               {path: [browser]}, track, 44100) is None
+    assert discovery._assemble(expected.chain(0, "playhead"), expected.chain(0, "bpm"),
+                               {path: [browser, real]}, track, 44100).chain(0, "anlz_path") == real
+
+
+def test_saved_table_survives_rekordbox_initializing(tmp_path, tracks, monkeypatch):
+    sim = SimRekordbox()
+    sim.load(0, tracks[0])
+    exe = tmp_path / "rekordbox.exe"
+    exe.write_bytes(b"simulated binary")
+    sim.exe_path = str(exe)
+    reader = RekordboxReader(tmp_path, enabled=True, opener=lambda: sim, now=sim.clock.now)
+    reader._attach(sim)
+    table = replay_table(sim)
+    table.build = reader.build
+    saved = reader.store.save(table)
+    root = table.decks[0]["bpm"].root
+    original = sim._read_ptr(sim.module_base + root)
+    sim._wp(sim.module_base + root, 0)
+
+    def unexpected_discovery(*args):
+        pytest.fail("an initializing rekordbox must keep its saved table")
+
+    monkeypatch.setattr(Discovery, "run", unexpected_discovery)
+    run(reader, sim.clock, 5)
+    assert reader.state == "waiting_for_rekordbox" and saved.is_file()
+
+    sim._wp(sim.module_base + root, original)
+    run(reader, sim.clock, 1)
+    assert reader.state == "reading" and reader.table.origin == "cache"
+
+
+def test_cached_master_waits_for_the_deck_manager(tmp_path, tracks):
+    sim = SimRekordbox()
+    sim.load(1, tracks[0])
+    reader = RekordboxReader(tmp_path)
+    reader._attach(sim)
+    table = replay_table(sim)
+    table.origin = "cache"
+    root = table.master.root
+    original = sim._read_ptr(sim.module_base + root)
+    sim._wp(sim.module_base + root, 0)
+    reader._use(table, "saved")
+
+    assert table.master is not None
+    reader._poll()
+    assert reader.raw_master is None
+
+    sim._wp(sim.module_base + root, original)
+    sim.set_master(1)
+    reader._poll()
+    assert reader.raw_master == 1
+    assert reader.master_reading().deck == 2

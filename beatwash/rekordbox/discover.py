@@ -74,7 +74,7 @@ class Discovery:
         self.max_region = max_region
         self.look_gap = look_gap
         self.notes: List[str] = []
-        self._mirrored_only = False
+        self._ambiguous_counters = False
 
     def note(self, msg: str) -> None:
         self.notes.append(msg)
@@ -82,6 +82,7 @@ class Discovery:
 
     # ------------------------------------------------------------------ run
     def run(self) -> Outcome:
+        self._mirrored_only = self._ambiguous_counters = False
         snap = Snapshot(self.pm, max_region=self.max_region, clock=self.now)
         self.note(f"looked at {len(snap.regions)} memory regions, {snap.total_bytes / 1e6:.0f} MB")
         paths = self._find_paths(snap)
@@ -118,6 +119,8 @@ class Discovery:
         table = self._assemble(play_chain, bpm_chain, path_chains, playing, sample_rate,
                                unique_track=len([f for f in matches if f.anlz_path in path_chains]) == 1)
         if table is None:
+            if self._ambiguous_counters:
+                return Outcome(stage="waiting_for_play", detail="play a track in rekordbox", notes=self.notes)
             return Outcome(stage="failed", detail="could not line up the decks", notes=self.notes)
         self._track_info(snap, pmap, table)
         table.master = self._master(table)
@@ -211,6 +214,7 @@ class Discovery:
             found = self._tempo_near(h, facts, deltas)
             if found is not None:
                 tempo_heads.append((h, *found))
+        self._ambiguous_counters = len(tempo_heads) > MAX_HEADS
         self.note(f"{len(tempo_heads)} of them have a matching tempo beside them")
         # a tempo at a known distance from the playhead first, then the slowest-moving
         # (closest to a normal pitch) counters
@@ -377,6 +381,10 @@ class Discovery:
                 for chain in (c for candidates in paths.values() for c in candidates):
                     if chain.derefs[1:] == known.derefs[1:] and chain.final == known.final:
                         return self._build(play, bpm, chain, sample_rate, evidence=True)
+        # When the tempo check matches more counters than we can cross-check, a
+        # plausible library path alone is weak evidence. Wait for a numbered deck path.
+        if self._ambiguous_counters:
+            return None
         own = paths.get(playing.anlz_path) or []
         candidates = own + [c for t, cs in paths.items() if t != playing.anlz_path for c in cs]
         if not candidates:
