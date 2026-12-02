@@ -102,7 +102,49 @@
     btn.addEventListener("pointerdown", on);
     ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) { btn.addEventListener(t, off); });
   }
+  // XY pad: while a finger is on it every moving head points where it is (up from the tilt
+  // floor); lifting it hands them back to the music. Sent at most every 40 ms, like a fader.
+  var xyPad = $("xy"), xyDot = $("xydot"), xyHeld = false, xyAt = 0, xyTimer = 0, xyPos = [0.5, 0.5];
+  function xyFrom(e) {
+    var r = xyPad.getBoundingClientRect();
+    return [Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)), Math.max(0, Math.min(1, 1 - (e.clientY - r.top) / r.height))];
+  }
+  function xyShow(p, mine) {
+    xyDot.style.left = (p[0] * 100) + "%"; xyDot.style.top = ((1 - p[1]) * 100) + "%";
+    xyDot.classList.add("is-on"); xyDot.classList.toggle("is-mine", !!mine);
+  }
+  function xyPush() { xyAt = Date.now(); send({t: "xy", x: Math.round(xyPos[0] * 1000) / 1000, y: Math.round(xyPos[1] * 1000) / 1000}); }
+  function xySend() {
+    var wait = 40 - (Date.now() - xyAt);
+    clearTimeout(xyTimer);
+    if (wait <= 0) xyPush(); else xyTimer = setTimeout(xyPush, wait);
+  }
+  function xyLetGo(tell) {
+    if (!xyHeld) return;
+    xyHeld = false; clearTimeout(xyTimer);
+    if (tell) send({t: "xy", on: false});
+  }
+  xyPad.addEventListener("pointerdown", function (e) {
+    if (frozen() || (S && S.killed)) return;
+    e.preventDefault();
+    try { xyPad.setPointerCapture(e.pointerId); } catch (_) {}
+    xyHeld = true; xyPos = xyFrom(e); xyShow(xyPos, true); xyPush();
+  });
+  xyPad.addEventListener("pointermove", function (e) {
+    if (!xyHeld) return;
+    xyPos = xyFrom(e); xyShow(xyPos, true); xySend();
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(function (t) { xyPad.addEventListener(t, function () { xyLetGo(true); }); });
+  function renderXY(st) {
+    var show = !!S.movers;
+    $("xyhead").hidden = xyPad.hidden = $("xycap").hidden = !show;
+    if (S.killed) xyLetGo(false);           // Kill let go of the pad on the laptop too
+    xyPad.classList.toggle("is-off", !!S.killed || !S.engine);
+    if (xyHeld) return;
+    if (st.xy) xyShow(st.xy, false); else xyDot.classList.remove("is-on", "is-mine");
+  }
   function releaseAll(tell) {
+    xyLetGo(tell);
     Object.keys(holds).forEach(function (k) {
       holds[k].classList.remove("is-down");
       if (tell) send({t: "hold", key: k, on: false});
@@ -418,6 +460,7 @@
       gm.meter.style.height = Math.round(all * 100) + "%";
     }
     on($("blackout"), st.blackout, "is-danger");
+    renderXY(st);
 
     // perform
     on($("flash"), st.flash); on($("strobe"), st.strobe); on($("holdlook"), st.hold);

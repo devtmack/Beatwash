@@ -211,6 +211,15 @@ def beam_look(section: str, beat: float, seed: int, beam: Dict[str, str]) -> Tup
     return k, SPIN[spin] if k else 0.0, prism == "on"
 
 
+def xy_pan_tilt(xy) -> Optional[Tuple[float, float]]:
+    """The console XY pad's (across, up), 0..1, as pan and tilt. Up runs from the tilt floor
+    to straight out, so the pad can't point beams lower than the music's shapes do."""
+    if xy is None:
+        return None
+    x, y = (max(0.0, min(1.0, float(v))) for v in xy)
+    return x, TILT_MIN + (1.0 - TILT_MIN) * y
+
+
 @dataclass
 class Settings:
     look: str = "Deep ocean"
@@ -230,6 +239,7 @@ class Settings:
     color: str = ""           # colour override (#rrggbb) over the look; "" follows the look. Never saved
     groups: Dict[str, float] = field(default_factory=dict)   # per fixture group level 0..1 (missing = full). Never saved
     flash_groups: List[str] = field(default_factory=list)    # groups flashed full white while held
+    xy: Optional[Tuple[float, float]] = None  # the console's XY pad while a finger is on it: (across, up) 0..1. Never saved
 
     # Only the choices that should survive a restart. hold/strobe/blackout/flash are momentary.
     SAVED = ("look", "energy", "music", "fills", "haze_level")
@@ -568,6 +578,11 @@ class LiveEngine(Source):
                     cues.apply(out, self.strobe_allowed, now)
                 except Exception as e:
                     log.error("Cue playback skipped a frame: %s", e)
+            if self.settings.xy is not None:     # the XY pad wins over cues too, while a finger is on it
+                for fid, (pan, tilt) in self._pos.items():
+                    held = out.get(fid)
+                    if held is not None:
+                        held.pan, held.tilt = pan, tilt
 
             if self.settings.flash:
                 self._flash_since = self._flash_since or now
@@ -710,6 +725,7 @@ class LiveEngine(Source):
         dt = min(0.2, max(0.0, now - self._last_move)) if self._last_move else 0.0
         self._last_move = now
         k = 1 - math.exp(-dt / 0.25) if dt else 1.0
+        pad = xy_pan_tilt(self.settings.xy)
         n = len(order)
         for i, f in enumerate(order):
             x = f.x - 0.5
@@ -734,6 +750,8 @@ class LiveEngine(Source):
                     aim = None           # a head with a laser: not at the crowd unless lasers are armed
                 if aim is not None:
                     pan, tilt = pan_tilt(f, head[0], stage, aim_point(aim, f, stage, m.beat), self._pos.get(f.id))
+            if pad is not None and not (head is not None and head[1] and not self.settings.laser):
+                pan, tilt = pad       # a head with a laser ignores the pad (it could reach the crowd) until lasers are armed
             prev = self._pos.get(f.id, (pan, tilt))
             pan, tilt = prev[0] + (pan - prev[0]) * k, prev[1] + (tilt - prev[1]) * k
             self._pos[f.id] = (pan, tilt)

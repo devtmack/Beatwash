@@ -77,6 +77,18 @@ p{margin:0}
   background:linear-gradient(transparent 19px,var(--bw-key) 19px 21px,transparent 21px),var(--bw-select)}
 .strip .bw-key{width:100%;padding:0}
 
+/* XY pad: the same slot and cap as the faders, in two directions. The cap shows where the
+   heads are pointed while any tablet holds the pad; blue while it's this tablet's finger. */
+.xy{position:relative;flex:none;height:200px;min-width:220px;background:var(--bw-screen);border-radius:var(--bw-radius);
+  box-shadow:inset 0 0 0 1px var(--bw-faint);touch-action:none;cursor:crosshair;
+  background-image:linear-gradient(var(--bw-faint),var(--bw-faint)),linear-gradient(var(--bw-faint),var(--bw-faint));
+  background-size:1px 100%,100% 1px;background-position:center;background-repeat:no-repeat}
+.xy.is-off{cursor:not-allowed;opacity:.5}
+.xy-dot{position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:var(--bw-radius);visibility:hidden;pointer-events:none;
+  background:linear-gradient(transparent 19px,var(--bw-key) 19px 21px,transparent 21px),var(--bw-select)}
+.xy-dot.is-on{visibility:visible}
+.xy-dot.is-mine{background:linear-gradient(transparent 19px,var(--bw-key) 19px 21px,transparent 21px),var(--bw-blue)}
+
 .perf{grid-template-columns:1fr 1fr;grid-auto-rows:minmax(var(--bw-key-h),1fr);flex:1 1 auto;max-height:240px}
 .haz{display:grid;grid-template-columns:76px 76px minmax(0,1fr);gap:var(--bw-1);align-items:center}
 .hzs{display:grid;gap:6px;padding-left:var(--bw-2);font:300 13px/1.25 var(--bw-font);color:var(--bw-dim)}
