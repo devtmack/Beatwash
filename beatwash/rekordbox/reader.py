@@ -28,9 +28,9 @@ from typing import Callable, Dict, List, Optional
 
 from ..engine.music import Phrase, TrackInfo
 from .chains import Chain
-from .discover import Discovery, MasterLearner, parse_track_info
+from .discover import Discovery, MasterLearner, mirrored_playheads, parse_track_info
 from .memory import ProcessMemory, open_rekordbox
-from .offsets import OffsetStore, OffsetTable, build_id, exe_version, load_seeds, same_release
+from .offsets import DECK_FIELDS, OffsetStore, OffsetTable, build_id, exe_version, load_seeds, same_release
 from .probe import bpm_matches, plausible, read_field
 from .tracks import TrackFacts, TrackLibrary
 
@@ -43,6 +43,7 @@ NOTICE = ("Reads rekordbox's memory and analysis files on this computer to follo
 
 CONFIRM_LOOKS = 25        # agreeing looks (tempo = grid x speed) to confirm a table
 DOUBT_S = 10.0            # tempo disagreeing with the grid this long, without a break: relearn
+CACHE_STARTUP_S = 15.0   # wait for rekordbox to initialize its globals before dropping a saved table
 BROKEN_S = 8.0            # every chain broken this long: relearn
 SPEED_WINDOW_S = 0.25     # playback speed is measured over at least this long
 SPEED_FIT_S = 1.0         # ... and at most this long
@@ -68,6 +69,8 @@ class DeckReading:
     next_phrase: str = ""
     beats_to_next: Optional[float] = None
     phrases: List[Phrase] = field(default_factory=list)
+    raw_playhead: Optional[int] = field(default=None, repr=False, compare=False)
+    raw_bpm: Optional[float] = field(default=None, repr=False, compare=False)
 
     @property
     def bar_beat(self) -> float:
@@ -76,7 +79,8 @@ class DeckReading:
 
     def to_dict(self) -> dict:
         d = asdict(self)
-        d.pop("phrases")
+        for key in ("phrases", "raw_playhead", "raw_bpm"):
+            d.pop(key)
         return d
 
 
@@ -121,9 +125,12 @@ class RekordboxReader:
         self._broken_since: Optional[float] = None
         self._next_try = 0.0
         self._learn_wait = 5.0
+        self._cache_startup_until = 0.0
+        self._cache_retry_at = 0.0
         self._tick = 0
         self._master_learner: Optional[MasterLearner] = None
         self._sticky_master: Optional[int] = None
+        self.raw_master: Optional[int] = None
         self._listeners: List[Callable[["RekordboxReader"], None]] = []
         self._lock = threading.Lock()
         self._thread: Optional[threading.Thread] = None
@@ -197,6 +204,8 @@ class RekordboxReader:
         self.build = build_id(pm.exe_path, self.version) if pm.exe_path else f"{self.version or 'unknown'}-sim"
         self.table, self._decks, self._track = None, [], {}
         self._learn_wait, self._next_learn = 5.0, 0.0
+        self._cache_startup_until = self.now() + CACHE_STARTUP_S if pm.exe_path else 0.0
+        self._cache_retry_at = 0.0
         log.info("rekordbox %s attached (build %s)", self.version or "?", self.build)
 
     def _detach(self, state: str, why: str = "") -> None:
@@ -211,7 +220,11 @@ class RekordboxReader:
         self.pm, self.table = None, None
         with self._lock:
             self._decks = []
-        self.state = state
+        self.state, self.detail = state, ""
+        if why == "rekordbox closed":
+            # The Windows process can still appear in the process list while it exits.
+            self._next_try = self.now() + 3.0
+            self.detail = "start rekordbox"
 
     # ------------------------------------------------------------------ choosing a table
     def check(self, table: OffsetTable) -> str:
@@ -219,7 +232,10 @@ class RekordboxReader:
         exists), or 'unknown' (nothing loaded yet, nothing wrong)."""
         good = 0
         for d in table.decks:
-            for name, chain in d.items():
+            for name in DECK_FIELDS:
+                chain = d.get(name)
+                if chain is None:
+                    continue
                 v = read_field(self.pm, chain, name)
                 if v is None:
                     if not chain.empty_slot(self.pm):
@@ -231,15 +247,23 @@ class RekordboxReader:
                     if not self.library.exists(v):
                         return "bad"
                     good += 1
+        if mirrored_playheads(self.pm, [(d.get("playhead"), d.get("bpm")) for d in table.decks]):
+            return "bad"
         return "ok" if good else "unknown"
 
     def _choose_table(self) -> None:
         now = self.now()
+        if now < self._cache_retry_at:
+            return
         cached = self.store.load(self.build)
         if cached is not None:
             verdict = self.check(cached)
             if verdict != "bad":
                 return self._use(cached, f"saved table for this build ({verdict})")
+            if now < self._cache_startup_until:
+                self.state, self.detail = "waiting_for_rekordbox", "waiting for rekordbox to initialize its decks"
+                self._cache_retry_at = now + 0.5
+                return
             self.notes.append("the saved table no longer reads right; learning again")
             self.store.forget(self.build)
         for seed in load_seeds():
@@ -273,8 +297,9 @@ class RekordboxReader:
         self._track = {}
         self._broken_since = None
         self._master_learner = None
-        if table.master is None or read_field(self.pm, table.master, "master") is None:
-            table.master = None
+        if not plausible("master", read_field(self.pm, table.master, "master")):
+            if table.origin != "cache":
+                table.master = None
             self._master_learner = MasterLearner(MasterLearner.candidates_from(
                 list(self.store.hints(self.version)) + [table], table))
         log.info("rekordbox reader: %s (%s)", why, table.origin)
@@ -294,7 +319,8 @@ class RekordboxReader:
         pm = self.pm
         now = self.now()
         self._tick += 1
-        slow = self._tick % 25 == 1 or not self._decks
+        track_every = max(1, round(self.poll_hz * 0.4))
+        slow = (self._tick - 1) % track_every == 0 or not self._decks
         old = {d.deck: d for d in self._decks}
         readings: List[DeckReading] = []
         any_ok = False
@@ -316,16 +342,17 @@ class RekordboxReader:
                 info = read_field(pm, chains.get("track_info"), "track_info") or ""
             else:
                 path, info = prev.anlz_path, ""
-            r.anlz_path = path if plausible("anlz_path", path) else ""
+            r.anlz_path = path if bpm and plausible("bpm", bpm) and plausible("anlz_path", path) else ""
             r.loaded = bool(r.anlz_path)
             facts = self.library.get(r.anlz_path) if r.loaded else None
-            if info and slow:
+            if r.loaded and info and slow:
                 r.title, r.artist, r.album = parse_track_info(info)
-            elif prev is not None:
+            elif r.loaded and prev is not None and prev.anlz_path == r.anlz_path:
                 r.title, r.artist, r.album = prev.title, prev.artist, prev.album
             if facts and not r.title:
                 r.title, r.artist = facts.title, facts.artist
             r.bpm = float(bpm or 0.0)
+            r.raw_bpm, r.raw_playhead = bpm, pos
             tr = self._track.setdefault(i, _DeckTrack())
             if pos is not None:
                 r.seconds = pos / t.sample_rate
@@ -385,11 +412,14 @@ class RekordboxReader:
             dt = max(1e-3, now - tr.last_t)
             moved = pos - tr.last_pos
             if moved != 0:
-                if moved < 0 or (moved / dt / sr > 8.0 and moved > sr * 0.2):
-                    # a seek, a new track or a reverse: measure speed afresh from here
+                jumped = moved < 0 or (moved / dt / sr > 8.0 and moved > sr * 0.2)
+                if jumped:
+                    # A seek, track change, or loop wrap resets the speed fit. A lone
+                    # jump while paused does not mean that playback has started.
                     tr.changes = []
                     tr.speed, tr.speed_t = 0.0, -1e9
-                tr.moved_t = now
+                if not jumped or tr.playing:
+                    tr.moved_t = now
                 tr.changes.append((now, pos))
                 while tr.changes and now - tr.changes[0][0] > SPEED_FIT_S:
                     tr.changes.pop(0)
@@ -404,7 +434,7 @@ class RekordboxReader:
                         if 0.0 <= speed < 4.0:
                             tr.speed, tr.speed_t = speed, now
             if now - tr.moved_t > STILL_S:
-                tr.speed, tr.playing, tr.changes = 0.0, False, []
+                tr.speed, tr.speed_t, tr.playing, tr.changes = 0.0, -1e9, False, []
             else:
                 tr.playing = tr.speed > 0.05 if tr.speed_t > -1e8 else True   # moving, speed not measured yet
         tr.last_pos, tr.last_t = pos, now
@@ -448,12 +478,12 @@ class RekordboxReader:
 
     def _master(self, readings: List[DeckReading]) -> None:
         playing = [r.deck - 1 for r in readings if r.playing]
-        idx = None
+        idx = self.raw_master = None
         if self.table and self.table.master is not None:
             v = read_field(self.pm, self.table.master, "master")
             if v is not None and 0 <= v < len(readings):
-                idx = v
-        elif self._master_learner is not None:
+                idx = self.raw_master = v
+        if idx is None and self._master_learner is not None:
             if self._tick % 25 == 0:
                 self._master_learner.observe(self.pm, playing)
                 best = self._master_learner.best()
