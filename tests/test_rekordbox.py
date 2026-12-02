@@ -5,25 +5,32 @@ decoys, pointer noise); "build 3" moves the globals and grows the player struct,
 what a rekordbox update does to a reader.
 """
 
+import hashlib
+import json
 import os
 import re
 import socket
+import struct
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from beatwash.engine.music import Phrase
 from beatwash.rekordbox import NOTICE
+from beatwash.rekordbox import __main__ as rekordbox_cli
 from beatwash.rekordbox import memory
 from beatwash.rekordbox.chains import Chain, PointerMap, Snapshot, reverse_scan
 from beatwash.rekordbox.discover import Discovery, MasterLearner, parse_track_info
 from beatwash.rekordbox.offsets import OffsetStore, OffsetTable, load_seeds, parse_rkbx_wave, same_release
 from beatwash.rekordbox.outputs import OscOutput, osc_message, parse_osc
-from beatwash.rekordbox.reader import RekordboxReader
+from beatwash.rekordbox.reader import RekordboxReader, _DeckTrack
+from beatwash.rekordbox.recording import PollRecorder
 from beatwash.rekordbox.sim import SimClock, SimRekordbox, write_track
 from beatwash.rekordbox.source import RekordboxMusic
-from beatwash.rekordbox.tracks import TrackLibrary, title_artist
-from beatwash.xdj.anlz import build_anlz, build_ppth, build_pqtz, read_grid, read_song_path
+from beatwash.rekordbox.tracks import TrackFacts, TrackLibrary, title_artist
+from beatwash.xdj.anlz import GridBeat, build_anlz, build_ppth, build_pqtz, read_grid, read_song_path
 
 PKG = Path(__file__).resolve().parent.parent / "beatwash" / "rekordbox"
 
@@ -112,7 +119,7 @@ def test_pointer_scan_finds_the_real_chain(tracks):
 
 
 # ------------------------------------------------------------------ discovery
-@pytest.mark.parametrize("build", [1, 3])
+@pytest.mark.parametrize("build", [1, 3, 6])
 def test_discovery_learns_a_new_build_unattended(tracks, build):
     """No offsets for this build: learned from a DJ loading two tracks and playing one."""
     clock = SimClock()
@@ -252,9 +259,16 @@ def test_reader_survives_rekordbox_quitting(tmp_path, tracks):
                         now=clock.now, sleep=clock.sleep)
     run(r, clock, 2)
     sim.closed = True
-    procs.clear()
+    # Windows may list the same process for a short time after alive() goes false.
     run(r, clock, 1)
     assert r.state == "waiting_for_rekordbox" and r.readings() == []
+    assert r.detail == "start rekordbox"
+    assert r.notes.count("detached: rekordbox closed") == 1
+
+    replacement = SimRekordbox(build=2, clock=clock)
+    procs[0] = replacement
+    run(r, clock, 3)
+    assert r.state == "reading" and r.table.origin == "cache"
 
 
 def test_buffered_playhead_does_not_cause_a_relearn(tmp_path, tracks):
@@ -451,3 +465,410 @@ def test_discovery_copes_with_a_full_browser_and_audio_counters(tmp_path, tracks
     assert out.stage == "found", out.notes
     assert table_text(out.table) == expected_text(sim)
     assert any("have a matching tempo" in n for n in out.notes)
+
+
+def test_discovery_rejects_four_copies_of_the_preview_clock(tracks):
+    clock = SimClock(1010.0)
+    sim = SimRekordbox(build=4, clock=clock)
+    sim.load(0, tracks[0])
+    sim.load(1, tracks[1])
+    sim.add_preview_clocks(tracks[0].bpm)
+
+    idle = Discovery(sim, TrackLibrary(), clock.now, clock.sleep, hints=load_seeds()).run()
+    assert idle.stage == "waiting_for_play", idle.notes
+    assert idle.table is None
+
+    sim.play(0)
+    clock.sleep(3.0)
+    playing = Discovery(sim, TrackLibrary(), clock.now, clock.sleep, hints=load_seeds()).run()
+    assert playing.stage == "found", playing.notes
+    assert playing.table.decks[0]["playhead"].text() == sim.expected_chains()["playhead"][0]
+
+
+def test_reader_rejects_a_cached_preview_clock(tmp_path, tracks):
+    sim = SimRekordbox(build=4, clock=SimClock(1010.0))
+    sim.load(0, tracks[0])
+    sim.add_preview_clocks(tracks[0].bpm)
+    reader = RekordboxReader(tmp_path)
+    reader.pm = sim
+    table = OffsetTable(decks=[
+        {"playhead": Chain((sim.root_preview, i * 8, sim.f_player), sim.f_playhead),
+         "bpm": Chain((sim.root_preview, i * 8, sim.f_player), sim.f_bpm),
+         "anlz_path": Chain.parse(sim.expected_chains()["anlz_path"][i])}
+        for i in range(4)
+    ])
+    assert reader.check(table) == "bad"
+
+
+
+# ------------------------------------------------------------------ poll recordings and replay
+def replay_table(sim, master=True):
+    chains = sim.expected_chains()
+    decks = [{name: Chain.parse(chains[name][i]) for name in ("playhead", "bpm", "anlz_path")}
+             for i in range(len(sim.decks))]
+    return OffsetTable(decks=decks, master=Chain.parse(chains["master"][0]) if master else None)
+
+
+class ReplayProcess(SimRekordbox):
+    """Feed recorded raw readings through the same reader poll as a live process."""
+
+    def __init__(self, clock, library):
+        super().__init__(clock=clock)
+        self.library = library
+        self.tracks = {}
+        self.paths = [0] * len(self.decks)
+
+    def _sync(self):
+        pass
+
+    def load_poll(self, row):
+        self.clock.t = row["t"]
+        self._w(self.master_addr, bytes([row["raw_master"] if row["raw_master"] is not None else 255]))
+        for deck in row["decks"]:
+            i = deck["deck"] - 1
+            track = deck["track"]
+            if track and track not in self.tracks:
+                path = f"replay/{track}/ANLZ0000.DAT"
+                raw = path.encode("ascii") + b"\x00"
+                ptr = self._alloc(len(raw) + 16)
+                self._w(ptr, raw)
+                self.tracks[track] = ptr
+                summary = deck["grid"]
+                if summary is not None:
+                    n = summary["beats"]
+                    grid = []
+                    if n:
+                        start, end = summary["first"], summary["last"]
+                        span = (end - start) / max(n - 1, 1)
+                        grid = [GridBeat((summary["first_beat_in_bar"] - 1 + j) % 4 + 1,
+                                         summary["bpm"], start + span * j) for j in range(n)]
+                        grid[-1].bpm = summary["last_bpm"]
+                    self.library._cache[path] = TrackFacts(
+                        path, grid=grid, phrases=[Phrase(**p) for p in summary["phrases"]])
+            ptr = self.tracks[track] if track else 0
+            if self.paths[i] != ptr:
+                self._wp(self.path_holders[i] + self.f_path, ptr)
+                self.paths[i] = ptr
+            self._w(self.players[i] + self.f_playhead, struct.pack("<q", deck["playhead"] or 0))
+            self._w(self.players[i] + self.f_bpm, struct.pack("<f", deck["bpm"] or 0.0))
+
+
+def replay_recording(path, data_dir):
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    reading = [row for row in rows if row["state"] == "reading" and row["decks"]]
+    if not reading:
+        return
+    clock = SimClock(reading[0]["t"])
+    library = TrackLibrary(check_files=False)
+    sim = ReplayProcess(clock, library)
+    reader = RekordboxReader(data_dir, enabled=True, now=clock.now, library=library)
+    reader._attach(sim)
+    table = replay_table(sim)
+    table.sample_rate = reading[0]["sample_rate"]
+    sim.load_poll(reading[0])
+    if not any(row["raw_master"] is not None for row in reading):
+        table.master = None
+    reader._use(table, "replay")
+    for row in reading:
+        sim.load_poll(row)
+        reader._poll()
+        yield reader, row
+
+
+def test_cli_poll_recording_excludes_personal_data(tmp_path, tracks, monkeypatch):
+    clock = SimClock()
+    sim = SimRekordbox(clock=clock)
+    sim.load(0, tracks[0])
+    sim.play(0)
+    reader = RekordboxReader(tmp_path, enabled=True, opener=lambda: sim, now=clock.now, sleep=clock.sleep)
+    reader._attach(sim)
+    reader._use(replay_table(sim), "test table")
+    monkeypatch.setattr(rekordbox_cli, "RekordboxReader", lambda *args, **kw: reader)
+    monkeypatch.setattr(rekordbox_cli, "data_dir", lambda: tmp_path)
+    monkeypatch.setattr(rekordbox_cli, "time", SimpleNamespace(monotonic=clock.now, sleep=clock.sleep))
+
+    output = tmp_path / "polls.jsonl"
+    assert rekordbox_cli.main(["--record", str(output), "--seconds", "0.2"]) == 0
+    result = output.read_text(encoding="utf-8")
+    rows = [json.loads(line) for line in result.splitlines()]
+    assert len(rows) >= 10
+    assert rekordbox_cli.main(["--record", str(output), "--seconds", "0.2"]) == 0
+    assert output.read_text(encoding="utf-8").startswith(result)
+    track = tracks[0]
+    for private in (track.title, track.artist, str(track.anlz_dat), track.anlz_dat.name, "addr"):
+        assert private not in result
+    first = rows[0]["decks"][0]
+    assert first["track"] == hashlib.sha256(str(track.anlz_dat).encode()).hexdigest()[:8]
+    assert first["playhead"] == 0 and first["bpm"] == track.bpm
+    assert first["grid"]["beats"] > 0 and first["grid"]["phrases"]
+    assert first["grid"]["first"] < first["grid"]["last"]
+    assert first["master"] and rows[0]["raw_master"] == 0
+
+
+def test_replays_motion_track_changes_tail_and_master(tmp_path, tracks):
+    clock = SimClock()
+    sim = SimRekordbox(clock=clock, buffer=2048)
+    sim.load(0, tracks[0])
+    sim.play(0)
+    reader = RekordboxReader(tmp_path, enabled=True, now=clock.now)
+    reader._attach(sim)
+    reader._use(replay_table(sim), "test table")
+    capture = tmp_path / "mix.jsonl"
+    phases = []
+    with PollRecorder(capture, 50) as recorder:
+        def record(phase, seconds):
+            for _ in range(round(seconds * 50)):
+                reader._poll()
+                recorder.write(reader)
+                phases.append(phase)
+                clock.sleep(0.02)
+
+        record("steady", 3)
+        sim.set_pitch(0, 0.06)
+        record("pitch", 3)
+        sim.play(0, False)
+        record("pause", 1)
+        sim.play(0)
+        record("resume", 2)
+        sim.decks[0].position += 15
+        record("seek", 2)
+        sim.load(0, tracks[2])
+        sim.play(0)
+        record("change", 2)
+        sim.load(1, tracks[1])
+        sim.play(1)
+        record("two decks", 2)
+        sim.set_master(1)
+        record("master", 2)
+        sim.decks[1].position = tracks[1].seconds + 1
+        sim.decks[1].since = clock.now()
+        record("tail", 2)
+
+    steady_phases = {"steady", "pitch", "resume", "seek", "change", "two decks", "master", "tail"}
+    results = []
+    for index, (replayed, row) in enumerate(replay_recording(capture, tmp_path / "replay")):
+        phase = phases[index]
+        results.append(replayed.readings())
+        assert replayed.state == "reading"
+        for actual, expected in zip(replayed.readings(), row["decks"]):
+            assert actual.master == expected["master"]
+            assert actual.playing == expected["playing"]
+            assert actual.phrase == expected["phrase"]
+            assert actual.bar_beat == pytest.approx(expected["bar_beat"], abs=0.003)
+        if index >= 30 and phase in steady_phases and phases[index - 30] == phase:
+            assert results[-1][0].playing
+        if phase == "pitch" and phases[max(0, index - 80)] == phase:
+            motion = replayed._track[0]
+            assert motion.speed == pytest.approx(results[-1][0].bpm / results[-1][0].original_bpm, rel=0.01)
+
+    assert len(results) == len(phases)
+    assert not results[phases.index("resume") - 1][0].playing
+    assert results[phases.index("change") - 1][0].seconds > 15
+    assert results[phases.index("two decks") - 1][0].seconds < 3
+    assert results[-1][1].master and results[-1][1].phrase == "outro"
+    assert results[-1][1].beat > results[phases.index("tail")][1].beat
+
+
+
+def test_cache_accepts_missing_optional_track_info(tmp_path, tracks):
+    sim = SimRekordbox()
+    sim.load(0, tracks[0])
+    reader = RekordboxReader(tmp_path)
+    reader.pm = sim
+    table = replay_table(sim)
+    table.decks[0]["track_info"] = Chain((sim.module_size + 8,), 0)
+    assert reader.check(table) == "ok"
+
+
+def test_empty_deck_ignores_stale_anlz_path_and_metadata(tmp_path, tracks):
+    sim = SimRekordbox()
+    sim.load(0, tracks[0])
+    sim.load(1, tracks[1])
+    sim.decks[1].track = None  # a stale path remains in the slot, but BPM has reset to zero
+    reader = RekordboxReader(tmp_path)
+    reader._attach(sim)
+    reader._use(replay_table(sim), "test table")
+    reader._poll()
+    first, second, *_ = reader.readings()
+    assert first.loaded
+    assert (second.loaded, second.anlz_path, second.title, second.original_bpm) == (False, "", "", 0.0)
+
+
+def test_track_change_falls_back_to_new_file_name_when_metadata_pointer_breaks(tmp_path, tracks):
+    sim = SimRekordbox()
+    sim.load(0, tracks[0])
+    reader = RekordboxReader(tmp_path, enabled=True, now=sim.clock.now)
+    reader._attach(sim)
+    reader._use(replay_table(sim), "test table")
+    reader._poll()
+    assert reader.readings()[0].title == tracks[0].title
+
+    sim.load(0, tracks[1])
+    run(reader, sim.clock, 0.55)
+    assert reader.readings()[0].title == tracks[1].title
+
+
+def test_path_discovery_prefers_numbered_deck_slot_to_library_history(tracks):
+    sim = SimRekordbox()
+    sim.load(0, tracks[0])
+    sim.load(1, tracks[1])
+    exact = replay_table(sim)
+    hint = replay_table(sim)
+    hint.origin = "seed"
+    for deck in hint.decks:
+        original = deck["anlz_path"]
+        deck["anlz_path"] = original.with_offset(0, original.root + 8)
+
+    path = str(tracks[0].anlz_dat)
+    # The same path string is reachable from a preview slot and the numbered deck slot.
+    # Prefer the latter even when the former was ranked first for having more neighboring paths.
+    numbered = exact.chain(0, "anlz_path")
+    browse = numbered.with_offset(1, 0x38)
+    discovery = Discovery(sim, TrackLibrary(), sim.clock.now, sim.clock.sleep, hints=[hint])
+    found = discovery._assemble(exact.chain(0, "playhead"), exact.chain(0, "bpm"),
+                                {path: [browse, numbered]}, discovery.library.get(path), 44100)
+    assert found.chain(0, "anlz_path") == numbered
+
+
+def test_needle_seek_keeps_a_paused_deck_paused(tmp_path):
+    reader = RekordboxReader(tmp_path)
+    motion = _DeckTrack()
+    rate = 44100
+    reader._motion(motion, rate * 20, 0, rate)
+    reader._motion(motion, rate * 45, 0.02, rate)
+    assert not motion.playing
+    reader._motion(motion, rate * 45, 0.04, rate)
+    assert not motion.playing
+    reader._motion(motion, rate * 45 + 882, 0.06, rate)
+    assert motion.playing
+
+
+
+REAL_REKORDBOX_FIXTURES = Path(__file__).parent / "fixtures" / "rekordbox"
+
+
+@pytest.mark.parametrize("name", [
+    "steady", "two-decks-and-pause", "deck-4", "seek-resume-tempo-tail", "master-and-track-change",
+])
+def test_replay_rekordbox_7_2_20_on_device(tmp_path, name):
+    rows = []
+    speeds = []
+    for reader, row in replay_recording(REAL_REKORDBOX_FIXTURES / f"{name}.jsonl", tmp_path):
+        readings = {r.deck: r for r in reader.readings()}
+        assert reader.state == "reading"  # a bad fit must not invalidate these traces
+        if row["raw_master"] is not None:
+            assert reader.master_reading().deck == row["raw_master"] + 1
+        if row["t"] > 2 and reader._track[0].playing and reader._track[0].speed:
+            speeds.append(reader._track[0].speed)
+        rows.append((row["t"], readings))
+    assert rows[-1][0] - rows[0][0] >= 30
+
+    if name == "steady":
+        assert all(decks[1].playing for t, decks in rows if t > 0.5)
+        assert len(speeds) > 100
+        assert sorted(speeds)[len(speeds) // 2] == pytest.approx(1, rel=0.01)
+    elif name == "two-decks-and-pause":
+        for t, decks in rows:
+            if 1 < t < 27:
+                assert decks[1].playing and decks[2].playing
+                assert (round(decks[1].bpm), round(decks[2].bpm)) == (128, 120)
+                assert decks[1].seconds - decks[2].seconds > 30
+        assert not rows[-1][1][1].playing and rows[-1][1][2].playing
+    elif name == "deck-4":
+        assert all({d.deck for d in decks.values() if d.playing} == {4} for t, decks in rows if t > 0.5)
+        assert all(d.loaded for d in rows[-1][1].values())
+    elif name == "seek-resume-tempo-tail":
+        paused = [decks[1] for t, decks in rows if 8.3 < t < 12.7]
+        assert paused and all(not d.playing and 129 < d.seconds < 131 for d in paused)
+        assert all(decks[1].playing for t, decks in rows if 13.4 < t < 25.9)
+        assert all(decks[1].bpm == pytest.approx(120, abs=0.1) for t, decks in rows if 14 < t < 22)
+        tail = [decks[1] for t, decks in rows if 25.5 < t < 26.15]
+        assert tail[-1].beat > tail[0].beat > 366
+        assert not rows[-1][1][1].playing
+        assert rows[-1][1][4].bpm == pytest.approx(128, abs=0.1)
+    else:
+        assert rows[0][1][3].master and rows[-1][1][4].master
+        assert rows[0][1][1].original_bpm == 120 and rows[-1][1][1].original_bpm == 128
+        assert rows[0][1][1].anlz_path != rows[-1][1][1].anlz_path
+        assert all(decks[3].playing and decks[4].playing for t, decks in rows if t > 0.6)
+
+
+def test_ambiguous_counters_need_a_numbered_path(tracks):
+    sim = SimRekordbox(clock=SimClock(1010.0))
+    sim.load(0, tracks[0])
+    sim.add_preview_clocks(tracks[0].bpm)
+    expected = replay_table(sim)
+    path = str(tracks[0].anlz_dat)
+    library = TrackLibrary()
+    discovery = Discovery(sim, library, sim.clock.now, sim.clock.sleep, hints=[expected])
+    discovery._ambiguous_counters = True
+    track = library.get(path)
+    real = expected.chain(0, "anlz_path")
+    browser = real.with_offset(1, 0x38)
+    assert discovery._assemble(expected.chain(0, "playhead"), expected.chain(0, "bpm"),
+                               {path: [browser]}, track, 44100) is None
+    assert discovery._assemble(expected.chain(0, "playhead"), expected.chain(0, "bpm"),
+                               {path: [browser, real]}, track, 44100).chain(0, "anlz_path") == real
+
+
+def test_saved_table_survives_rekordbox_initializing(tmp_path, tracks, monkeypatch):
+    sim = SimRekordbox()
+    sim.load(0, tracks[0])
+    exe = tmp_path / "rekordbox.exe"
+    exe.write_bytes(b"simulated binary")
+    sim.exe_path = str(exe)
+    reader = RekordboxReader(tmp_path, enabled=True, opener=lambda: sim, now=sim.clock.now)
+    reader._attach(sim)
+    table = replay_table(sim)
+    table.build = reader.build
+    saved = reader.store.save(table)
+    root = table.decks[0]["bpm"].root
+    original = sim._read_ptr(sim.module_base + root)
+    sim._wp(sim.module_base + root, 0)
+
+    def unexpected_discovery(*args):
+        pytest.fail("an initializing rekordbox must keep its saved table")
+
+    monkeypatch.setattr(Discovery, "run", unexpected_discovery)
+    run(reader, sim.clock, 5)
+    assert reader.state == "waiting_for_rekordbox" and saved.is_file()
+
+    sim._wp(sim.module_base + root, original)
+    run(reader, sim.clock, 1)
+    assert reader.state == "reading" and reader.table.origin == "cache"
+
+
+def test_cached_master_waits_for_the_deck_manager(tmp_path, tracks):
+    sim = SimRekordbox()
+    sim.load(1, tracks[0])
+    reader = RekordboxReader(tmp_path)
+    reader._attach(sim)
+    table = replay_table(sim)
+    table.origin = "cache"
+    root = table.master.root
+    original = sim._read_ptr(sim.module_base + root)
+    sim._wp(sim.module_base + root, 0)
+    reader._use(table, "saved")
+
+    assert table.master is not None
+    reader._poll()
+    assert reader.raw_master is None
+
+    sim._wp(sim.module_base + root, original)
+    sim.set_master(1)
+    reader._poll()
+    assert reader.raw_master == 1
+    assert reader.master_reading().deck == 2
+
+
+def test_copied_clocks_cannot_crowd_out_a_real_deck(tracks):
+    clock = SimClock(1010.0)
+    sim = SimRekordbox(clock=clock)
+    sim.load(0, tracks[0])
+    sim.load(1, tracks[1])
+    sim.add_preview_clocks(tracks[0].bpm, extra=35)
+    sim.play(0)
+    clock.sleep(4)
+    out = Discovery(sim, TrackLibrary(), clock.now, clock.sleep, hints=load_seeds()).run()
+    assert out.stage == "found", out.notes
+    assert out.table.decks[0]["playhead"].text() == sim.expected_chains()["playhead"][0]

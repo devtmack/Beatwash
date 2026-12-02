@@ -288,3 +288,27 @@ def test_stage_points_a_moving_head_and_saves_a_position(page, sim):
         sim.call("DELETE", f"/api/fixtures/{fid}")
         st = sim.state()["show"]
         sim.call("PUT", "/api/patch", {"name": st["name"], "fixtures": st["fixtures"], "positions": []})
+
+
+def test_rekordbox_notice_remains_visible_when_enabled(page, sim):
+    import sys
+
+    if sys.platform == "darwin":
+        pytest.skip("the desktop reader is unavailable on macOS")
+
+    sim.call("POST", "/api/rekordbox", {"enabled": False})
+    try:
+        open_page(page, sim, "live")
+        page.locator("#livemore > summary").click()
+        notice = page.locator("#rbnote")
+        expected = sim.call("GET", "/api/rekordbox")["notice"]
+        assert notice.is_visible() and notice.inner_text() == expected
+
+        page.locator("#rbon").check()
+        sim.wait(lambda: sim.call("GET", "/api/rekordbox")["enabled"], what="rekordbox enabled")
+        open_page(page, sim, "live")
+        if not notice.is_visible():
+            page.locator("#livemore > summary").click()
+        assert notice.is_visible() and notice.inner_text() == expected
+    finally:
+        sim.call("POST", "/api/rekordbox", {"enabled": False})

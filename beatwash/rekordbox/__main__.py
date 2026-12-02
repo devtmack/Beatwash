@@ -4,6 +4,7 @@
     python -m beatwash.rekordbox             # follow rekordbox, print the decks, save a report
     python -m beatwash.rekordbox --osc 127.0.0.1:4460 [--link]   # also send OSC / Ableton Link
     python -m beatwash.rekordbox --sim       # the same against a simulated rekordbox
+    python -m beatwash.rekordbox --record FILE.jsonl   # append anonymized poll samples
     python -m beatwash.rekordbox --forget    # drop the saved offsets for this rekordbox
 
 Running it is the opt-in: it reads rekordbox's memory, read-only, while it runs.
@@ -17,11 +18,13 @@ import logging
 import sys
 import tempfile
 import time
+from contextlib import nullcontext
 from pathlib import Path
 
 from .chains import Chain
 from .probe import read_field
 from .reader import NOTICE, RekordboxReader
+from .recording import PollRecorder
 
 
 def diagnostics(reader: RekordboxReader, slots: int = 8) -> dict:
@@ -94,8 +97,17 @@ def main(argv=None) -> int:
     ap.add_argument("--link", action="store_true", help="also lead an Ableton Link session (needs aalink)")
     ap.add_argument("--sim", action="store_true", help="use a simulated rekordbox")
     ap.add_argument("--forget", action="store_true", help="forget the saved offsets for the running rekordbox")
+    ap.add_argument("--record", type=Path, metavar="FILE.jsonl", help="append anonymized poll samples")
+    ap.add_argument("--record-hz", type=float, default=50.0, metavar="HZ",
+                    help="maximum recording rate from 1 to 50 Hz (default: every poll)")
     ap.add_argument("--quiet", action="store_true")
     args = ap.parse_args(argv)
+    if not 1 <= args.record_hz <= 50:
+        ap.error("--record-hz must be between 1 and 50")
+    if args.record and args.forget:
+        ap.error("--record cannot be combined with --forget")
+    if args.record and args.record.suffix.lower() != ".jsonl":
+        ap.error("--record needs a .jsonl output file")
     try:
         sys.stdout.reconfigure(line_buffering=True)   # closing the window must not lose output
     except (AttributeError, ValueError):
@@ -135,29 +147,37 @@ def main(argv=None) -> int:
     report = folder / "rekordbox-check.json"
     start, last_print, last_state, last_report = time.monotonic(), 0.0, None, 0.0
     try:
-        while not args.seconds or time.monotonic() - start < args.seconds:
-            tick()
-            reader.step()
-            st = reader.status()
-            if st["state"] != last_state:
-                print(f"[{st['state']}] {st['detail']}")
-                last_state = st["state"]
-            if time.monotonic() - last_print > 1.0 and st["state"] == "reading":
-                last_print = time.monotonic()
-                line = []
-                for r in reader.readings():
-                    if not r.loaded:
-                        continue
-                    line.append(f"{'*' if r.master else ' '}{r.deck}: {r.bpm:6.2f} bpm "
-                                f"{'>' if r.playing else '|'} {r.seconds:6.1f}s bar {r.bar_beat:4.2f} "
-                                f"{r.phrase or '-':6} {r.title[:28]}")
-                print("   ".join(line) or "(no tracks loaded)")
-            if time.monotonic() - last_report > 10.0 and reader.table is not None:
-                last_report = time.monotonic()
-                write_report(reader, report)    # kept current, so closing the window keeps it
-            advance(0.02)
+        with (PollRecorder(args.record, args.record_hz) if args.record else nullcontext()) as recorder:
+            while not args.seconds or time.monotonic() - start < args.seconds:
+                tick()
+                reader.step()
+                st = reader.status()
+                if recorder:
+                    recorder.write(reader)
+                if st["state"] != last_state:
+                    print(f"[{st['state']}] {st['detail']}")
+                    last_state = st["state"]
+                if time.monotonic() - last_print > 1.0 and st["state"] == "reading":
+                    last_print = time.monotonic()
+                    line = []
+                    for r in reader.readings():
+                        if not r.loaded:
+                            continue
+                        line.append(f"{'*' if r.master else ' '}{r.deck}: {r.bpm:6.2f} bpm "
+                                    f"{'>' if r.playing else '|'} {r.seconds:6.1f}s bar {r.bar_beat:4.2f} "
+                                    f"{r.phrase or '-':6} {r.title[:28]}")
+                    print("   ".join(line) or "(no tracks loaded)")
+                if time.monotonic() - last_report > 10.0 and reader.table is not None:
+                    last_report = time.monotonic()
+                    write_report(reader, report)    # kept current, so closing the window keeps it
+                advance(0.02)
     except KeyboardInterrupt:
         pass
+    except OSError as e:
+        if args.record is None:
+            raise
+        print(f"Unable to write recording: {e}", file=sys.stderr)
+        return 1
     if write_report(reader, report):
         print(f"\nreport saved to {report}")
     st = reader.status()

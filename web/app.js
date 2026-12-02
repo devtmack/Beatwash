@@ -866,7 +866,7 @@
     $("rbctl").hidden = !rb;
     if (!rb) return;
     $("rbon").checked = !!rb.enabled;
-    $("rbnote").textContent = rb.enabled ? (rb.status || "") : (rb.notice || "");
+    $("rbnote").textContent = rb.notice || "";
   }
   $("rbon").onchange = function () {
     api("POST", "/api/rekordbox", {enabled: this.checked}).then(renderRekordbox);
