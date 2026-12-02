@@ -44,6 +44,11 @@ NOTICE = ("Reads rekordbox's memory and analysis files on this computer to follo
 CONFIRM_LOOKS = 25        # agreeing looks (tempo = grid x speed) to confirm a table
 DOUBT_S = 10.0            # tempo disagreeing with the grid this long, without a break: relearn
 CACHE_STARTUP_S = 15.0   # wait for rekordbox to initialize its globals before dropping a saved table
+MASTER_LOST_S = 5.0       # master chain unreadable (or naming an empty deck) this long while
+                          # a deck plays: try the next saved chain, then learn it again
+MASTER_WRONG_S = 15.0     # one deck playing alone, the chain naming a stopped deck this long:
+                          # the chain is wrong (rekordbox hands master to the deck that plays)
+SOLO_S = 3.0              # a deck counts as "playing alone" after this long
 BROKEN_S = 8.0            # every chain broken this long: relearn
 SPEED_WINDOW_S = 0.25     # playback speed is measured over at least this long
 SPEED_FIT_S = 1.0         # ... and at most this long
@@ -131,6 +136,9 @@ class RekordboxReader:
         self._master_learner: Optional[MasterLearner] = None
         self._sticky_master: Optional[int] = None
         self.raw_master: Optional[int] = None
+        self._master_lost_since: Dict[Chain, float] = {}
+        self._master_wrong_since: Optional[float] = None
+        self._solo: Optional[tuple] = None        # (deck index, since) while one deck plays alone
         self._listeners: List[Callable[["RekordboxReader"], None]] = []
         self._lock = threading.Lock()
         self._thread: Optional[threading.Thread] = None
@@ -297,11 +305,15 @@ class RekordboxReader:
         self._track = {}
         self._broken_since = None
         self._master_learner = None
-        if not plausible("master", read_field(self.pm, table.master, "master")):
+        self._master_lost_since = {}
+        self._master_wrong_since = None
+        self._solo = None
+        if not any(plausible("master", read_field(self.pm, c, "master")) for c in table.master_chains()):
+            # a saved chain may only be missing while rekordbox starts up: keep it, and
+            # learn on the side in case it never comes back
             if table.origin != "cache":
-                table.master = None
-            self._master_learner = MasterLearner(MasterLearner.candidates_from(
-                list(self.store.hints(self.version)) + [table], table))
+                table.set_master_chains([])
+            self._start_master_learner()
         log.info("rekordbox reader: %s (%s)", why, table.origin)
 
     def _relearn(self, why: str) -> None:
@@ -368,8 +380,7 @@ class RekordboxReader:
                 self.store.save(t)
                 self.notes.append(f"found all {len(t.decks)} decks")
                 if self._master_learner is not None:
-                    self._master_learner = MasterLearner(MasterLearner.candidates_from(
-                        list(self.store.hints(self.version)), t))
+                    self._start_master_learner()
         with self._lock:
             self._decks = readings
         if any_ok:
@@ -476,30 +487,119 @@ class RekordboxReader:
                 self._relearn(f"deck {r.deck} tempo {r.bpm:.2f} stopped matching the grid "
                               f"({r.original_bpm:.2f} x speed {tr.speed:.3f})")
 
+    def _start_master_learner(self, known: Optional[List[Chain]] = None) -> None:
+        t = self.table
+        known = t.master_chains() if known is None else known
+        self._master_learner = MasterLearner(MasterLearner.candidates_from(
+            list(self.store.hints(self.version)) + [t], t), known=known)
+
+    def _master_value(self, chain: Chain, n: int) -> Optional[int]:
+        v = read_field(self.pm, chain, "master")
+        return v if v is not None and 0 <= v < n else None
+
     def _master(self, readings: List[DeckReading]) -> None:
+        """Which deck is master: rekordbox's own index through the saved chains (the
+        first that reads, then alternates), else rekordbox's rule of thumb. Chains that
+        stop reading, name an empty deck, or contradict a deck playing alone are dropped,
+        and the chain is learned again from play."""
+        now = self.now()
+        t = self.table
+        n = len(readings)
         playing = [r.deck - 1 for r in readings if r.playing]
+        loaded = {r.deck - 1 for r in readings if r.loaded}
+        if len(playing) == 1:
+            if self._solo is None or self._solo[0] != playing[0]:
+                self._solo = (playing[0], now)
+        else:
+            self._solo = None
+        solo = self._solo[0] if self._solo and now - self._solo[1] >= SOLO_S else None
+
         idx = self.raw_master = None
-        if self.table and self.table.master is not None:
-            v = read_field(self.pm, self.table.master, "master")
-            if v is not None and 0 <= v < len(readings):
-                idx = self.raw_master = v
+        active = None
+        for chain in t.master_chains() if t else []:
+            v = self._master_value(chain, n)
+            usable = v is not None and (v in loaded or not loaded)
+            if usable:
+                self._master_lost_since.pop(chain, None)
+                if idx is None:
+                    idx, active = v, chain
+            elif playing:
+                self._master_lost_since.setdefault(chain, now)
+        if active is not None:
+            self.raw_master = idx
+            self._check_master(active, idx, solo, now)
+        self._drop_lost_master_chains(now)
+        if active is not None and active != t.master and self.table is t:
+            # the master chain is gone (for now) but an alternate works: use it first
+            if now - self._master_lost_since.get(t.master, now) >= MASTER_LOST_S:
+                chains = t.master_chains()
+                chains.remove(active)
+                t.set_master_chains([active] + chains)
+                self.store.save(t)
+                self.notes.append(f"master deck now read through {active.text()}")
+
+        if idx is None and t is not None and not t.master_chains() and self._master_learner is None:
+            self._start_master_learner()
         if idx is None and self._master_learner is not None:
             if self._tick % 25 == 0:
                 self._master_learner.observe(self.pm, playing)
-                best = self._master_learner.best()
-                if best is not None:
-                    self.table.master = best
+                ranked = self._master_learner.ranked()
+                if ranked:
+                    t.set_master_chains(ranked + t.master_chains())
                     self._master_learner = None
-                    self.store.save(self.table)
-                    self.notes.append(f"master deck found at {best.text()}")
+                    self._master_lost_since = {}
+                    self.store.save(t)
+                    self.notes.append(f"master deck found at {ranked[0].text()}")
+        elif idx is not None:
+            self._master_learner = None
         if idx is None:
-            # no master pointer yet: rekordbox's rule of thumb, the deck that has been
-            # playing longest stays master until it stops
+            # no working master chain: rekordbox's rule of thumb. The last known master stays
+            # master while it plays; otherwise the deck that has been playing longest.
             if self._sticky_master not in playing:
                 self._sticky_master = playing[0] if playing else self._sticky_master
             idx = self._sticky_master
+        else:
+            self._sticky_master = idx
         for r in readings:
             r.master = idx is not None and r.deck - 1 == idx
+
+    def _check_master(self, chain: Chain, idx: int, solo: Optional[int], now: float) -> None:
+        if solo is None or idx == solo:
+            self._master_wrong_since = None
+            return
+        if self._master_wrong_since is None:
+            self._master_wrong_since = now
+        elif now - self._master_wrong_since >= MASTER_WRONG_S:
+            self._master_wrong_since = None
+            self._drop_master_chain(chain, f"master deck chain {chain.text()} said deck {idx + 1} "
+                                           f"while only deck {solo + 1} played")
+
+    def _drop_lost_master_chains(self, now: float) -> None:
+        t = self.table
+        if t is None:
+            return
+        chains = t.master_chains()
+        lost = [c for c in chains if now - self._master_lost_since.get(c, now) >= MASTER_LOST_S]
+        if lost and len(lost) == len(chains):
+            # nothing reads any more: learn the chain again from play. The old chains stay
+            # candidates that come back quickly if rekordbox fills them in again.
+            why = f"master deck chain {chains[0].text()} stopped reading; learning it again"
+            log.warning("rekordbox reader: %s", why)
+            self.notes.append(why)
+            t.set_master_chains([])
+            self._master_lost_since = {}
+            self.store.save(t)
+            self._start_master_learner(known=chains)
+
+    def _drop_master_chain(self, chain: Chain, why: str) -> None:
+        t = self.table
+        log.warning("rekordbox reader: %s", why)
+        self.notes.append(why)
+        t.set_master_chains([c for c in t.master_chains() if c != chain])
+        self._master_lost_since.pop(chain, None)
+        self.store.save(t)
+        if not t.master_chains():
+            self._start_master_learner()
 
     # ------------------------------------------------------------------ reading out
     def readings(self) -> List[DeckReading]:

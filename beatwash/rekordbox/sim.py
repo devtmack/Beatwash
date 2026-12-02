@@ -85,6 +85,10 @@ class SimRekordbox:
                  seed: int = 7, noise: float = 0.02, version: str = "", buffer: int = 0):
         self.build = build
         self.buffer = buffer        # >0: the playhead moves once per audio buffer, like the real one
+        # a second copy of the master index 0xC bytes after the real one (a UI field). None
+        # copies the master; a number freezes it there (a stale copy, or 255 = unset)
+        self.mirror_master = False
+        self.mirror_frozen: Optional[int] = None
         self.clock = clock or SimClock()
         self.rng = random.Random(seed * 1000 + build)
         self.pid = 4242
@@ -188,6 +192,7 @@ class SimRekordbox:
         self._wp(m1 + 0x20, m2)
         self._wp(m2 + 0x278, m3)
         self.master_addr = m3 + 0x124
+        self.mirror_addr = m3 + 0x130
         tarr = self._alloc(0x80 + 8 * n)
         self._wp(m2 + 0x410, tarr)
         self.info_holders = []
@@ -217,6 +222,7 @@ class SimRekordbox:
             "anlz_path": [hx(self.root_paths, 8 * (i + 1), self.f_path, 0) for i in range(n)],
             "track_info": [hx(self.root_master, 0x20, 0x410, 0x80 + 8 * i, 0x168, 0xF0, 0) for i in range(n)],
             "master": [hx(self.root_master, 0x20, 0x278, 0x124)],
+            "master_mirror": [hx(self.root_master, 0x20, 0x278, 0x130)],
         }
 
     # ------------------------------------------------------------------ decks (the "DJ")
@@ -313,6 +319,8 @@ class SimRekordbox:
         self._w(self.decoy_ms, struct.pack("<q", int(t * 1000)))
         self._w(self.decoy_copy, struct.pack("<q", int(int(self._pos(d0)) * 44100)))  # whole seconds only
         self._w(self.master_addr, bytes([self.master]))
+        if self.mirror_master:
+            self._w(self.mirror_addr, bytes([self.master if self.mirror_frozen is None else self.mirror_frozen]))
 
     # ------------------------------------------------------------------ ProcessMemory
     def read(self, addr: int, size: int) -> bytes:
