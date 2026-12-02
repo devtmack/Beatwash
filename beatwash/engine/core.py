@@ -23,7 +23,7 @@ from ..render import STROBE_GATE, LightState
 from ..show import Source
 from .effects import Ctx, Layer, apply_layers, hex_rgb, order_along, part_names, split_parts, strobe_active
 from .pixels import apply_pixel_look, stage_pixels
-from .user_effects import compile_layers as compile_user_effect   # also registers the user_* layers
+from .user_effects import BEAM, compile_layers as compile_user_effect   # also registers the user_* layers
 from .intensity import SOFT_BELOW, label as intensity_label, score as intensity_score
 from .keys import key_palette
 from .music import MusicSource, MusicState
@@ -186,6 +186,24 @@ class Scene:
     transition_beats: float = 0.0
     name: str = ""            # the user effect this scene runs, if it's one of yours
     movers: str = ""          # the position your effect points the moving heads at ("" = with the music)
+    beam: Dict[str, str] = field(default_factory=dict)    # its gobo, spin and prism settings
+
+
+# Gobos and prisms on spots that have them. Intros, outros and idle stay open; the rest
+# pick a new gobo every phrase, drops add the prism, breakdowns turn the gobo slowly.
+GOBO_COUNT = 6            # wraps round a smaller wheel
+PHRASE_BEATS = 32         # 8 bars
+SPIN = {"still": 0.0, "slow": 0.15, "fast": 0.6}
+OPEN_SECTIONS = ("idle", "intro", "outro")
+
+
+def beam_look(section: str, beat: float, seed: int, beam: Dict[str, str]) -> Tuple[int, float, bool]:
+    """(gobo, spin, prism) for this moment: 0 is the open wheel."""
+    gobo = beam.get("gobo") or ("open" if section in OPEN_SECTIONS else "change")
+    spin = beam.get("gobo_spin") or ("slow" if section == "break" else "still")
+    prism = beam.get("prism") or ("on" if section == "drop" else "off")
+    k = 0 if gobo == "open" else 1 + (seed + int(beat // PHRASE_BEATS)) % GOBO_COUNT
+    return k, SPIN[spin] if k else 0.0, prism == "on"
 
 
 @dataclass
@@ -377,10 +395,12 @@ class LiveEngine(Source):
         pick = rng.choice(pool)
         self._last_recipe[section] = pick
         name = movers = ""
+        beam: Dict[str, str] = {}
         if pick[0] == "user":
             assert self.user_effects is not None      # user picks only exist with a store
             eff = self.user_effects.get(pick[1])
             layers, name, movers = compile_user_effect(eff), eff["name"], eff.get("movers", "")
+            beam = {k: eff[k] for k in BEAM if k in eff}
         else:
             layers = list(options[pick[1]])
         mode = self.settings.energy
@@ -393,7 +413,7 @@ class LiveEngine(Source):
             layers = [ly for ly in layers if ly.effect not in STROBE_EFFECTS]
         accent = "uv" if section == "break" else ("amber" if section == "intro" else "")
         return Scene(section, layers, rng.randrange(1 << 30), float(int(beat)), accent, level, name=name,
-                     movers=movers)
+                     movers=movers, beam=beam)
 
     def _user_candidates(self, section: str, level: float) -> List[dict]:
         if self.user_effects is None:
@@ -405,7 +425,8 @@ class LiveEngine(Source):
             return []
 
     # ------------------------------------------------------------------ editor preview
-    def set_preview(self, layers: Optional[List[Layer]], now: float, name: str = "", movers: str = "") -> None:
+    def set_preview(self, layers: Optional[List[Layer]], now: float, name: str = "", movers: str = "",
+                    beam: Optional[Dict[str, str]] = None) -> None:
         """Run ``layers`` instead of the scene for PREVIEW_S seconds (the effect editor
         renews it while open), or stop with None. It goes through the same frame as a
         scene: strobe budget and caps, flash, group levels, fog and laser rules, blackout,
@@ -417,6 +438,7 @@ class LiveEngine(Source):
             m = self.music
             beat = m.beat if m.playing else now * PREVIEW_BPM / 60
             self.preview = {"layers": list(layers), "until": now + PREVIEW_S, "name": name, "movers": movers,
+                            "beam": dict(beam or {}),
                             "seed": self.rng.randrange(1 << 30), "beat0": float(int(beat))}
 
     def _maybe_new_scene(self, m: MusicState, section: str) -> None:
@@ -523,6 +545,9 @@ class LiveEngine(Source):
                 out[f.id] = st
 
             self._move(order, m, section, now, out, show, pv["movers"] if pv else self.scene.movers)
+            gobo, spin, prism = beam_look(section, m.beat, ctx.seed, pv["beam"] if pv else self.scene.beam)
+            for st in out.values():
+                st.gobo, st.gobo_spin, st.prism = gobo, spin, prism
             if self._pixel_patch is not show.patch:
                 self._pixel_patch = show.patch
                 self._pixel_points = stage_pixels(show.patch, show.library)

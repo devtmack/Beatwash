@@ -32,7 +32,10 @@ BUILTIN_DIR = Path(__file__).parent / "profiles"
 # its default value.
 COLOR_ROLES = ("red", "green", "blue", "white", "amber", "uv", "cyan", "magenta", "yellow", "lime")
 ROLES = ("intensity", "intensity_fine", *COLOR_ROLES, "strobe", "program", "program_speed",
-         "pan", "pan_fine", "tilt", "tilt_fine", "fog", "haze", "color_wheel", "gobo", "generic")
+         "pan", "pan_fine", "tilt", "tilt_fine", "fog", "haze", "color_wheel", "gobo", "gobo_rotation",
+         "prism", "focus", "generic")
+# A channel that turns the gobo (or prism) rather than picks one: "Gobo rotation", "Prism rot.".
+_ROTATION_NAME = re.compile(r"rot", re.I)
 
 # Fixture categories that must never be driven like an ordinary light.
 # A fogger makes thick bursts (armed, rationed); a hazer makes a thin steady haze (its own
@@ -371,6 +374,14 @@ def _role_and_ranges(name: str, spec: dict) -> Tuple[str, int, List[Range]]:
         role = _OFL_COLORS.get(color, "generic")
     elif "ShutterStrobe" in types or "StrobeSpeed" in types:
         role = "strobe"
+    elif "Focus" in types:
+        role = "focus"
+    elif "WheelSlotRotation" in types or ("WheelSlot" in types and
+                                          re.search(r"gobo.*\b(rot|rotation|rotate|spin|indexing)\b", name, re.I)):
+        role = "gobo_rotation"      # turns the gobo in its slot ("Gobo rotation"), not a wheel of gobos
+    elif "Prism" in types and "PrismRotation" not in types and not _ROTATION_NAME.search(name) \
+            and not re.search(r"frost|zoom|macro", name, re.I):
+        role = "prism"
     elif "WheelSlot" in types:
         role = "color_wheel" if any(r.colors and r.slot != "Open" for r in ranges) else "gobo"
     elif "Effect" in types or "ColorPreset" in types:

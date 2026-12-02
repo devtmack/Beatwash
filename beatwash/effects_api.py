@@ -9,7 +9,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.responses import JSONResponse
 
 from .engine.user_effects import (BASES, CHASE_DIRECTIONS, COLOR_MODES, COLOR_SOURCES, CURVES, DEFAULT_LAYER,
-                                  DIRECTIONS, MAX_LAYERS, SECTIONS, clean_effect, compile_layers)
+                                  DIRECTIONS, MAX_LAYERS, SECTIONS, BEAM, clean_effect, compile_layers)
 
 
 def add_routes(app: FastAPI, show, engine) -> None:
@@ -98,5 +98,6 @@ def add_routes(app: FastAPI, show, engine) -> None:
             layers = compile_layers(eff)
         except ValueError as e:
             bad(e)
-        engine.set_preview(layers, time.monotonic(), eff["name"], eff.get("movers", ""))
+        engine.set_preview(layers, time.monotonic(), eff["name"], eff.get("movers", ""),
+                           {k: eff[k] for k in BEAM if k in eff})
         return state()

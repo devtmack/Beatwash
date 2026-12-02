@@ -285,6 +285,21 @@ def clean_tags(data) -> dict:
     return {"sections": [s for s in SECTIONS if s in secs], "intensity": [lo, hi]}
 
 
+# Gobo, gobo spin and prism for spots that have them; "" leaves it to the engine's look.
+BEAM = {"gobo": ("", "open", "change"), "gobo_spin": ("", "still", "slow", "fast"), "prism": ("", "on", "off")}
+
+
+def clean_beam(data) -> dict:
+    out = {}
+    for key, options in BEAM.items():
+        v = str(data.get(key) or "")
+        if v not in options:
+            raise ValueError(f"{key.replace('_', ' ').capitalize()} is one of {', '.join(o for o in options if o)}")
+        if v:
+            out[key] = v
+    return out
+
+
 def clean_effect(data) -> dict:
     """Raise ValueError unless ``data`` is a user effect; return a clean copy (unknown keys
     dropped, so nothing else, like fog or laser settings, can ride along)."""
@@ -303,7 +318,7 @@ def clean_effect(data) -> dict:
     if eid and not _ID.fullmatch(eid):
         raise ValueError("Bad effect id")
     out = {"id": eid, "name": name, "scope": scope, "auto": bool(data.get("auto", True)),
-           "layers": [clean_layer(ly) for ly in layers], "tags": clean_tags(data.get("tags"))}
+           "layers": [clean_layer(ly) for ly in layers], "tags": clean_tags(data.get("tags")), **clean_beam(data)}
     movers = " ".join(str(data.get("movers") or "").split())[:40]
     if movers:      # a position's name: the moving heads point there while this effect runs
         out["movers"] = movers
