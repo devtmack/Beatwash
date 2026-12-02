@@ -100,6 +100,7 @@ class SimRekordbox:
         self._next = {b: 0x100 for b in self._bases if b != MODULE_BASE}
         self.decks = [SimDeck() for _ in range(decks)]
         self._counters: list = []
+        self._preview_players: List[int] = []
         self.master = 0
         self._noise(noise)
         self._layout()
@@ -154,7 +155,7 @@ class SimRekordbox:
         grow = 0x10 if self.build >= 3 else 0
         self.f_bpm = 0x1A0 + grow
         self.f_playhead = 0x130 + grow
-        self.f_player = 0x2B0
+        self.f_player = 0x2B0 if self.build < 6 else 0x2D8
         self.f_path = 0x3F0
         n = len(self.decks)
         slots = list(range(0x20000, MODULE_SIZE - 0x100, 8))
@@ -200,7 +201,7 @@ class SimRekordbox:
         ui = self._alloc(0x40)
         self._wp(MODULE_BASE + slots[3], ui)
         self._wp(ui + 0x18, self._deck_objs[1])
-        self.root_ui = slots[3]
+        self.root_ui, self.root_preview = slots[3:5]
         self.decoy_ms = self._alloc(64)               # a millisecond counter (wrong rate)
         self.decoy_copy = self._alloc(64)             # a stale copy of deck 1's playhead
         self.history = self._alloc(0x1000)            # recently-loaded paths, unreachable
@@ -259,6 +260,18 @@ class SimRekordbox:
             self._counters.append((self._alloc(32), self.rng.choice((44100, 48000)), self.rng.randrange(1, 10**7)))
         self._sync()
 
+    def add_preview_clocks(self, bpm: float) -> None:
+        """Independent player objects that all expose the same running audio clock."""
+        arr = self._alloc(8 * len(self.decks))
+        self._wp(MODULE_BASE + self.root_preview, arr)
+        self._preview_bpm = bpm
+        for i in range(len(self.decks)):
+            deck, player = self._alloc(0x300), self._alloc(0x200 + 0x10)
+            self._wp(arr + 8 * i, deck)
+            self._wp(deck + self.f_player, player)
+            self._preview_players.append(player)
+        self._sync()
+
     def play(self, deck: int, playing: bool = True) -> None:
         d = self.decks[deck]
         d.position = self._pos(d)
@@ -290,6 +303,9 @@ class SimRekordbox:
             if self.buffer:
                 pos -= pos % self.buffer
             self._w(p + self.f_playhead, struct.pack("<q", pos))
+        for player in self._preview_players:
+            self._w(player + self.f_playhead, struct.pack("<q", int((t % 100) * 44100)))
+            self._w(player + self.f_bpm, struct.pack("<f", self._preview_bpm))
         for addr, rate, start in getattr(self, "_counters", []):
             self._w(addr, struct.pack("<q", start + int(t * rate)))
         d0 = self.decks[0]
