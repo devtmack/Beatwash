@@ -105,7 +105,7 @@ def capture(pg, path: Path) -> None:
     pg.screenshot(path=str(path))
 
 
-MOVER = "ofl:5star-systems/spica-250m"
+MOVER = SPOT = "ofl:5star-systems/spica-250m"    # a moving head with a gobo wheel, gobo rotation and prism
 
 
 def put(base: str, path: str, body: dict) -> dict:
@@ -142,6 +142,14 @@ def aim_shot(base: str, pg, size: str, out: Path) -> Path:
     return path
 
 
+def patch_spot(base: str) -> None:
+    """Patch one spot, so the effect editor shows its gobo, spin and prism fields."""
+    with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+        st = json.loads(r.read())
+    if not any(f["name"] == "Spot" for f in st["show"]["fixtures"]):
+        post(base, "/api/fixtures", {"catalog": SPOT, "name": "Spot"})
+
+
 def preview_shots(base: str, pg, bases: list, size: str, out: Path) -> list:
     """Open an effect of each base in the editor, preview it on the stage and shoot it."""
     names = {key: f"{key.replace('_', ' ').capitalize()} preview" for key in bases}
@@ -164,6 +172,33 @@ def preview_shots(base: str, pg, bases: list, size: str, out: Path) -> list:
     return shots
 
 
+def shape_shot(base: str, pg, shape: str, size: str, out: Path) -> Path:
+    """Four moving heads on the truss running one movement shape, previewed from the editor."""
+    with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+        st = json.loads(r.read())
+    if not any(f["name"].startswith("Shape head") for f in st["show"]["fixtures"]):
+        for i in range(4):
+            post(base, "/api/fixtures", {"catalog": MOVER, "name": f"Shape head {i + 1}"})
+        with urllib.request.urlopen(base + "/api/state", timeout=5) as r:
+            st = json.loads(r.read())
+        fixtures = st["show"]["fixtures"]
+        for f in fixtures:
+            if f["name"].startswith("Shape head"):
+                f.update(x=0.2 * int(f["name"][-1]), mount="truss")
+        put(base, "/api/patch", {"name": st["show"]["name"], "stage": st["show"]["stage"], "fixtures": fixtures})
+    name = f"{shape.capitalize()} heads"
+    post(base, "/api/my-effects", {"name": name, "layers": [{"base": "pulse"}], "movers": "shape:" + shape})
+    pg.reload()
+    pg.wait_for_timeout(1500)
+    pg.locator("#fxe-list li", has_text=name).first.click()
+    if pg.get_attribute("#fxe-preview", "aria-pressed") != "true":
+        pg.click("#fxe-preview")
+    pg.wait_for_timeout(3000)
+    path = out / f"effects-shape-{shape}-{size}.png"
+    capture(pg, path)
+    return path
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", type=Path, default=Path("screenshots"))
@@ -175,12 +210,15 @@ def main(argv=None) -> int:
     ap.add_argument("--scale", type=int, default=2, help="device scale factor (2 for people, 1 for checks)")
     ap.add_argument("--chromium", default=os.environ.get("BEATWASH_CHROMIUM", ""),
                     help="a Chromium binary to use instead of Playwright's own download")
+    ap.add_argument("--shapes", default="",
+                    help="comma-separated movement shapes to shoot four moving heads running on the effects page")
     ap.add_argument("--docs", action="store_true",
                     help="regenerate docs/screenshots/ at desktop, iPad landscape and phone sizes")
     ap.add_argument("--preview", default="",
                     help="comma-separated editor base types to shoot previewing on the effects page")
     ap.add_argument("--aim", action="store_true",
                     help="also shoot the stage with moving heads pointed at the DJ and a saved sweep")
+    ap.add_argument("--spot", action="store_true", help="patch a spot with a gobo wheel and prism first")
     args = ap.parse_args(argv)
     if args.docs:
         args.out = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
@@ -201,6 +239,8 @@ def main(argv=None) -> int:
                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             wait_up(base, proc)
+            if args.spot:
+                patch_spot(base)
             with sync_playwright() as p:
                 browser = p.chromium.launch(**({"executable_path": args.chromium} if args.chromium else {}))
                 for size in args.sizes.split(","):
@@ -235,6 +275,9 @@ def main(argv=None) -> int:
                         if page == "effects" and args.preview:
                             for shot in preview_shots(base, pg, args.preview.split(","), size, args.out):
                                 print(shot)
+                        if page == "effects" and args.shapes:
+                            for shape in args.shapes.split(","):
+                                print(shape_shot(base, pg, shape, size, args.out))
                         pg.close()
                 browser.close()
         finally:

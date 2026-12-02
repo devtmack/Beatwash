@@ -119,3 +119,14 @@ def test_console_pad_round_trip_and_kill_wins(tmp_path):
         assert not states(ws, lambda m: m["t"] == "ack" and m["seq"] == 5)["ok"]
         assert eng.settings.xy is None
     assert eng.settings.xy is None
+
+
+def test_a_head_with_a_laser_ignores_the_pad_until_lasers_are_armed():
+    show, eng = engine_show([head(id="l1", profile="laser-spot"), head(id="m1", x=0.8)])
+    eng.settings.xy = (0.1, 0.0)
+    st = settle(show, 20.0)
+    assert st["m1"].pan == pytest.approx(0.1, abs=0.01)          # a plain head follows the pad
+    assert abs(st["l1"].pan - 0.1) > 0.02 or abs(st["l1"].tilt - TILT_MIN) > 0.02
+    eng.settings.laser = True
+    st = settle(show, 30.0)
+    assert st["l1"].pan == pytest.approx(0.1, abs=0.01)          # armed: it follows too
