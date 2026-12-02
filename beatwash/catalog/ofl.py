@@ -250,6 +250,10 @@ def normalize(data: dict, manufacturer: str, source_path: str = "") -> dict:
     available = {k: v for k, v in available.items() if k in used}
 
     physical = _physical(data.get("physical") or {})
+    swing = {k: v for k, v in _swings(data.get("availableChannels") or {}).items()
+             if k not in physical.get("focus", {})}
+    if swing:
+        physical["focus"] = {**physical.get("focus", {}), **swing}
     links = data.get("links") or {}
     out = {
         "name": data["name"],
@@ -283,6 +287,26 @@ def _heads(names: List[Optional[str]], available: dict) -> List[List[int]]:
         if n and available[n].get("pixelKey"):
             heads.setdefault(available[n]["pixelKey"], []).append(i)
     return list(heads.values())
+
+
+_DEG = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*deg\s*$")
+
+
+def _swings(channels: dict) -> dict:
+    """panMax/tiltMax from the Pan and Tilt channels' own angles ("0deg" to "540deg"), which
+    is where most OFL moving heads give their range rather than in physical.focus."""
+    out: dict = {}
+    for ch in channels.values():
+        caps = ch.get("capabilities") or ([ch["capability"]] if isinstance(ch.get("capability"), dict) else [])
+        for cap in caps:
+            key = {"Pan": "panMax", "Tilt": "tiltMax"}.get(cap.get("type"))
+            a, b = (_DEG.match(str(cap.get(k, ""))) for k in ("angleStart", "angleEnd"))
+            if key and a and b:
+                span = abs(float(b.group(1)) - float(a.group(1)))
+                if span > 0:
+                    span = int(span) if span.is_integer() else span
+                    out[key] = max(out.get(key, 0), span)
+    return out
 
 
 def _physical(p: dict) -> dict:
