@@ -201,7 +201,12 @@ the real lights like Pro DJ Link (and Preview only, like any source).
 - `python -m beatwash.rekordbox` (or `check_rekordbox.bat`) runs it standalone, prints
   the decks and saves `rekordbox-check.json`; `--osc HOST:PORT` sends rkbx_link-layout OSC,
   `--link` leads Ableton Link (needs `pip install .[link]`), `--sim` uses the simulator.
-- Built against the simulator only. Not yet verified on a real rekordbox install.
+- `--record FILE.jsonl` appends anonymous poll samples with raw deck readings, beat-grid
+  summaries and phrases. The default records every CLI poll. Use `--record-hz` to sample
+  less often. Real Windows captures under `tests/fixtures/rekordbox/` are replayed in CI.
+- Windows testing with rekordbox 7.2.20.0 on December 2, 2026 covered four-deck numbering, separate
+  playheads, play/pause and seeking, Beat Sync and Master Tempo, track changes, and
+  following a locally learned master in Live and Stage Preview.
 
 User data is stored in `%APPDATA%\beatwash\` (`~/Library/Application Support/beatwash` on
 macOS, `~/.config/beatwash` elsewhere; `system.app_data_base()`):
@@ -417,8 +422,9 @@ Still to verify on real hardware:
 - With the cable: run the hardware check (`HARDWARE_BRINGUP.md`) and verify DMX timing on the real
   SHRS09B (the laptop-side timing it prints, ideally against a DMX tester), fixture channel maps, and the XDJ-XZ link (hello packets, PSSI phrase mask,
   PWV3 waveform calibration). Fix whatever that turns up.
-- On a Windows laptop with rekordbox: run `check_rekordbox.bat` with a track playing and
-  check the learned table and the deck readout. Fix whatever that turns up.
+- With phrase-analyzed tracks in Windows rekordbox, verify hot cues and phrase-triggered
+  fills and drops in Preview and on the rig. The bundled demo tracks used for desktop
+  validation have beat grids and no phrase markers.
 - Not yet verified on a real Mac with hardware: USB-DMX timing, Pro DJ Link, MIDI, sound
   input permission, and the .dmg's first launch.
 - Not yet verified on hardware: MIDI on a real controller (including preset LED
