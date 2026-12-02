@@ -22,6 +22,7 @@ from ..aim import aim_point, aims_audience, pan_tilt, resolve_aim
 from ..render import STROBE_GATE, LightState
 from ..show import Source
 from .effects import Ctx, Layer, apply_layers, hex_rgb, order_along, part_names, split_parts, strobe_active
+from .moves import SPREAD_SHAPES, offset, phase, shape_of
 from .pixels import apply_pixel_look, stage_pixels
 from .user_effects import BEAM, compile_layers as compile_user_effect   # also registers the user_* layers
 from .intensity import SOFT_BELOW, label as intensity_label, score as intensity_score
@@ -58,6 +59,10 @@ MOVES = {
     "groove": ("figure8", 4, 0.25, 0.12), "break": ("circle", 8, 0.20, 0.10),
     "build": ("sweep", 2, 0.30, 0.05), "drop": ("fan", 1, 0.35, 0.15),
 }
+# Each section also has a newer shape (engine/moves.py); a scene runs one or the other.
+SECTION_SHAPES = {"idle": ("circle",), "intro": ("circle", "leaf"), "outro": ("circle", "leaf"),
+                  "groove": ("figure8", "lissajous"), "break": ("circle", "leaf"),
+                  "build": ("sweep", "diamond"), "drop": ("fan", "square")}
 TILT_MIN = 0.35
 FADE_BEATS = 1.0
 # How a new scene comes in when it doesn't hard-cut, per section: (transition, beats).
@@ -693,7 +698,10 @@ class LiveEngine(Source):
         Positions are smoothed so a section change swings the heads instead of snapping.
         A head pointed somewhere on the Stage view, or by the effect that's running, aims
         there instead; one with a laser never aims into the room unless lasers are armed."""
-        shape, bars, pw, tw = MOVES.get(section, MOVES["groove"])
+        _, bars, pw, tw = MOVES.get(section, MOVES["groove"])
+        options = SECTION_SHAPES.get(section, SECTION_SHAPES["groove"])
+        seed = self.scene.seed if self.scene is not None else 0
+        shape = shape_of(movers) or options[seed % len(options)]
         heads = self._heads(show) if show is not None else {}
         stage = show.patch.stage if show is not None else {}
         positions = show.patch.positions if show is not None else []
@@ -702,9 +710,13 @@ class LiveEngine(Source):
         dt = min(0.2, max(0.0, now - self._last_move)) if self._last_move else 0.0
         self._last_move = now
         k = 1 - math.exp(-dt / 0.25) if dt else 1.0
-        for f in order:
+        n = len(order)
+        for i, f in enumerate(order):
             x = f.x - 0.5
-            if shape == "circle":
+            if shape in SPREAD_SHAPES:
+                dx, dy = offset(shape, t + phase(i, n))
+                pan, tilt = 0.5 + pw * dx, 0.6 + tw * dy
+            elif shape == "circle":
                 pan, tilt = 0.5 + pw * math.cos(t + x * 2), 0.6 + tw * math.sin(t + x * 2)
             elif shape == "figure8":
                 pan, tilt = 0.5 + pw * math.sin(t + x), 0.6 + tw * math.sin(2 * (t + x))
