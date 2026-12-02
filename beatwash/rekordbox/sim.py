@@ -260,7 +260,7 @@ class SimRekordbox:
             self._counters.append((self._alloc(32), self.rng.choice((44100, 48000)), self.rng.randrange(1, 10**7)))
         self._sync()
 
-    def add_preview_clocks(self, bpm: float) -> None:
+    def add_preview_clocks(self, bpm: float, extra: int = 0) -> None:
         """Independent player objects that all expose the same running audio clock."""
         arr = self._alloc(8 * len(self.decks))
         self._wp(MODULE_BASE + self.root_preview, arr)
@@ -270,6 +270,7 @@ class SimRekordbox:
             self._wp(arr + 8 * i, deck)
             self._wp(deck + self.f_player, player)
             self._preview_players.append(player)
+        self._preview_players.extend(self._alloc(0x200 + 0x10) for _ in range(extra))
         self._sync()
 
     def play(self, deck: int, playing: bool = True) -> None:

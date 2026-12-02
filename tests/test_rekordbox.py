@@ -859,3 +859,16 @@ def test_cached_master_waits_for_the_deck_manager(tmp_path, tracks):
     reader._poll()
     assert reader.raw_master == 1
     assert reader.master_reading().deck == 2
+
+
+def test_copied_clocks_cannot_crowd_out_a_real_deck(tracks):
+    clock = SimClock(1010.0)
+    sim = SimRekordbox(clock=clock)
+    sim.load(0, tracks[0])
+    sim.load(1, tracks[1])
+    sim.add_preview_clocks(tracks[0].bpm, extra=35)
+    sim.play(0)
+    clock.sleep(4)
+    out = Discovery(sim, TrackLibrary(), clock.now, clock.sleep, hints=load_seeds()).run()
+    assert out.stage == "found", out.notes
+    assert out.table.decks[0]["playhead"].text() == sim.expected_chains()["playhead"][0]

@@ -216,6 +216,11 @@ class Discovery:
                 tempo_heads.append((h, *found))
         self._ambiguous_counters = len(tempo_heads) > MAX_HEADS
         self.note(f"{len(tempo_heads)} of them have a matching tempo beside them")
+        if self._ambiguous_counters:
+            # Several audio objects mirror the same sample clock. Remove exact copies
+            # before the scan cap so they cannot crowd out the independent deck players.
+            clocks = Counter(h.value for h, *_ in tempo_heads)
+            tempo_heads = [entry for entry in tempo_heads if clocks[entry[0].value] == 1]
         # a tempo at a known distance from the playhead first, then the slowest-moving
         # (closest to a normal pitch) counters
         tempo_heads.sort(key=lambda x: (x[1] - x[0].addr not in deltas, abs(x[0].rate / x[2] - 1)))
@@ -237,8 +242,9 @@ class Discovery:
                     if copies:
                         mirrored.update(copies)
                         continue
-                best_rank = (bpm_addr - h.addr not in deltas, -real, -min(len(run), MAX_DECKS),
-                             self._hint_rank(chain, "playhead"), chain.cost())
+                shape_rank = self._hint_rank(chain, "playhead")
+                best_rank = (bpm_addr - h.addr not in deltas, shape_rank if self._ambiguous_counters else 0,
+                             -real, -min(len(run), MAX_DECKS), shape_rank, chain.cost())
                 candidates.append((best_rank, chain, bpm_chain, h.rate, sr, matches, h.addr))
         candidates = [c for c in candidates if c[-1] not in mirrored]
         if not candidates:
