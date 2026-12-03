@@ -108,7 +108,8 @@ class RekordboxReader:
     def __init__(self, data_dir: Path, enabled: bool = False,
                  opener: Callable[[], Optional[ProcessMemory]] = open_rekordbox,
                  now: Callable[[], float] = time.monotonic, sleep: Callable[[float], None] = time.sleep,
-                 library: Optional[TrackLibrary] = None, poll_hz: float = 50.0, max_decks: int = 4):
+                 library: Optional[TrackLibrary] = None, poll_hz: float = 50.0, max_decks: int = 4,
+                 capture_discovery: bool = False):
         self.store = OffsetStore(Path(data_dir) / "offsets")
         self.enabled = enabled
         self.opener, self.now, self.sleep = opener, now, sleep
@@ -121,6 +122,8 @@ class RekordboxReader:
         self.state = "off" if not enabled else "waiting_for_rekordbox"
         self.detail = ""
         self.notes: List[str] = []
+        self.capture_discovery = capture_discovery
+        self.discovery_report: dict = {}
         self._decks: List[DeckReading] = []
         self._track: Dict[int, _DeckTrack] = {}
         self._agree = 0
@@ -208,6 +211,7 @@ class RekordboxReader:
 
     def _attach(self, pm: ProcessMemory) -> None:
         self.pm = pm
+        self.discovery_report = {}
         self.version = getattr(pm, "version", "") or exe_version(pm.exe_path)
         self.build = build_id(pm.exe_path, self.version) if pm.exe_path else f"{self.version or 'unknown'}-sim"
         self.table, self._decks, self._track = None, [], {}
@@ -244,7 +248,7 @@ class RekordboxReader:
                 chain = d.get(name)
                 if chain is None:
                     continue
-                v = read_field(self.pm, chain, name)
+                v = read_field(self.pm, chain, name, table.tempo_encoding)
                 if v is None:
                     if not chain.empty_slot(self.pm):
                         return "bad"
@@ -255,7 +259,8 @@ class RekordboxReader:
                     if not self.library.exists(v):
                         return "bad"
                     good += 1
-        if mirrored_playheads(self.pm, [(d.get("playhead"), d.get("bpm")) for d in table.decks]):
+        if mirrored_playheads(self.pm, [(d.get("playhead"), d.get("bpm")) for d in table.decks],
+                              table.tempo_encoding):
             return "bad"
         return "ok" if good else "unknown"
 
@@ -282,7 +287,11 @@ class RekordboxReader:
         if now < getattr(self, "_next_learn", 0.0):
             return
         self.state = "learning"
-        out = Discovery(self.pm, self.library, self.now, self.sleep, hints=self.store.hints(self.version)).run()
+        out = Discovery(self.pm, self.library, self.now, self.sleep, hints=self.store.hints(self.version),
+                        capture=self.capture_discovery).run()
+        # Keep the last moving sample if the DJ pauses before ending the report.
+        if out.diagnostics.get("candidates") or not self.discovery_report.get("candidates"):
+            self.discovery_report = out.diagnostics
         self.detail = out.detail
         self.notes = (self.notes + out.notes[-20:])[-100:]
         if out.table is None:
@@ -345,7 +354,7 @@ class RekordboxReader:
                 readings.append(r)       # same memory as an earlier deck: not a deck of its own
                 continue
             prev = old.get(i + 1)
-            bpm = read_field(pm, chains.get("bpm"), "bpm")
+            bpm = read_field(pm, chains.get("bpm"), "bpm", t.tempo_encoding)
             pos = read_field(pm, chains.get("playhead"), "playhead")
             if bpm is not None and pos is not None and plausible("bpm", bpm) and plausible("playhead", pos):
                 any_ok = True

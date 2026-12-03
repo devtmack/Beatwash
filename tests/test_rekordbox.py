@@ -135,6 +135,108 @@ def test_discovery_learns_a_new_build_unattended(tracks, build):
     assert out.table.confirmed and not out.table.deck_numbers_assumed
 
 
+@pytest.mark.parametrize(("encoding", "fmt", "scale", "layout"), [
+    ("f32", "f", 1, "local"),
+    ("f64", "d", 1, "local"),
+    ("i32_x100", "i", 100, "local"),
+    ("i32_x1000", "i", 1000, "local"),
+    ("f32", "f", 1, "wide"),
+    ("f64", "d", 1, "linked"),
+])
+def test_tempo_discovery_polls_and_reuses_cache(tmp_path, tracks, monkeypatch, encoding, fmt, scale, layout):
+    from beatwash.rekordbox.__main__ import write_report
+
+    clock = SimClock()
+    sim = SimRekordbox(build=3, clock=clock)
+    players = sim.players
+    if layout == "wide":
+        sim.players = [sim._alloc(0x1500) for _ in players]
+        for deck, player in zip(sim._deck_objs, sim.players):
+            sim._wp(deck + sim.f_player, player)
+    targets = [sim._alloc(0x100) for _ in players] if layout == "linked" else sim.players
+    offset = {"local": sim.f_bpm + 4, "wide": 0x1100, "linked": 0x34}[layout]
+    sync = sim._sync
+
+    def sync_tempo():
+        sync()
+        for player, target, deck in zip(sim.players, targets, sim.decks):
+            sim._w(player + sim.f_bpm, bytes(12))
+            if layout == "linked":
+                sim._wp(player + sim.f_bpm, target)
+            bpm = deck.track.bpm * (1 + deck.pitch) if deck.track else 0
+            value = round(bpm * scale) if fmt == "i" else bpm
+            sim._w(target + offset, struct.pack("<" + fmt, value))
+
+    monkeypatch.setattr(sim, "_sync", sync_tempo)
+    sim.load(0, tracks[0])
+    sim.load(1, tracks[1])
+    sim.set_pitch(1, 0.031)
+    sim.play(1)
+    if layout == "linked":
+        sim.add_preview_clocks(tracks[1].bpm)
+    clock.sleep(12)
+
+    def reader():
+        return RekordboxReader(tmp_path, enabled=True, opener=lambda: sim, now=clock.now,
+                               sleep=clock.sleep, capture_discovery=True)
+
+    live = reader()
+    live.step()
+    assert live.state == "reading", live.notes
+    assert live.table.tempo_encoding == encoding
+    for i, target in enumerate(targets):
+        assert live.table.chain(i, "bpm").resolve(sim) == target + offset
+    assert live.readings()[1].bpm == pytest.approx(tracks[1].bpm * 1.031, abs=0.005)
+    report = tmp_path / "rekordbox-check.json"
+    assert write_report(live, report)
+    captured = json.loads(report.read_text(encoding="utf-8"))["discovery"]
+    assert any(t["encoding"] == encoding and (t["pointer_offset"] is not None) == (layout == "linked")
+               for c in captured["candidates"] for t in c["grid_matches"])
+
+    if layout == "local" and encoding == "f32":
+        cache_path, = (tmp_path / "offsets").glob("*.json")
+        legacy = json.loads(cache_path.read_text(encoding="utf-8"))
+        del legacy["tempo_encoding"]
+        cache_path.write_text(json.dumps(legacy), encoding="utf-8")
+
+    cached = reader()
+    cached.step()
+    assert cached.table.origin == "cache"
+    assert cached.table.tempo_encoding == encoding
+    assert cached.readings()[1].bpm == pytest.approx(live.readings()[1].bpm)
+
+
+def test_failed_discovery_captures_numeric_playhead_neighbours(tmp_path, tracks):
+    from beatwash.rekordbox.__main__ import write_report
+
+    clock = SimClock()
+    sim = SimRekordbox(clock=clock)
+    sim.load(0, tracks[0])
+    sim.play(0)
+    clock.sleep(10)
+    lying = write_track(tmp_path / "other", "Alpha", "DJ One", 99.0)
+    tracks[0].anlz_dat.write_bytes(lying.anlz_dat.read_bytes())
+    reader = RekordboxReader(tmp_path, enabled=True, opener=lambda: sim, now=clock.now,
+                             sleep=clock.sleep, capture_discovery=True)
+    reader.step()
+    assert reader.table is None
+    assert "motion detected" in reader.detail
+    assert "scaled integer tempos" in reader.detail
+    report = tmp_path / "rekordbox-check.json"
+    assert write_report(reader, report)
+    payload = json.loads(report.read_text(encoding="utf-8"))
+    found = payload["discovery"]["candidates"]
+    assert payload["table"] is None and found
+    assert any(v["bpm"] == tracks[0].bpm for c in found for v in c["nearby_values"])
+    assert all(not c["grid_matches"] for c in found)
+
+    sim.play(0, False)
+    clock.sleep(10)
+    reader.step()
+    assert "no moving playhead detected" in reader.detail
+    assert reader.discovery_report["candidates"] == found
+
+
 def test_discovery_waits_for_a_track_then_for_play(tracks):
     clock = SimClock()
     sim = SimRekordbox(build=2, clock=clock)
