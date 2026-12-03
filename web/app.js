@@ -534,7 +534,7 @@
     var uni = $("uni"); uni.textContent = "";
     for (var c = 1; c <= 512; c++) {
       var i = el("i"); var o = owner[c];
-      if (o === "clash") { i.style.background = "var(--kill)"; i.title = "Channel " + c + ": overlap"; }
+      if (o === "clash") { i.style.background = "var(--bw-red)"; i.title = "Channel " + c + ": overlap"; }
       else if (o) { i.style.background = color[o.key]; i.title = "Channel " + c + ": " + o.f.name; }
       else i.title = "Channel " + c + ": free";
       uni.appendChild(i);
@@ -544,8 +544,8 @@
     $("unisub").textContent = used + " of 512 channels used";
     var lg = $("legend"); lg.textContent = "";
     Object.keys(color).forEach(function (k) { var s = el("span", null, k); s.style.setProperty("--c", color[k]); lg.appendChild(s); });
-    var fr = el("span", null, "Free"); fr.style.setProperty("--c", "var(--raised)"); lg.appendChild(fr);
-    var ov = el("span", null, "Overlap"); ov.style.setProperty("--c", "var(--kill)"); lg.appendChild(ov);
+    var fr = el("span", null, "Free"); fr.style.setProperty("--c", "var(--bw-bg-medium)"); lg.appendChild(fr);
+    var ov = el("span", null, "Overlap"); ov.style.setProperty("--c", "var(--bw-red)"); lg.appendChild(ov);
   }
 
   // ------------------------------------------------------------------ fixture library
