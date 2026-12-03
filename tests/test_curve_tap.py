@@ -92,3 +92,53 @@ def test_tap_tempo_speeds_up_effects():
     assert lit_at(2.2) == [4]
     eng.settings.speed = 0.5              # and the ×½ key still works on top
     assert lit_at(2.2) == [2]
+
+
+# ---- energy modes take effect on the running scene
+
+def _drop_engine(energy="peak"):
+    from beatwash.engine.core import STROBE_EFFECTS
+    m = MusicState(source="xdj", playing=True, bpm=128, beat=0.0, section="drop", section_start=0.0)
+    eng = LiveEngine({"xdj": Fixed(m)}, seed=3)
+    show = make_show(eng)
+    change_engine(eng, {"energy": energy})
+    for b in range(0, 200, 4):
+        m.beat = m.section_start = float(b)
+        show.compute(now=1.0 + b)
+        if any(ly.effect in STROBE_EFFECTS for ly in eng.scene.layers):
+            return eng, show, m
+    raise AssertionError("no strobing scene in peak")
+
+
+def test_switching_to_chill_replaces_a_strobing_scene():
+    from beatwash.engine.core import STROBE_EFFECTS
+    eng, show, m = _drop_engine()
+    change_engine(eng, {"energy": "chill"})
+    m.beat += 0.5
+    show.compute(now=500.0)
+    assert not any(ly.effect in STROBE_EFFECTS for ly in eng.scene.layers)
+    assert eng.settings.energy == "chill"
+
+
+def test_chill_never_strobes_even_when_the_look_is_held():
+    from beatwash.engine.core import STROBE_EFFECTS
+    eng, show, m = _drop_engine()
+    eng.settings.hold = True            # a held scene isn't replaced, but Chill still strips its strobes
+    change_engine(eng, {"energy": "chill"})
+    m.beat += 0.5
+    show.compute(now=500.0)
+    assert any(ly.effect in STROBE_EFFECTS for ly in eng.scene.layers)
+    # the frame is what the scene gives with its strobes taken out
+    show.compute(now=501.0)
+    got = [round(st.intensity, 3) for st in show.states.values()]
+    eng.scene.layers = [ly for ly in eng.scene.layers if ly.effect not in STROBE_EFFECTS]
+    show.compute(now=501.0)
+    assert got == [round(st.intensity, 3) for st in show.states.values()]
+
+
+def test_same_energy_does_not_restart_the_scene():
+    eng, show, m = _drop_engine()
+    before = eng.scene
+    change_engine(eng, {"energy": "peak"})
+    show.compute(now=600.0)
+    assert eng.scene is before

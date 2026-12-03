@@ -284,6 +284,7 @@ class LiveEngine(Source):
         self.lasers = LaserGuard()
         self.laser_on = False
         self._fog_now = False
+        self._repick = False        # the energy knob moved: pick a fresh scene (with a transition) on the next frame
         self._fog_drop_seen: Optional[float] = None
         self.strobe_allowed = True
         self._flash_since = 0.0
@@ -460,6 +461,11 @@ class LiveEngine(Source):
         if self.settings.hold and self.scene:
             return
         s = self.scene
+        if self._repick:
+            self._repick = False
+            if s is not None and s.section == section:
+                self._set_scene(self._choose(section, m.beat))
+                return
         if s is None or s.section != section:
             # Start on the bar line so chases line up with the music.
             self._set_scene(self._choose(section, m.section_start if m.playing else m.beat))
@@ -531,6 +537,8 @@ class LiveEngine(Source):
             if self.guard.manual_expired(now, self.settings.strobe):
                 self.settings.strobe = False
             layers = list(pv["layers"]) if pv else list(self.scene.layers) + self._fill_layers(m, section)
+            if self.settings.energy == "chill" and not pv:      # Chill never strobes, even in a scene picked before it
+                layers = [ly for ly in layers if ly.effect not in STROBE_EFFECTS]
             cues = self._cue_frame(show, order, now)
             strobing = self.settings.strobe or bool(cues and cues.strobing) or any(
                 ly.effect in STROBE_EFFECTS and strobe_active(ly, ctx) for ly in layers)
@@ -660,6 +668,10 @@ class LiveEngine(Source):
             return False
         level = self.scene.intensity if self.scene else self.intensity(m)
         return self.settings.energy == "peak" or level >= BUILD_STROBE_FROM
+
+    def energy_changed(self) -> None:
+        """The energy knob moved: the running scene was picked under the old setting, so replace it."""
+        self._repick = True
 
     def fog_now(self) -> bool:
         """The Fog button: one burst on the next frame (still needs arming and the hourly cap)."""
