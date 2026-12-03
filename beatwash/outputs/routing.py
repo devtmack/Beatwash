@@ -187,6 +187,11 @@ class RoutingOutput(Output):
         with self._lock:
             self._muted = False
 
+    def workers(self):
+        """The running outputs behind the routes (the USB worker carries its frame timing)."""
+        with self._lock:
+            return list(self._routes.values())
+
     def describe(self):
         with self._lock:
             statuses = []

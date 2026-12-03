@@ -141,6 +141,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
             "master": show.master,
             "health": show.health(),
             "identify": show.identify,
+            "agent": show.agent.summary(),
             "ports": list_serial_ports(),
             "engine": engine_info(),
             "lasers": lasers(),
@@ -675,6 +676,25 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
         show.identify = data.get("id") or None
         return {"ok": True, "identify": show.identify}
 
+    @app.get("/api/agent")
+    def agent_status(fixture: str = ""):
+        """Readback for AI agents and scripts: what the rig gets and why. docs/agent-control.md."""
+        from .agent import readback
+        return readback(show, engine, fixture)
+
+    @app.post("/api/agent")
+    def agent_command(request: Request, data: dict = Body(...)):
+        """One agent command. Only the laptop drives the rig this way; any device that may
+        change things can hand the lights back ("release"), as the Live banner does."""
+        from .agent import command
+        host = request.client.host if request.client else None
+        if data.get("do") not in ("release", "status") and not is_local(host):
+            raise HTTPException(403, "Agent control works only on the laptop running Beatwash")
+        try:
+            return command(show, engine, data, who="" if is_local(host) else device_name(request.headers.get("user-agent", "")))
+        except (KeyError, TypeError, ValueError) as e:
+            raise HTTPException(400, str(e).strip("'\"")) from e
+
     @app.post("/api/engine")
     def set_engine(data: dict = Body(...)):
         if engine is None:
@@ -760,6 +780,7 @@ def create_app(show: Show, user_profile_dir: Path, extra_sources: Optional[dict]
                 "killed": show.killed,
                 "preview_only": show.preview_only,
                 "master": show.master,
+                "agent": show.agent.summary(),
                 "health": show.health(),
                 "outputs": show.describe_outputs(),
                 "midi": {"learning": midi.learning, "last": midi.last, "ports": len(midi.ports)} if midi else None,

@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
+from .agent import AgentControl
 from .fixtures import ProfileLibrary
 from .outputs.base import Output
 from .outputs.routing import RoutingOutput
@@ -93,7 +94,9 @@ class Show:
         self._blackout = blackout
         self.master = 1.0
         self.identify: Optional[str] = None      # fixture id to flash
+        self.agent = AgentControl()              # an AI agent's hold (agent.py): replaces the source while on
         self.frames: Dict[int, bytes] = {}
+        self.frame_no = 0                        # counts published frames, so a caller can wait for its change
         self.states: States = {}
         self.listeners: List[Callable[[], None]] = []
         self.source_errors = 0
@@ -184,7 +187,8 @@ class Show:
             if self.killed:
                 with self._publish_lock:
                     return self._zero_frames()
-            states = self._source_states(now)
+            held = self.agent.states(self.patch, now)
+            states = held if held is not None else self._source_states(now)
             if states is None or self.blackout():
                 with self._publish_lock:
                     return self._zero_frames()
@@ -218,7 +222,11 @@ class Show:
                         st.intensity *= self.master
                     if st is not None and f.curve != "linear":
                         st = apply_curve(st, f.curve)
-                    values[f.id] = render_mode(mode, st or BLACK)
+                    out = render_mode(mode, st or BLACK)
+                    raw = self.agent.raw_for(f.id) if held is not None else None
+                    if raw:
+                        out = self._raw(mode, out, raw)
+                    values[f.id] = out
                 except KeyError:
                     continue
                 except Exception as e:      # one bad fixture must not take the rest down
@@ -232,6 +240,14 @@ class Show:
                 self.states = states
                 self.frames = {u: bytes(fr) for u, fr in frames.items()}
                 return self.frames
+
+    def _raw(self, mode, out: bytes, raw: Dict[int, int]) -> bytes:
+        """An agent's exact channel values (checked in agent.py), with the master over dimmers."""
+        buf = bytearray(out)
+        for i, v in raw.items():
+            if i < len(buf):
+                buf[i] = int(round(v * self.master)) if mode.channels[i].role == "intensity" else v
+        return bytes(buf)
 
     def _zero_frames(self) -> Dict[int, bytes]:
         self.states = {}
@@ -285,7 +301,18 @@ class Show:
             except Exception:
                 pass
 
+    def wait_frame(self, timeout: float = 0.25) -> None:
+        """Wait until two more frames have gone out (the first may have been computed before
+        the caller's change), so a readback shows what the rig really gets. No-op when the loop
+        isn't running (tests compute frames themselves)."""
+        if not (self._thread and self._thread.is_alive()):
+            return
+        want, end = self.frame_no + 2, time.monotonic() + timeout
+        while self.frame_no < want and time.monotonic() < end:
+            time.sleep(0.005)
+
     def _publish(self, frames: Dict[int, bytes]) -> None:
+        self.frame_no += 1
         dark = None
         for out in self.outputs:
             try:

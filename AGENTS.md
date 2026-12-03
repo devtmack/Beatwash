@@ -40,6 +40,10 @@ The bundled starter show and the hardware tests are built around this rig.
 - **Laptop:** Windows or an Apple Silicon Mac. Python 3.12.
 - **Foggers and hazers are different.** A fogger (hazard `fog`) makes thick bursts: armed each session, short rationed bursts, cooldown and an hourly cap (`FogGuard`). A hazer (hazard `haze`, category Hazer) makes a thin steady haze: its own on/off and level on Live (`Settings.haze`, `haze_level`), no bursts, off at every launch, zeroed by Kill and blackout. A fixture filed as both is a fogger.
 
+**AI agents driving a running Beatwash** (a hardware test, a demo): use
+`docs/agent-control.md` (`python -m beatwash.agentctl`), never a script that opens the
+COM port or pauses the app. Read the readback before and after every command.
+
 ## Run, test, CI
 
 ```
@@ -159,6 +163,7 @@ music in ──> engine ──> light states per fixture ──> profiles ──
 | tap tempo | `Settings.tap_bpm` (60 to 200, never saved, 0 = follow the music): Tap on Live and `/console` averages the last taps client-side, and the engine scales the effects' beat clock by tapped/music tempo (on top of Half/Double). Strobe rates use the scaled tempo, so `MAX_FLASH_HZ` still holds |
 | swap model | Patch page: a row's Swap button puts the library in swap mode for that fixture (`LIB.swap` in `web/app.js`, the bar over Add fixtures); picking a model and mode and pressing "Swap ... to this" calls `POST /api/fixtures/{id}/swap` (`profile` or `catalog`, `mode`). Only `profile` and `mode` change: id, name, universe, address, groups, stage spot, mount, curve and Point at stay, so cues (stored as looks per fixture id, not channels) keep playing. A footprint that runs into another fixture or past 512 is refused with a warning naming it, and the patch stays as it was. `tests/test_swap.py`; `python tools/screenshots.py --pages patch --swap` |
 | XY pad | `/console` shows a Moving heads pad when any patched mode has a pan channel (`movers` in the console state). While a finger is on it, `{"t": "xy", "x", "y"}` sets `Settings.xy` (never saved) through `ConsoleHub.xy`, a hold like Flash: lifting it (`"on": false`, allowed even when locked), the tablet dropping or going quiet for `HOLD_TIMEOUT_S`, or Kill (`ConsoleHub.release_xy`, and no XY while killed) hands the heads back to the music; with two tablets the last touched wins. `xy_pan_tilt()` maps up from `TILT_MIN` to straight out, so it never aims lower than the music's shapes; `_move` glides every head (pointed ones too) there and it wins over cues. `tests/test_xy_pad.py`; `python tools/screenshots.py --pages console --xy` |
+| `beatwash/agent.py`, `agentctl.py` | Agent control: `GET/POST /api/agent` and `python -m beatwash.agentctl`. Readback of every fixture's channel values and meaning, what drives the lights and every note that changes them; an agent hold (`Show.agent`, checked in `Show.compute` before the source) that replaces the music show with exactly what the agent set, under Kill, blackout and master, lapsing after 30 min without a command. Commands only from the laptop; any device may release. Never fog, haze, lasers, strobe or program channels. Live shows `#agent` while it holds. Guide: `docs/agent-control.md` |
 | `beatwash/controls.py` | `change_engine()`: the single place settings change; shared by the web API and MIDI |
 | `beatwash/midi.py` | MIDI controllers: hot-plug, learn mode, mappings in `midi.json` |
 | `beatwash/midi_presets.py` | Built-in controller presets (`beatwash/presets/midi/*.json`), picked per port on `/midi`; each must map exactly the required action set (plus optional `pb:N:*` playback actions) and never arming |
@@ -292,6 +297,11 @@ maintainer's explicit approval in writing.
    and chase never drive fog or lasers, sit under Kill, blackout and master like any
    source, and hand back to the previous source after `SetupTest.LIMIT_S` = 120 s or when
    the wizard leaves the test step.
+11. **Agent control goes through the same limits.** An agent hold sits under Kill,
+   blackout and master, never drives fog, haze or lasers, never arms anything, and raw
+   channel writes can't reach strobe, program or unknown channels (`agent.RAW_ROLES`). It
+   is shown on Live while it holds, any device can end it, and it lapses after
+   `HOLD_MINUTES` without a command.
 
 ## Design system (mandatory for UI work)
 
