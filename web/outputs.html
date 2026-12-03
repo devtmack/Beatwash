@@ -3,20 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#222222">
   <title>DMX outputs · Beatwash</title>
   <link rel="icon" href="/web/icon.svg">
+  <link rel="preload" href="/web/fonts/roboto-condensed-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/web/tokens.css">
+  <script src="/web/widgets.js"></script>
   <link rel="stylesheet" href="/web/outputs.css">
   <script src="/web/outputs.js" defer></script>
 </head>
 <body class="bw">
+  <header class="bw-menubar bw-appbar">
+    <span class="bw-brand"><img src="/web/icon.svg" alt="Beatwash" width="32" height="32"></span>
+    <nav class="bw-tabs" aria-label="Views">
+      <a class="bw-menu" href="/#live"><img src="/web/icons/qlc/virtualconsole.svg" alt=""><span>Live</span></a>
+      <a class="bw-menu" href="/#stage"><img src="/web/icons/qlc/3dview.svg" alt=""><span>Stage</span></a>
+      <a class="bw-menu" href="/#patch"><img src="/web/icons/qlc/editor.svg" alt=""><span>Patch</span></a>
+      <a class="bw-menu" href="/#effects"><img src="/web/icons/qlc/functions.svg" alt=""><span>Effects</span></a>
+      <a class="bw-menu" href="/cues"><img src="/web/icons/qlc/cuelist.svg" alt=""><span>Cues</span></a>
+      <a class="bw-menu" href="/outputs" aria-current="page"><img src="/web/icons/qlc/inputoutput.svg" alt=""><span>Outputs</span></a>
+    </nav>
+    <p class="bw-status">DMX outputs</p>
+    <button id="output-kill" class="bw-stopall" type="button"><b>Kill</b><small>All output</small></button>
+  </header>
   <main class="bw-screen">
     <h1 class="bw-titlebar">DMX outputs</h1>
     <div class="output-panel">
-      <nav class="output-keys" aria-label="Show controls">
-        <a class="bw-key lo small" href="/#patch">Back to Patch</a>
-        <button class="bw-key kill small" id="output-kill" type="button">Kill</button>
-      </nav>
       <p id="output-message" class="bw-banner" role="status" aria-live="polite">Reading outputs…</p>
       <section class="bw-panel">
         <h3>Routing</h3>

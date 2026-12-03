@@ -3,13 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#222222">
   <title>MIDI controllers · Beatwash</title>
   <link rel="icon" href="/web/icon.svg">
+  <link rel="preload" href="/web/fonts/roboto-condensed-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/web/tokens.css">
+  <script src="/web/widgets.js"></script>
   <link rel="stylesheet" href="/web/midi.css">
   <script src="/web/midi.js" defer></script>
 </head>
 <body class="bw">
+  <header class="bw-menubar bw-appbar">
+    <span class="bw-brand"><img src="/web/icon.svg" alt="Beatwash" width="32" height="32"></span>
+    <nav class="bw-tabs" aria-label="Views">
+      <a class="bw-menu" href="/#live"><img src="/web/icons/qlc/virtualconsole.svg" alt=""><span>Live</span></a>
+      <a class="bw-menu" href="/#stage"><img src="/web/icons/qlc/3dview.svg" alt=""><span>Stage</span></a>
+      <a class="bw-menu" href="/#patch"><img src="/web/icons/qlc/editor.svg" alt=""><span>Patch</span></a>
+      <a class="bw-menu" href="/#effects"><img src="/web/icons/qlc/functions.svg" alt=""><span>Effects</span></a>
+      <a class="bw-menu" href="/cues"><img src="/web/icons/qlc/cuelist.svg" alt=""><span>Cues</span></a>
+      <a class="bw-menu" href="/outputs"><img src="/web/icons/qlc/inputoutput.svg" alt=""><span>Outputs</span></a>
+      <a class="bw-menu" href="/midi" aria-current="page"><img src="/web/icons/qlc/knob.svg" alt=""><span>MIDI</span></a>
+    </nav>
+    <p class="bw-status">MIDI controllers</p>
+    <button id="midi-kill" class="bw-stopall" type="button"><b>Kill</b><small>All output</small></button>
+  </header>
   <main class="bw-screen">
     <h1 class="bw-titlebar">MIDI controllers</h1>
     <form id="preset-form" class="bw-panel">
@@ -23,8 +40,6 @@
       <p id="midi-status" class="bw-banner" role="status" aria-live="polite">Reading MIDI inputs…</p>
       <div class="midi-keys">
         <button id="midi-apply" class="bw-key" disabled>Apply preset</button>
-        <a class="bw-key lo" href="/">Back to Live</a>
-        <button id="midi-kill" class="bw-key kill" type="button">Kill</button>
       </div>
     </form>
   </main>

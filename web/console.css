@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Beatwash iPad console: layout only. Every colour, size, face and state comes from
-   tokens.css (the design system, DESIGN.md). The one composite not in tokens.css yet is
-   the vertical group fader, built here from the same tokens as .bw-fader. */
+   tokens.css (the design system, DESIGN.md): a QLC+ Virtual Console page. The group
+   faders are drawn here (they drag relatively, so a brushed strip can't slam a level) with
+   the same track and handle as tokens.css's QLC+ fader. */
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;touch-action:none}
@@ -15,23 +16,24 @@ p{margin:0}
 /* ------------------------------------------------------------------ deck screen */
 .deck{flex:none;display:grid;grid-template-columns:minmax(0,1fr) repeat(5,auto) auto;align-items:center;column-gap:var(--bw-4);row-gap:var(--bw-2);padding:var(--bw-2) var(--bw-3)}
 .trk{min-width:0}
-.ttl{font:300 var(--bw-fs-title)/1.1 var(--bw-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.art{font:300 var(--bw-fs-body)/1.3 var(--bw-font);color:var(--bw-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.3em}
+.ttl{font:400 var(--bw-fs-title)/1.1 var(--bw-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.art{font:400 var(--bw-fs-body)/1.3 var(--bw-font);color:var(--bw-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:1.3em}
 .deck .bw-readout>b{font-size:30px}
-.sec b{text-transform:uppercase;min-width:3.6em}
+.sec b{min-width:3.6em}
 .barpos{grid-template-columns:auto auto;column-gap:var(--bw-2);align-items:end}
 .barpos small{grid-column:1/3}
 .barpos b{min-width:2.3em}
 .beats{display:flex;gap:3px;padding-bottom:5px}
-.beats i{width:10px;height:10px;box-shadow:inset 0 0 0 1px var(--bw-faint)}
-.beats i.is-on{background:var(--bw-text);box-shadow:none}
+/* QLC+'s beat indicator: a #888 circle that lights #00FF00, the one red */
+.beats i{width:12px;height:12px;border-radius:50%;background:var(--bw-fg-medium);border:2px solid var(--bw-bg-strong)}
+.beats i.is-on{background:var(--bw-green)}
 .beats i.is-on.one{background:var(--bw-red)}
 .drop b{min-width:2.4em}
 .drop.soon b{color:var(--bw-orange)}
 .bpm b{min-width:3em}
 .tkey b{min-width:1.6em}
 .link{display:grid;justify-items:start;gap:4px;min-width:76px}
-.phr{grid-column:1/-1;position:relative;display:flex;height:8px;background:var(--bw-key-lo);border-radius:1px;overflow:hidden}
+.phr{grid-column:1/-1;position:relative;display:flex;height:8px;background:var(--bw-bg-stronger);overflow:hidden}
 .phr span{height:100%;border-right:1px solid var(--bw-screen)}
 .phr .ph{position:absolute;top:0;bottom:0;width:2px;background:var(--bw-text)}
 .out{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,34%);gap:var(--bw-4);align-items:center}
@@ -59,39 +61,43 @@ p{margin:0}
 .row2{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 .row4 .bw-key,.row3 .bw-key{padding:0 var(--bw-1);font-size:15px}
 
-/* group faders: vertical .bw-fader (dark slot, light cap with a centre line), with a
-   live level meter beside the slot and a Flash key under each */
+/* group faders: QLC+ VC sliders. A 5 px light track, the grey handle with its black
+   centre line (the grand master's is red), a live level meter beside the track and a
+   flash button under each */
 .faders{flex:1;min-height:0;display:flex;gap:var(--bw-2)}
-.strip{width:72px;display:grid;grid-template-rows:auto auto minmax(0,1fr) var(--bw-key-h);gap:var(--bw-2);min-height:0;justify-items:center}
-.strip.gm{width:84px;margin-left:var(--bw-2);padding-left:var(--bw-3);box-shadow:inset 1px 0 0 var(--bw-faint)}
+.strip{width:72px;padding:3px 2px;background:var(--bw-vc-face);border-radius:2px;display:grid;grid-template-rows:auto auto minmax(0,1fr) var(--bw-key-h);gap:var(--bw-2);min-height:0;justify-items:center}
+.strip.gm{width:84px;margin-left:var(--bw-2)}
 .strip .name{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.strip .val{font:300 26px/1 var(--bw-font)}
+.strip .val{font:400 26px/1 var(--bw-font)}
 .strip .val.park{color:var(--bw-orange)}
 .track{position:relative;width:100%;min-height:0;cursor:ns-resize;touch-action:none}
-.track .slot{position:absolute;top:20px;bottom:20px;left:calc(50% - 4px);width:8px;background:var(--bw-screen);border-radius:var(--bw-radius);box-shadow:inset 0 0 0 1px var(--bw-faint)}
+.track .slot{position:absolute;top:20px;bottom:20px;left:calc(50% - 2.5px);width:5px;background:var(--bw-fader-empty);border-radius:2px}
 .track .ticks{position:absolute;top:20px;bottom:20px;left:4px;width:8px;border-bottom:1px solid var(--bw-faint);
   background:repeating-linear-gradient(to bottom,var(--bw-faint) 0 1px,transparent 1px 10%)}
 .track .meter{position:absolute;top:20px;bottom:20px;right:6px;width:4px;background:var(--bw-faint);border-radius:1px;overflow:hidden}
-.track .meter i{position:absolute;left:0;right:0;bottom:0;background:var(--bw-green)}
-.cap{position:absolute;left:calc(50% - 20px);width:40px;height:40px;border-radius:var(--bw-radius);
-  background:linear-gradient(transparent 19px,var(--bw-key) 19px 21px,transparent 21px),var(--bw-select)}
+.track .meter i{position:absolute;left:0;right:0;bottom:0;background:var(--bw-fader-fill)}
+.cap{position:absolute;left:calc(50% - 19px);width:38px;height:40px;border:1px solid var(--bw-fader-edge);border-radius:4px;background:var(--bw-fader-handle)}
+.drag .cap{background:var(--bw-fader-handle-on)}
+.gm .cap{background:var(--bw-gm-handle)}
+.gm .drag .cap{background:var(--bw-gm-handle-on)}
 .strip .bw-key{width:100%;padding:0}
 
-/* XY pad: the same slot and cap as the faders, in two directions. The cap shows where the
-   heads are pointed while any tablet holds the pad; blue while it's this tablet's finger. */
-.xy{position:relative;flex:none;height:200px;min-width:220px;background:var(--bw-screen);border-radius:var(--bw-radius);
-  box-shadow:inset 0 0 0 1px var(--bw-faint);touch-action:none;cursor:crosshair;
+/* XY pad: QLC+'s XY pad, a dark field with crosshairs and a round point. The point shows
+   where the heads are pointed while any tablet holds the pad; blue while it's this
+   tablet's finger. */
+.xy{position:relative;flex:none;height:200px;min-width:220px;background-color:var(--bw-bg-stronger);
+  box-shadow:inset 0 0 0 2px var(--bw-vc-edge);touch-action:none;cursor:crosshair;
   background-image:linear-gradient(var(--bw-faint),var(--bw-faint)),linear-gradient(var(--bw-faint),var(--bw-faint));
   background-size:1px 100%,100% 1px;background-position:center;background-repeat:no-repeat}
 .xy.is-off{cursor:not-allowed;opacity:.5}
-.xy-dot{position:absolute;width:40px;height:40px;margin:-20px 0 0 -20px;border-radius:var(--bw-radius);visibility:hidden;pointer-events:none;
-  background:linear-gradient(transparent 19px,var(--bw-key) 19px 21px,transparent 21px),var(--bw-select)}
+.xy-dot{position:absolute;width:24px;height:24px;margin:-12px 0 0 -12px;border-radius:50%;visibility:hidden;pointer-events:none;
+  background:var(--bw-selection);box-shadow:0 0 0 2px var(--bw-border-dark)}
 .xy-dot.is-on{visibility:visible}
-.xy-dot.is-mine{background:linear-gradient(transparent 19px,var(--bw-key) 19px 21px,transparent 21px),var(--bw-blue)}
+.xy-dot.is-mine{background:var(--bw-tb-sel)}
 
 .perf{grid-template-columns:1fr 1fr;grid-auto-rows:minmax(var(--bw-key-h),1fr);flex:1 1 auto;max-height:240px}
 .haz{display:grid;grid-template-columns:76px 76px minmax(0,1fr);gap:var(--bw-1);align-items:center}
-.hzs{display:grid;gap:6px;padding-left:var(--bw-2);font:300 13px/1.25 var(--bw-font);color:var(--bw-dim)}
+.hzs{display:grid;gap:6px;padding-left:var(--bw-2);font:400 13px/1.25 var(--bw-font);color:var(--bw-dim)}
 .haz.haze{grid-template-columns:repeat(3,60px) minmax(0,1fr)}
 .hzs.wide{grid-column:2/4}
 .hzs.armed{color:var(--bw-orange)}
@@ -103,7 +109,7 @@ p{margin:0}
 /* ------------------------------------------------------------------ overlays */
 .cover{position:absolute;inset:0;display:flex;align-items:flex-start;justify-content:center;padding-top:150px;z-index:5}
 .cover.dark{align-items:center;padding-top:0;background:var(--bw-screen);z-index:10}
-.cover .bw-modal p{font:300 var(--bw-fs-body)/1.4 var(--bw-font)}
+.cover .bw-modal p{font:400 var(--bw-fs-body)/1.4 var(--bw-font)}
 .locked .killbox,.locked .lockbox{position:relative;z-index:6}
 .toast{position:absolute;left:50%;bottom:var(--bw-6);transform:translateX(-50%);z-index:11;max-width:80%}
 

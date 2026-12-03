@@ -82,7 +82,7 @@ function buildStrips(n) {
     const level = el("div", "c-level");
     const lv = el("b", "", "100");
     level.append(el("span", "bw-caption", "Fader"), lv);
-    const fader = el("input", "bw-fader");
+    const fader = el("input", "bw-fader v");
     Object.assign(fader, {type: "range", min: 0, max: 100, step: 1, value: 100});
     fader.setAttribute("aria-label", `Playback ${i} fader`);
     let pending = null, sending = false;
