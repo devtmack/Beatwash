@@ -8,7 +8,11 @@ from typing import Dict
 
 
 def windows_fine_timer(enable: bool) -> None:
-    """Request 1 ms timing on Windows for a running DMX worker."""
+    """Ask Windows for 1 ms timing and the best thread priority for a running DMX worker.
+
+    Windows 11 stops honouring timeBeginPeriod for processes it thinks are in the
+    background (a minimised or hidden window), which stretches every sleep to ~15 ms or
+    worse, so also opt this process out of that timer throttling."""
     if sys.platform != "win32":
         return
     try:
@@ -17,6 +21,65 @@ def windows_fine_timer(enable: bool) -> None:
         (winmm.timeBeginPeriod if enable else winmm.timeEndPeriod)(1)
     except Exception:
         pass
+    if not enable:
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+        class _Throttle(ctypes.Structure):
+            _fields_ = [("Version", wintypes.ULONG), ("ControlMask", wintypes.ULONG), ("StateMask", wintypes.ULONG)]
+
+        # ProcessPowerThrottling = 4; ignore-timer-resolution bit = 0x4; state 0 = never throttle
+        st = _Throttle(1, 0x4, 0)
+        k32.SetProcessInformation(k32.GetCurrentProcess(), 4, ctypes.byref(st), ctypes.sizeof(st))
+    except Exception:
+        pass
+
+
+def raise_thread_priority() -> None:
+    """Call from inside the DMX thread: make Windows schedule it ahead of normal threads."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        k32 = ctypes.WinDLL("kernel32")
+        k32.SetThreadPriority(k32.GetCurrentThread(), 2)      # THREAD_PRIORITY_HIGHEST
+    except Exception:
+        pass
+
+
+class Pacer:
+    """Fixed-rate schedule on absolute deadlines, so a slow frame is followed by a short
+    wait instead of pushing every later frame back. Sleeps coarsely, then spins for the
+    last ``spin_s`` because Windows sleeps can overshoot by several milliseconds."""
+
+    def __init__(self, period: float, clock=time.perf_counter, wait=None, spin_s: float = 0.002, stopped=lambda: False) -> None:
+        self.period = period
+        self._clock = clock
+        self._wait = wait or time.sleep
+        self._spin = spin_s
+        self._stopped = stopped
+        self._next = None
+
+    def reset(self) -> None:
+        self._next = None
+
+    def wait(self) -> float:
+        """Block until the next frame is due. Returns the frame's scheduled start time."""
+        now = self._clock()
+        if self._next is None:
+            self._next = now
+        due = self._next
+        # more than one whole period behind: drop the backlog, don't fire a burst of frames
+        self._next = due + self.period if now - due < self.period else now + self.period
+        while True:
+            left = due - self._clock()
+            if left <= 0 or self._stopped():
+                return due
+            if left > self._spin:
+                self._wait(left - self._spin)
 
 
 @dataclass

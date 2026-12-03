@@ -22,7 +22,7 @@ from collections import deque
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
-from .base import Output, windows_fine_timer
+from .base import Output, Pacer, raise_thread_priority, windows_fine_timer
 
 FTDI_VID = 0x0403
 # FTDI's own product ids; the DSD Tech SH-RS09B and the Enttec Open DMX are FT232R (6001).
@@ -257,7 +257,8 @@ class OpenDmxOutput(Output):
         long the break and the mark-after-break were held, in seconds."""
         ser.break_condition = True
         t1 = time.perf_counter()
-        time.sleep(0.0002)                 # >= 92 us; Windows may round this up to ~1 ms
+        while time.perf_counter() - t1 < 0.000120:   # >= 92 us; spun, because sleep rounds up to ~1-15 ms
+            pass
         ser.break_condition = False
         t2 = time.perf_counter()
         while time.perf_counter() - t2 < 0.000016:   # >= 12 us mark-after-break
@@ -269,6 +270,8 @@ class OpenDmxOutput(Output):
 
     def _run(self) -> None:
         period = 1.0 / self.rate_hz
+        raise_thread_priority()
+        pacer = Pacer(period, wait=self._stop.wait, stopped=self._stop.is_set)
         while not self._stop.is_set():
             if self._serial is None:
                 try:
@@ -280,7 +283,11 @@ class OpenDmxOutput(Output):
                     self.stats.last_error = str(e)
                     self.connected = False
                     self._stop.wait(1.0)
+                    pacer.reset()
                     continue
+            pacer.wait()
+            if self._stop.is_set():
+                break
             t0 = time.perf_counter()
             with self._lock:
                 frame = bytes(self._frame) if time.monotonic() - self._updated <= 0.5 else bytes(512)
@@ -294,10 +301,7 @@ class OpenDmxOutput(Output):
                 self.lost += 1
                 self.timing.gap_after_reconnect()
                 self._close()
-                continue
-            left = period - (time.perf_counter() - t0)
-            if left > 0:
-                self._stop.wait(left)
+                pacer.reset()
         if self._serial is not None:
             try:
                 self.write_frame(self._serial, bytes(512))
