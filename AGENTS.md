@@ -204,7 +204,9 @@ the real lights like Pro DJ Link (and Preview only, like any source).
   7.2.2/7.2.14 offsets (`data/rkbx_wave_offsets`) if they check out live, else it learns a
   new table while the DJ plays (value scans, a pointer scan back to rekordbox.exe's
   statics, per-deck arrays from neighbouring slots, all cross-checked against the beat
-  grid: tempo = grid tempo x playhead speed). Lasting disagreement or broken chains drop
+  grid: tempo = grid tempo x playhead speed). Discovery checks nearby f32 values first,
+  then f32, f64 and scaled integers in a wider window and one pointer hop away.
+  The table remembers the tempo encoding. Lasting disagreement or broken chains drop
   the table and it learns again. The master deck index is learned from play (one deck
   playing = master) when no known chain works. The table keeps every chain that tracked
   the master (`master`, then `master_alts`). If the master chain reads nothing or names an
@@ -214,7 +216,9 @@ the real lights like Pro DJ Link (and Preview only, like any source).
   master stays master while it plays, so a manual switch between two playing decks needs
   a working chain.
 - `python -m beatwash.rekordbox` (or `check_rekordbox.bat`) runs it standalone, prints
-  the decks and saves `rekordbox-check.json`; `--osc HOST:PORT` sends rkbx_link-layout OSC,
+  the decks and saves `rekordbox-check.json`. When learning, the report captures bounded
+  numeric tempo candidates around moving playheads, including linked values and beat-grid matches.
+  `--osc HOST:PORT` sends rkbx_link-layout OSC,
   `--link` leads Ableton Link (needs `pip install .[link]`), `--sim` uses the simulator.
 - `--record FILE.jsonl` appends anonymous poll samples with raw deck readings, beat-grid
   summaries and phrases. The default records every CLI poll. Use `--record-hz` to sample

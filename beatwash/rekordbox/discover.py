@@ -7,7 +7,7 @@ The DJ only has to use rekordbox normally: load a track and play it. Discovery t
    itself, so we know what they look like and can open them);
 2. takes a few looks at memory while a deck plays and keeps the 8-byte counters that
    advance like a sample playhead (44.1 kHz times the pitch), steadily;
-3. finds the tempo next to that playhead and checks it against the track's beat grid
+3. finds the tempo near that playhead or in an object it points to, and checks it against the beat grid
    (grid tempo times the speed the playhead moves at); this is the cross-check that
    rules out look-alikes;
 4. walks pointers back from each value to a static address in rekordbox.exe (a pointer
@@ -16,7 +16,7 @@ The DJ only has to use rekordbox normally: load a track and play it. Discovery t
    to the playhead array through the track that is actually playing, and adds the track
    info text and master deck when they can be identified.
 
-Tables from earlier builds and from rkbx_wave/rkbx_link's published 7.2.x offsets are used
+Tables from earlier builds and from rkbx_wave's published 7.2.x offsets are used
 as hints: a chain with the same shape as a known one is preferred.
 """
 
@@ -31,9 +31,9 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from .chains import Chain, PointerMap, Snapshot, reverse_scan
-from .memory import MemoryReadError, ProcessMemory, read_cstr, read_f32, read_i64
+from .memory import MemoryReadError, ProcessMemory, read_cstr
 from .offsets import OffsetTable
-from .probe import BPM_RANGE, bpm_matches, plausible, read_field
+from .probe import BPM_RANGE, TEMPO_FORMATS, bpm_matches, plausible, read_field
 from .tracks import TrackFacts, TrackLibrary, looks_like_anlz
 
 log = logging.getLogger("beatwash.rekordbox")
@@ -46,6 +46,9 @@ TEMPO_TOL = 0.02                 # tempo vs grid x speed while learning (speed i
 _PATH_START = re.compile(rb"(?:[A-Za-z]:[\\/]|\\\\|(?<![\x21-\x7e])/)")
 MAX_DECKS = 4
 MAX_HEADS = 24           # counters with a matching tempo that get a pointer scan
+LOCAL_SPAN = 0x800
+WIDE_SPAN = 0x1800
+POINTER_SPAN = 0x100       # only follow links near the playhead, reading a small target prefix
 MAX_PATHS = 32           # track paths that get a pointer scan
 SCAN_NODES = 4000        # pointer-scan breadth per level (real rekordbox: ~7 M pointers)
 
@@ -56,6 +59,7 @@ class Outcome:
     stage: str = "idle"          # waiting_for_track | waiting_for_play | failed | found
     detail: str = ""
     notes: List[str] = field(default_factory=list)
+    diagnostics: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -65,16 +69,31 @@ class _Playhead:
     value: int
 
 
+@dataclass
+class _Tempo:
+    addr: int
+    encoding: str
+    sample_rate: float
+    matches: List[TrackFacts]
+    expected: List[float]
+    error: float
+    bpm: float
+    pointer: Optional[int] = None
+
+
 class Discovery:
     def __init__(self, pm: ProcessMemory, library: TrackLibrary, now: Callable[[], float],
                  sleep: Callable[[float], None], hints: Sequence[OffsetTable] = (),
-                 max_region: int = 256 << 20, look_gap: float = 0.6):
+                 max_region: int = 256 << 20, look_gap: float = 0.6, capture: bool = False):
         self.pm, self.library, self.now, self.sleep = pm, library, now, sleep
         self.hints = list(hints)
         self.max_region = max_region
         self.look_gap = look_gap
         self.notes: List[str] = []
         self._ambiguous_counters = False
+        self.capture = capture
+        self.diagnostics: dict = {}
+        self._tempo_encoding = "f32"
 
     def note(self, msg: str) -> None:
         self.notes.append(msg)
@@ -83,49 +102,68 @@ class Discovery:
     # ------------------------------------------------------------------ run
     def run(self) -> Outcome:
         self._mirrored_only = self._ambiguous_counters = False
+        self._tempo_encoding = "f32"
+        self.diagnostics = {}
+
+        def outcome(stage, detail, table=None):
+            return Outcome(table=table, stage=stage, detail=detail, notes=self.notes,
+                           diagnostics=self.diagnostics)
+
         snap = Snapshot(self.pm, max_region=self.max_region, clock=self.now)
         self.note(f"looked at {len(snap.regions)} memory regions, {snap.total_bytes / 1e6:.0f} MB")
         paths = self._find_paths(snap)
         if not paths:
-            return Outcome(stage="waiting_for_track", detail="load a track in rekordbox", notes=self.notes)
+            return outcome("waiting_for_track", "load a track in rekordbox")
         self.note(f"found {len(paths)} loaded track path(s) in memory")
 
         heads = self._find_playheads(snap)
+        if self.capture:
+            self.diagnostics["moving_playhead_candidates"] = len(heads)
         if not heads:
-            return Outcome(stage="waiting_for_play", detail="play a track in rekordbox", notes=self.notes)
+            return outcome("waiting_for_play", "no moving playhead detected. Play an analyzed track in rekordbox.")
         self.note(f"{len(heads)} value(s) move like a playhead")
+
+        facts = [f for f in (self.library.get(p) for p in paths) if f and f.grid]
+        if not facts:
+            return outcome("waiting_for_track", "no beat grids found. Load an analyzed track in rekordbox.")
 
         pmap = PointerMap(snap)
         self.note(f"pointer map: {len(pmap)} pointers")
-
-        best = self._playhead_and_bpm(pmap, heads, paths)
+        deltas = self._hint_deltas()
+        best = self._playhead_and_bpm(snap, pmap, heads, facts, deltas)
+        if best is None:
+            mirrored = self._mirrored_only
+            best = self._playhead_and_bpm(snap, pmap, heads, facts, deltas, expanded=True)
+            self._mirrored_only |= mirrored
         if best is None:
             if self._mirrored_only:
-                return Outcome(stage="waiting_for_play", detail="play a track in rekordbox", notes=self.notes)
-            return Outcome(stage="failed",
-                           detail="no tempo matched a beat grid. Play an analyzed track in rekordbox.",
-                           notes=self.notes)
-        play_chain, bpm_chain, rate, sample_rate, matches = best
-        self.note(f"playhead {play_chain.text()}, tempo {bpm_chain.text()}, {sample_rate:.0f} Hz")
+                return outcome("waiting_for_play", "only mirrored playheads detected. Play a track on a deck.")
+            return outcome("failed", "motion detected, but deck playback is unconfirmed. "
+                           "Checked nearby and linked f32, f64 and scaled integer tempos against beat grids. "
+                           "Keep an analyzed track playing.")
+        play_chain, bpm_chain, sample_rate, matches = best
+        self.note(f"playhead {play_chain.text()}, tempo {bpm_chain.text()} "
+                  f"({self._tempo_encoding}), {sample_rate:.0f} Hz")
 
         # only the tracks whose grid fits what's playing: rekordbox keeps paths for the
         # whole browser in memory, and pointer-scanning all of them takes far too long
         wanted = {f.anlz_path: paths[f.anlz_path] for f in matches if f.anlz_path in paths}
         path_chains = self._path_chains(pmap, dict(list(wanted.items())[:MAX_PATHS]))
         if not path_chains:
-            return Outcome(stage="failed", detail="no pointer path to the track path", notes=self.notes)
+            return outcome("failed", "tempo matched a beat grid, but no deck track path was found")
         playing = next((f for f in matches if f.anlz_path in path_chains), matches[0])
 
         table = self._assemble(play_chain, bpm_chain, path_chains, playing, sample_rate,
                                unique_track=len([f for f in matches if f.anlz_path in path_chains]) == 1)
         if table is None:
             if self._ambiguous_counters:
-                return Outcome(stage="waiting_for_play", detail="play a track in rekordbox", notes=self.notes)
-            return Outcome(stage="failed", detail="could not line up the decks", notes=self.notes)
+                return outcome("waiting_for_play", "several moving counters fit the beat grids. "
+                               "Play one analyzed track on a deck so Beatwash can identify it.")
+            return outcome("failed", "tempo matched a beat grid, but the deck layout could not be confirmed")
         self._track_info(snap, pmap, table)
         table.master = self._master(table)
         table.origin, table.confirmed = "discovered", True
-        return Outcome(table=table, stage="found", detail=f"{len(table.decks)} deck(s)", notes=self.notes)
+        return outcome("found", f"{len(table.decks)} deck(s)", table)
 
     # ------------------------------------------------------------------ step 1: paths
     def _find_paths(self, snap: Snapshot) -> Dict[str, List[int]]:
@@ -201,58 +239,76 @@ class Discovery:
         return vals, times
 
     # ------------------------------------------------------------------ step 3+4: tempo, chains
-    def _playhead_and_bpm(self, pmap: PointerMap, heads: List[_Playhead], paths: Dict[str, List[int]]):
-        """Keep the counters with a tempo beside them that equals a loaded track's grid tempo
-        times the counter's speed, then pointer-scan only those."""
-        facts = [f for f in (self.library.get(p) for p in paths) if f and f.grid]
-        if not facts:
-            self.note("loaded tracks have no beat grid yet; waiting for analysis")
-            return None
-        deltas = self._hint_deltas()
+    def _playhead_and_bpm(self, snap: Snapshot, pmap: PointerMap, heads: List[_Playhead],
+                          facts: List[TrackFacts], deltas: List[int], expanded: bool = False):
+        """Pointer-scan moving counters only after their tempo agrees with a beat grid."""
         tempo_heads = []
         for h in heads:
-            found = self._tempo_near(h, facts, deltas)
-            if found is not None:
-                tempo_heads.append((h, *found))
+            tempos = self._tempo_near(snap, h, facts, deltas, expanded)
+            if tempos:
+                tempo_heads.append((h, tempos))
         self._ambiguous_counters = len(tempo_heads) > MAX_HEADS
-        self.note(f"{len(tempo_heads)} of them have a matching tempo beside them")
+        scope = "in the wider or linked scan" if expanded else "nearby as f32"
+        self.note(f"{len(tempo_heads)} of them have a matching tempo {scope}")
+        if self.capture:
+            self._capture_candidates(snap, heads, tempo_heads, expanded)
         if self._ambiguous_counters:
             # Several audio objects mirror the same sample clock. Remove exact copies
             # before the scan cap so they cannot crowd out the independent deck players.
-            clocks = Counter(h.value for h, *_ in tempo_heads)
+            clocks = Counter(h.value for h, _ in tempo_heads)
             tempo_heads = [entry for entry in tempo_heads if clocks[entry[0].value] == 1]
-        # a tempo at a known distance from the playhead first, then the slowest-moving
-        # (closest to a normal pitch) counters
-        tempo_heads.sort(key=lambda x: (x[1] - x[0].addr not in deltas, abs(x[0].rate / x[2] - 1)))
+        tempo_heads.sort(key=lambda item: self._tempo_rank(item[0], item[1][0], deltas, expanded))
         candidates, mirrored = [], set()
-        for h, bpm_addr, sr, matches in tempo_heads[:MAX_HEADS]:
+        for h, tempos in tempo_heads[:MAX_HEADS]:
             for chain in reverse_scan(pmap, h.addr, max_depth=4, max_nodes=SCAN_NODES)[:24]:
                 if chain.resolve(self.pm) != h.addr:
                     continue
                 struct_base = h.addr - chain.final
-                bpm_off = bpm_addr - struct_base
-                if not 0 <= bpm_off < 0x1000:
-                    continue
-                bpm_chain = Chain(chain.derefs, bpm_off)
-                # a real chain runs through a per-deck array; a look-alike usually doesn't
-                level, run, real = self._deck_run(chain, {"playhead": chain.final, "bpm": bpm_off})
-                if real >= MAX_DECKS:
-                    siblings = [(chain.with_offset(level, off), bpm_chain.with_offset(level, off)) for off in run]
-                    copies = mirrored_playheads(self.pm, siblings)
-                    if copies:
-                        mirrored.update(copies)
+                for tempo in tempos:
+                    anchor = tempo.addr if tempo.pointer is None else tempo.pointer
+                    if not 0 <= anchor - struct_base < (0x3000 if expanded else 0x1000):
                         continue
-                shape_rank = self._hint_rank(chain, "playhead")
-                best_rank = (bpm_addr - h.addr not in deltas, shape_rank if self._ambiguous_counters else 0,
-                             -real, -min(len(run), MAX_DECKS), shape_rank, chain.cost())
-                candidates.append((best_rank, chain, bpm_chain, h.rate, sr, matches, h.addr))
+                    if tempo.pointer is None:
+                        bpm_chain = Chain(chain.derefs, tempo.addr - struct_base)
+                    else:
+                        target = self._pointer_target(snap, tempo.pointer)
+                        bpm_chain = Chain((*chain.derefs, anchor - struct_base), tempo.addr - target)
+                    if bpm_chain.resolve(self.pm) != tempo.addr:
+                        continue
+                    live = read_field(self.pm, bpm_chain, "bpm", tempo.encoding)
+                    if not plausible("bpm", live) or not any(
+                            bpm_matches(live, expected, TEMPO_TOL) for expected in tempo.expected):
+                        continue
+                    level, run, real = self._deck_run(chain, {"playhead": chain.final}, bpm_chain, tempo.encoding)
+                    if real >= MAX_DECKS:
+                        siblings = [(chain.with_offset(level, off), bpm_chain.with_offset(level, off)) for off in run]
+                        copies = mirrored_playheads(self.pm, siblings, tempo.encoding)
+                        if copies:
+                            mirrored.update(copies)
+                            continue
+                    shape_rank = self._hint_rank(chain, "playhead")
+                    tempo_rank = self._tempo_rank(h, tempo, deltas, expanded)
+                    best_rank = (tempo_rank[0], shape_rank if self._ambiguous_counters else 0,
+                                 -real, -min(len(run), MAX_DECKS), shape_rank, chain.cost(), tempo_rank[1:])
+                    candidates.append((best_rank, chain, bpm_chain, tempo, h.addr))
         candidates = [c for c in candidates if c[-1] not in mirrored]
         if not candidates:
             self._mirrored_only = bool(mirrored)
+            if tempo_heads:
+                self.note("no grid-matched tempo resolved through a usable deck chain")
             return None
-        candidates.sort(key=lambda c: c[0])
-        _, chain, bpm_chain, rate, sr, matches, _ = candidates[0]
-        return chain, bpm_chain, rate, sr, matches
+        _, chain, bpm_chain, tempo, _ = min(candidates, key=lambda c: c[0])
+        self._tempo_encoding = tempo.encoding
+        return chain, bpm_chain, tempo.sample_rate, tempo.matches
+
+    @staticmethod
+    def _tempo_rank(h: _Playhead, tempo: _Tempo, deltas: List[int], expanded: bool):
+        anchor = tempo.addr if tempo.pointer is None else tempo.pointer
+        delta = anchor - h.addr
+        hinted = tempo.pointer is None and delta in deltas
+        if not expanded:
+            return not hinted, abs(h.rate / tempo.sample_rate - 1)
+        return not hinted, tempo.error, tempo.pointer is not None, abs(delta)
 
     def _hint_deltas(self) -> List[int]:
         """Distance from playhead to tempo in known tables (0x70 in rekordbox 7.2)."""
@@ -263,38 +319,116 @@ class Discovery:
                     out.append(d["bpm"].final - d["playhead"].final)
         return list(dict.fromkeys(out))
 
-    def _tempo_near(self, h: _Playhead, facts: List[TrackFacts], deltas: List[int]):
-        """(tempo address, sample rate, matching tracks) for an f32 within 2 KB of the
-        counter equal to grid tempo x the counter's speed, or None."""
-        span = 0x800
-        lo = h.addr - span
-        try:
-            block = self.pm.read(lo, 2 * span)
-        except MemoryReadError:
-            try:
-                lo, block = h.addr, self.pm.read(h.addr, span)
-            except MemoryReadError:
-                return None
-        arr = np.frombuffer(block, dtype="<f4")
-        with np.errstate(invalid="ignore"):
-            idx = np.nonzero(np.isfinite(arr) & (arr >= BPM_RANGE[0]) & (arr <= BPM_RANGE[1]))[0]
-        if not len(idx):
-            return None
-        addrs = [lo + int(i) * 4 for i in idx]
-        vals = [float(arr[i]) for i in idx]
-        # known distances first, then nearest to the counter
-        order = sorted(range(len(addrs)), key=lambda k: (addrs[k] - h.addr not in deltas, abs(addrs[k] - h.addr)))
+    @staticmethod
+    def _window(snap: Snapshot, addr: int, before: int, after: int) -> Tuple[int, bytes]:
+        index = snap.region_index(addr)
+        if index < 0:
+            return addr, b""
+        base = snap.regions[index].base
+        start = max(base, addr - before)
+        end = addr + after
+        return start, snap.buffers[index][start - base:end - base]
+
+    @staticmethod
+    def _pointer_target(snap: Snapshot, slot: int) -> int:
+        return int.from_bytes(snap.bytes_at(slot, 8) or b"", "little")
+
+    def _linked_windows(self, snap: Snapshot, addr: int):
+        start, links = self._window(snap, addr, POINTER_SPAN, POINTER_SPAN)
+        offsets = sorted(range(0, len(links) - 7, 8), key=lambda o: abs(start + o - addr))
+        seen = set()
+        for offset in offsets:
+            slot = start + offset
+            target = int.from_bytes(links[offset:offset + 8], "little")
+            if target in seen or target % 4:
+                continue
+            seen.add(target)
+            _, linked = self._window(snap, target, 0, POINTER_SPAN)
+            if linked:
+                yield target, linked, slot
+
+    @staticmethod
+    def _tempo_values(block: bytes, encoding: str):
+        fmt, scale = TEMPO_FORMATS[encoding]
+        # A double can start at either 4-byte slot. The two strided views also
+        # handle values near the end of a short memory region.
+        dtype = "<" + fmt
+        size = np.dtype(dtype).itemsize
+        for offset in range(0, size, 4):
+            count = (len(block) - offset) // size
+            if count <= 0:
+                continue
+            arr = np.frombuffer(block, dtype=dtype, count=count, offset=offset)
+            with np.errstate(invalid="ignore"):
+                idx = np.flatnonzero((arr >= BPM_RANGE[0] * scale) & (arr <= BPM_RANGE[1] * scale))
+            for i in idx:
+                yield int(i) * size + offset, float(arr[i]) / scale
+
+    def _tempo_near(self, snap: Snapshot, h: _Playhead, facts: List[TrackFacts], deltas: List[int],
+                    expanded: bool) -> List[_Tempo]:
+        """Look for values consistent with grid tempo times measured playhead speed."""
+        grids = []
         for sr in RATES:
             speed = h.rate / sr
             if not 0.45 < speed < 1.6:
                 continue
-            seconds = h.value / sr
-            fits = [f for f in facts if seconds <= f.seconds + 5]
-            for k in order:
-                matches = [f for f in fits if bpm_matches(vals[k], f.bpm_at(seconds) * speed, TEMPO_TOL)]
-                if matches:
-                    return addrs[k], sr, matches
-        return None
+            sec = h.value / sr
+            grid = [(f, f.bpm_at(sec) * speed) for f in facts if sec <= f.seconds + 5]
+            if grid:
+                grids.append((sr, grid))
+        if not grids:
+            return []
+        span = WIDE_SPAN if expanded else LOCAL_SPAN
+        lo, block = self._window(snap, h.addr, span, span)
+        blocks = [(lo, block, None)]
+        if expanded:
+            blocks.extend(self._linked_windows(snap, h.addr))
+
+        tempos = []
+        for base, raw, pointer in blocks:
+            for encoding in TEMPO_FORMATS if expanded else ("f32",):
+                for offset, bpm in self._tempo_values(raw, encoding):
+                    addr = base + offset
+                    for sr, grid in grids:
+                        fits = [(f, expected) for f, expected in grid if bpm_matches(bpm, expected, TEMPO_TOL)]
+                        if fits:
+                            matches, expected = zip(*fits)
+                            error = min(abs(bpm / value - 1) for value in expected)
+                            tempos.append(_Tempo(addr, encoding, sr, list(matches), list(expected), error, bpm, pointer))
+        if not expanded:
+            # Preserve the original preference for 44.1 kHz, known distances and nearby values.
+            return sorted(tempos, key=lambda t: (t.sample_rate, t.addr - h.addr not in deltas,
+                                                abs(t.addr - h.addr)))[:1]
+        return sorted(tempos, key=lambda t: self._tempo_rank(h, t, deltas, True))[:8]
+
+    def _capture_candidates(self, snap: Snapshot, heads: List[_Playhead], tempo_heads, expanded: bool) -> None:
+        """Keep numeric tempo-range values only, with offsets relative to each playhead."""
+        matched = {h.addr: tempos for h, tempos in tempo_heads}
+        ranked = sorted(heads, key=lambda h: (h.addr not in matched, min(abs(h.rate / sr - 1) for sr in RATES)))
+        samples = []
+        for h in ranked[:8]:
+            start, block = self._window(snap, h.addr, WIDE_SPAN, WIDE_SPAN)
+            values, linked_values = [], []
+            for encoding in TEMPO_FORMATS:
+                decoded = sorted(self._tempo_values(block, encoding), key=lambda v: abs(start + v[0] - h.addr))
+                values.extend({"offset": start + offset - h.addr, "encoding": encoding, "bpm": bpm}
+                              for offset, bpm in decoded[:16])
+            for _, linked, pointer in self._linked_windows(snap, h.addr):
+                for encoding in TEMPO_FORMATS:
+                    linked_values.extend({"pointer_offset": pointer - h.addr, "offset": offset,
+                                          "encoding": encoding, "bpm": bpm}
+                                         for offset, bpm in self._tempo_values(linked, encoding))
+                if len(linked_values) >= 32:
+                    break
+            samples.append({"address": hex(h.addr), "samples": h.value, "samples_per_second": h.rate,
+                            "nearby_values": values, "linked_values": linked_values[:32], "grid_matches": [
+                                {"offset": t.addr - (h.addr if t.pointer is None else self._pointer_target(snap, t.pointer)),
+                                 "pointer_offset": None if t.pointer is None else t.pointer - h.addr,
+                                 "encoding": t.encoding, "bpm": t.bpm, "sample_rate": t.sample_rate,
+                                 "expected_bpm": t.expected[:8], "relative_error": t.error}
+                                for t in matched.get(h.addr, [])
+                            ]})
+        self.diagnostics.update(scan="expanded" if expanded else "local_f32", candidates=samples)
 
     def _path_chains(self, pmap: PointerMap, paths: Dict[str, List[int]]) -> Dict[str, List[Chain]]:
         out: Dict[str, List[Chain]] = {}
@@ -328,7 +462,8 @@ class Discovery:
         return best
 
     # ------------------------------------------------------------------ step 5: decks
-    def _deck_run(self, chain: Chain, fields: Dict[str, int]) -> Tuple[int, List[int], int]:
+    def _deck_run(self, chain: Chain, fields: Dict[str, int], bpm: Optional[Chain] = None,
+                  encoding: str = "f32") -> Tuple[int, List[int], int]:
         """(level, [offsets]) of the per-deck array: the deref level where neighbouring
         8-byte slots lead to the same kind of values (or to an empty slot). ``fields`` maps
         field names to final offsets to check on each sibling. The array with the most
@@ -348,7 +483,10 @@ class Discovery:
                 sib = chain.with_offset(level, off)
                 if k != 0 and own_addr is not None and Chain(sib.derefs, first).resolve(self.pm) == own_addr:
                     continue        # another pointer to the same deck (an alias), not another deck
-                vals = [(n, read_field(self.pm, Chain(sib.derefs, fo), n), Chain(sib.derefs, fo)) for n, fo in fields.items()]
+                chains = {n: Chain(sib.derefs, fo) for n, fo in fields.items()}
+                if bpm is not None:
+                    chains["bpm"] = bpm.with_offset(level, off)
+                vals = [(n, read_field(self.pm, c, n, encoding), c) for n, c in chains.items()]
                 if all(plausible(n, v) for n, v, _ in vals) and any(_filled(n, v) for n, v, _ in vals):
                     real.add(off)
                     ok.append(off)
@@ -406,7 +544,7 @@ class Discovery:
         return self._build(play, bpm, path_chain, sample_rate, evidence)
 
     def _play_layout(self, play: Chain, bpm: Chain) -> Tuple[int, int, bool]:
-        level, run, _ = self._deck_run(play, {"playhead": play.final, "bpm": bpm.final})
+        level, run, _ = self._deck_run(play, {"playhead": play.final}, bpm, self._tempo_encoding)
         assumed = level < 0
         if assumed:
             level = 1 if play.depth > 1 else -1
@@ -422,7 +560,7 @@ class Discovery:
         p_level, p_base, assumed = self._play_layout(play, bpm)
         if p_level < 0:
             return OffsetTable(decks=[{"playhead": play, "bpm": bpm, "anlz_path": path}],
-                               sample_rate=sample_rate, deck_numbers_assumed=True)
+                               sample_rate=sample_rate, deck_numbers_assumed=True, tempo_encoding=self._tempo_encoding)
         a_level, a_run, _ = self._deck_run(path, {"anlz_path": path.final})
         if a_level < 0:
             a_level = 1 if path.depth > 1 else -1
@@ -438,25 +576,27 @@ class Discovery:
         decks = []
         for i in range(MAX_DECKS):
             pc = play.with_offset(p_level, p_base + 8 * i)
-            deck = {"playhead": pc, "bpm": Chain(pc.derefs, bpm.final)}
+            deck = {"playhead": pc, "bpm": bpm.with_offset(p_level, p_base + 8 * i)}
             if a_level >= 0 and a_base + 8 * i >= 0:
                 deck["anlz_path"] = path.with_offset(a_level, a_base + 8 * i)
             decks.append(deck)
         if assumed:
             self.note("only one deck loaded; deck numbers follow the known layout until a second deck loads")
-        return OffsetTable(decks=decks, sample_rate=sample_rate, deck_numbers_assumed=assumed)
+        return OffsetTable(decks=decks, sample_rate=sample_rate, deck_numbers_assumed=assumed,
+                           tempo_encoding=self._tempo_encoding)
 
     def extend(self, table: OffsetTable) -> bool:
         """A table learned while one deck was loaded can't see the per-deck array. Once a
         second deck is loaded it shows: confirm it (or rebuild on the level it is really
         at). No snapshot needed, so this is cheap enough to try every few seconds."""
+        self._tempo_encoding = table.tempo_encoding
         loaded = [d for d in table.decks if read_field(self.pm, d.get("anlz_path"), "anlz_path")]
-        playing = next((d for d in table.decks if (read_field(self.pm, d.get("bpm"), "bpm") or 0) > 0), None)
+        playing = next((d for d in table.decks if (read_field(self.pm, d.get("bpm"), "bpm", self._tempo_encoding) or 0) > 0), None)
         if len(loaded) < 2 or playing is None:
             return False
         play, bpm = playing["playhead"], playing["bpm"]
         path = playing.get("anlz_path") or loaded[0]["anlz_path"]
-        p_level, _, _ = self._deck_run(play, {"playhead": play.final, "bpm": bpm.final})
+        p_level, _, _ = self._deck_run(play, {"playhead": play.final}, bpm, self._tempo_encoding)
         if p_level < 0:
             return False
         ti = [d.get("track_info") for d in table.decks]
@@ -534,7 +674,8 @@ class Discovery:
         return None
 
 
-def mirrored_playheads(pm: ProcessMemory, pairs: Sequence[Tuple[Optional[Chain], Optional[Chain]]]) -> set[int]:
+def mirrored_playheads(pm: ProcessMemory, pairs: Sequence[Tuple[Optional[Chain], Optional[Chain]]],
+                       encoding: str = "f32") -> set[int]:
     """Four separate slots with one positive sample clock and tempo can be preview
     players advancing together even with the Performance decks empty."""
     by_reading: Dict[tuple, set[int]] = {}
@@ -542,7 +683,7 @@ def mirrored_playheads(pm: ProcessMemory, pairs: Sequence[Tuple[Optional[Chain],
         if play is None:
             continue
         pos = read_field(pm, play, "playhead")
-        tempo = read_field(pm, bpm, "bpm")
+        tempo = read_field(pm, bpm, "bpm", encoding)
         addr = play.resolve(pm)
         if addr is not None and pos and pos > 0 and tempo and plausible("bpm", tempo):
             by_reading.setdefault((pos, tempo), set()).add(addr)

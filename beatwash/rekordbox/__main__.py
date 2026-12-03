@@ -21,6 +21,7 @@ import time
 from contextlib import nullcontext
 from pathlib import Path
 
+from ..system import save_json
 from .chains import Chain
 from .probe import read_field
 from .reader import NOTICE, RekordboxReader
@@ -46,7 +47,7 @@ def diagnostics(reader: RekordboxReader, slots: int = 8) -> dict:
                 c = Chain(tuple(derefs), chain.final)
                 addr = c.resolve(pm)
                 try:
-                    v = read_field(pm, c, name)
+                    v = read_field(pm, c, name, t.tempo_encoding)
                 except Exception:
                     v = None
                 row.append({"slot": k, "chain": c.text(), "addr": hex(addr) if addr else None,
@@ -58,11 +59,11 @@ def diagnostics(reader: RekordboxReader, slots: int = 8) -> dict:
 
 def write_report(reader: RekordboxReader, path: Path) -> bool:
     try:
-        path.write_text(json.dumps({
+        save_json(path, {
             "status": reader.status(), "notes": reader.notes[-40:],
             "table": reader.table.to_json() if reader.table else None,
             "decks": [r.to_dict() for r in reader.readings()],
-            "diagnostics": diagnostics(reader)}, indent=2, default=str), encoding="utf-8")
+            "diagnostics": diagnostics(reader), "discovery": reader.discovery_report})
         return True
     except OSError:
         return False
@@ -122,10 +123,11 @@ def main(argv=None) -> int:
         clock = SimClock(time.monotonic())
         sim, tick = _sim_opener(clock)
         folder = Path(tempfile.mkdtemp(prefix="beatwash-rb-data-"))
-        reader = RekordboxReader(folder, enabled=True, opener=lambda: sim, now=clock.now, sleep=clock.sleep)
+        reader = RekordboxReader(folder, enabled=True, opener=lambda: sim, now=clock.now, sleep=clock.sleep,
+                                capture_discovery=True)
         advance = lambda dt: (time.sleep(dt), clock.sleep(dt))
     else:
-        reader = RekordboxReader(folder, enabled=True)
+        reader = RekordboxReader(folder, enabled=True, capture_discovery=True)
         advance = time.sleep
     if args.forget:
         reader.step()
@@ -154,9 +156,10 @@ def main(argv=None) -> int:
                 st = reader.status()
                 if recorder:
                     recorder.write(reader)
-                if st["state"] != last_state:
+                state = (st["state"], st["detail"])
+                if state != last_state:
                     print(f"[{st['state']}] {st['detail']}")
-                    last_state = st["state"]
+                    last_state = state
                 if time.monotonic() - last_print > 1.0 and st["state"] == "reading":
                     last_print = time.monotonic()
                     line = []
@@ -167,7 +170,7 @@ def main(argv=None) -> int:
                                     f"{'>' if r.playing else '|'} {r.seconds:6.1f}s bar {r.bar_beat:4.2f} "
                                     f"{r.phrase or '-':6} {r.title[:28]}")
                     print("   ".join(line) or "(no tracks loaded)")
-                if time.monotonic() - last_report > 10.0 and reader.table is not None:
+                if time.monotonic() - last_report > 10.0 and (reader.table or reader.discovery_report):
                     last_report = time.monotonic()
                     write_report(reader, report)    # kept current, so closing the window keeps it
                 advance(0.02)

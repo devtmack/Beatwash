@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from .chains import Chain
+from .probe import TEMPO_FORMATS
 
 DECK_FIELDS = ("bpm", "playhead", "anlz_path")
 OPTIONAL_FIELDS = ("track_info",)
@@ -38,6 +39,7 @@ class OffsetTable:
     confirmed: bool = False      # passed live cross-checks on this build
     deck_numbers_assumed: bool = False
     learned_at: float = 0.0
+    tempo_encoding: str = "f32"
 
     def master_chains(self) -> List[Chain]:
         """The master chain first, then the alternates, without repeats."""
@@ -59,7 +61,7 @@ class OffsetTable:
     def to_json(self) -> dict:
         return {
             "format": TABLE_FORMAT, "version": self.version, "build": self.build,
-            "sample_rate": self.sample_rate, "origin": self.origin, "confirmed": self.confirmed,
+            "sample_rate": self.sample_rate, "tempo_encoding": self.tempo_encoding, "origin": self.origin, "confirmed": self.confirmed,
             "deck_numbers_assumed": self.deck_numbers_assumed, "learned_at": self.learned_at,
             "master": self.master.text() if self.master else None,
             "master_alts": [c.text() for c in self.master_alts],
@@ -68,8 +70,12 @@ class OffsetTable:
 
     @staticmethod
     def from_json(d: dict) -> "OffsetTable":
+        encoding = d.get("tempo_encoding", "f32")
+        if not isinstance(encoding, str) or encoding not in TEMPO_FORMATS:
+            raise ValueError("unknown tempo encoding")
         return OffsetTable(
             version=d.get("version", ""), build=d.get("build", ""),
+            tempo_encoding=encoding,
             sample_rate=float(d.get("sample_rate", 44100.0)), origin=d.get("origin", "cache"),
             confirmed=bool(d.get("confirmed")), deck_numbers_assumed=bool(d.get("deck_numbers_assumed")),
             learned_at=float(d.get("learned_at", 0.0)),
