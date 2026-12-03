@@ -4,7 +4,7 @@ from __future__ import annotations
 import sys
 import time
 from dataclasses import dataclass, field
-from typing import Dict
+from typing import Dict, Optional
 
 
 def windows_fine_timer(enable: bool) -> None:
@@ -61,7 +61,7 @@ class Pacer:
         self._wait = wait or time.sleep
         self._spin = spin_s
         self._stopped = stopped
-        self._next = None
+        self._next: Optional[float] = None
 
     def reset(self) -> None:
         self._next = None
@@ -71,7 +71,7 @@ class Pacer:
         now = self._clock()
         if self._next is None:
             self._next = now
-        due = self._next
+        due: float = self._next
         # more than one whole period behind: drop the backlog, don't fire a burst of frames
         self._next = due + self.period if now - due < self.period else now + self.period
         while True:
