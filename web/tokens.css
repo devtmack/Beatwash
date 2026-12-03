@@ -1,182 +1,384 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* Beatwash design tokens and components.
-   Every value here is measured from audiodestrukt/freedj-3000's own touch skin
-   (crates/app/src/screen.rs palette and key drawing, and its App Store screenshots), and
-   its CDJ faceplate where noted (cdjface.rs). Values only: no freedj code is copied.
-   DESIGN.md says where each one comes from and when to use it.
-   Pages use ONLY these tokens and classes. Add to this file (and DESIGN.md) before
-   using anything new. */
+/* Beatwash design tokens and components: the QLC+ 5 look.
+   Every value here is read from QLC+ 5's own QML (qmlui/qml/*.qml and UISettings.qml) and
+   its icons, at 96 dpi, where QLC+ draws 1 mm as 3.7795 px. Values and unchanged icons
+   only: no QLC+ code is copied. QLC+ is Apache-2.0, (c) Massimo Callegari; Beatwash is not
+   part of or endorsed by it. DESIGN.md says where each value comes from and when to use it.
+   Pages use ONLY these tokens and classes. Add to this file (and DESIGN.md) before using
+   anything new. */
 
-/* Ubuntu is the face egui draws freedj in (Ubuntu Font Licence, fonts/UFL.txt). */
-@font-face{font-family:"Beatwash Ubuntu";src:url(fonts/ubuntu-300.woff2) format("woff2");font-weight:300;font-display:swap}
-@font-face{font-family:"Beatwash Ubuntu";src:url(fonts/ubuntu-400.woff2) format("woff2");font-weight:400;font-display:swap}
-@font-face{font-family:"Beatwash Ubuntu";src:url(fonts/ubuntu-500.woff2) format("woff2");font-weight:500;font-display:swap}
+/* Roboto Condensed, the face QLC+ 5 sets everywhere (SIL OFL 1.1, fonts/OFL.txt). */
+@font-face{font-family:"Beatwash Roboto Condensed";src:url(fonts/roboto-condensed-400.woff2) format("woff2");font-weight:300 500;font-display:swap}
+@font-face{font-family:"Beatwash Roboto Condensed";src:url(fonts/roboto-condensed-700.woff2) format("woff2");font-weight:600 800;font-display:swap}
 
 :root{
   color-scheme: dark;
-  /* surfaces */
-  --bw-body:    #2b2e33;   /* the unit's body around the screen (screen.rs FACE_BODY) */
-  --bw-screen:  #030406;   /* the LCD (screen.rs BG) */
-  --bw-bar:     #1a273d;   /* title bar on the screen (BAR) */
-  --bw-key:     #3a4658;   /* touch key face (KEY) */
-  --bw-key-lo:  #2a3340;   /* panel / secondary key / disabled key face (KEY_LO) */
-  --bw-key-hi:  #55647a;   /* key face while pressed (KEY_HI) */
-  --bw-select:  #d8dce2;   /* the selected one of a mode pair: light face, dark legend */
-  --bw-popup:   #1a1a1a;   /* modal (cdj3000.rs POPUP) */
-  --bw-popup-edge:#aaaaaa;
-  --bw-popup-text:#c8c8c8;
-  /* ink */
-  --bw-text:    #f6f7f8;   /* legends and values (TEXT) */
-  --bw-dim:     #9aa3ae;   /* captions, secondary text (DIM) */
-  --bw-faint:   #4a525c;   /* hairlines, bracket ticks, secondary key edge (FAINT) */
-  --bw-ink-on-select:#030406;
-  /* lamps: the only saturated colours. A lit key is filled solid with one of these. */
-  --bw-blue:    #2f7fe0;   /* on / selected / current view */
-  --bw-orange:  #f08a1e;   /* armed, speed, loop-style states, warnings */
-  --bw-red:     #e02a2a;   /* danger: blackout, kill, errors */
-  --bw-green:   #3cc850;   /* live / connected / active item stripe */
-  --bw-gold:    #f0b020;   /* the one "master" source */
-  /* the deck screen's waveform and markers (cdj3000.rs) */
-  --bw-wave-blue:#41a6f5;  --bw-wave-orange:#ff7300;  --bw-marker:#ff0000;  --bw-box:#c8c8c8;  --bw-tick:#a6a6a6;
-  /* hot cue colours, used for look and group swatches */
+  scrollbar-color: #555 #333;   /* CustomScrollBar: handle bgControl on bgMedium */
+
+  /* ---------------------------------------------------------------- QLC+ palette (UISettings) */
+  --bw-bg-stronger: #161616;
+  --bw-bg-strong:   #232323;
+  --bw-bg-medium:   #333333;    /* the Virtual Console page, frames, labels */
+  --bw-bg-control:  #555555;    /* text fields, combos, generic buttons */
+  --bw-bg-light:    #6f6f6f;    /* widget borders, icon buttons */
+  --bw-bg-lighter:  #8f8f8f;    /* split handles */
+  --bw-fg-main:     #ffffff;
+  --bw-fg-medium:   #888888;
+  --bw-fg-light:    #aaaaaa;
+  --bw-section:     #31456b;    /* sectionHeader */
+  --bw-section-div: #22304a;    /* sectionHeaderDiv */
+  --bw-highlight:   #0978ff;    /* checked, focused, selected row */
+  --bw-highlight-pressed: #044089;
+  --bw-hover:       #b6b6b6;
+  --bw-selection:   #ffff00;    /* "yellow": selected widget, VC page tab underline */
+  --bw-drop-area:   #9dff52;    /* activeDropArea */
+  --bw-border-dark: #111111;
+  --bw-icon-edge:   #1d1d1d;    /* IconButton border */
+  --bw-fixture-odd: #414b41;    /* Simple Desk channel strips */
+  --bw-fixture-even:#42444b;
+  /* toolbars */
+  --bw-tb-top:      #222222;    /* toolbarStartMain */
+  --bw-tb-top-sub:  #333333;    /* toolbarStartSub */
+  --bw-tb-end:      #111111;    /* toolbarEnd */
+  --bw-tb-hover-top:#444444;
+  --bw-tb-hover-end:#171717;
+  --bw-tb-sel:      #12b4ff;    /* toolbarSelectionMain: the current context's underline */
+  --bw-tb-sel-sub:  #ffff00;    /* toolbarSelectionSub */
+  /* Virtual Console widgets */
+  --bw-vc-face:     #444444;    /* VCButton face (lighter(1.3) at the top) */
+  --bw-vc-face-hi:  #585858;
+  --bw-vc-edge:     #6f6f6f;    /* frame, slider and label border */
+  --bw-vc-ring:     #a0a0a0;    /* VCButton inner border, inactive */
+  --bw-vc-on:       #00ff00;    /* VCButton inner border, active; beat indicator */
+  --bw-vc-flash:    #ff0000;    /* VCButton inner border when a flash overrides; StopAll */
+  --bw-vc-monitor:  #ffa500;    /* VCButton inner border while monitoring ("orange") */
+  --bw-frame-head-top:#666666; --bw-frame-head-end:#000000;   /* frame caption */
+  --bw-solo-head-top: #bc0a0a; --bw-solo-head-end: #370303;   /* solo frame caption */
+  --bw-solo-edge:   #ff0000;
+  /* QLCPlusFader */
+  --bw-fader-fill:  #38b0ff;
+  --bw-fader-sub:   #77dd73;    /* submaster */
+  --bw-fader-empty: #bdbebf;
+  --bw-fader-edge:  #5c5c5c;
+  /* the fader handle: grey with a black centre line, red when pressed; the grand master is red */
+  --bw-fader-handle:linear-gradient(#ccc,#555 45%,#000 50%,#555 55%,#888);
+  --bw-fader-handle-on:linear-gradient(#eee,#999 45%,#f00 50%,#999 55%,#ccc);
+  --bw-gm-handle:linear-gradient(#a81919,#db2020 45%,#000 50%,#db2020 55%,#a81919);
+  --bw-gm-handle-on:linear-gradient(#db2020,#f51c1c 45%,#fff 50%,#f51c1c 55%,#db2020);
+
+  /* ---------------------------------------------------------------- roles (what pages use) */
+  --bw-body:    var(--bw-bg-medium);     /* page background: the VC page */
+  --bw-screen:  var(--bw-bg-strong);     /* inset areas: lists, the deck, the stage */
+  --bw-bar:     var(--bw-section);       /* section headers */
+  --bw-key:     var(--bw-vc-face);       /* button face */
+  --bw-key-lo:  var(--bw-bg-control);    /* fields, generic buttons, quiet boxes */
+  --bw-key-hi:  var(--bw-bg-light);      /* pressed face */
+  --bw-select:  var(--bw-highlight);     /* selected row, fader fill */
+  --bw-popup:   var(--bw-bg-medium);
+  --bw-popup-edge:var(--bw-bg-light);
+  --bw-popup-text:var(--bw-fg-main);
+  --bw-text:    var(--bw-fg-main);
+  --bw-dim:     var(--bw-fg-light);
+  --bw-faint:   var(--bw-bg-light);      /* hairlines and widget edges */
+  --bw-ink-on-select:#000000;            /* text on a lime, yellow or orange fill */
+  /* state colours: QLC+ shows state on a widget's inner border, not by filling it */
+  --bw-blue:    var(--bw-highlight);     /* checked, selected, current */
+  --bw-orange:  var(--bw-vc-monitor);    /* armed, warnings, "drop in" */
+  --bw-red:     var(--bw-vc-flash);      /* danger: blackout, kill, errors, overlaps */
+  --bw-green:   var(--bw-vc-on);         /* on, live, connected, firing */
+  --bw-gold:    var(--bw-selection);     /* the master source only */
+  /* the deck's phrase timeline */
+  --bw-wave-blue:var(--bw-fader-fill); --bw-wave-orange:var(--bw-vc-monitor); --bw-marker:var(--bw-vc-flash);
+  --bw-box:var(--bw-fg-light); --bw-tick:var(--bw-fg-medium);
+  /* swatch colours for looks and groups (data, not chrome) */
   --bw-cue-pink:#c83c96; --bw-cue-red:#be2828; --bw-cue-orange:#d26e14; --bw-cue-yellow:#bea014;
   --bw-cue-green:#28963c; --bw-cue-aqua:#1e96aa; --bw-cue-blue:#285ac8; --bw-cue-purple:#823cbe;
 
-  /* type: Ubuntu Light for everything, as egui draws it */
-  --bw-font: "Beatwash Ubuntu", Ubuntu, "Segoe UI", system-ui, sans-serif;
-  --bw-fs-caption: 11px;   /* captions over controls, column heads (h x 0.018) */
-  --bw-fs-sub: 11px;       /* a key's second line, "- SUB" (h x 0.019) */
-  --bw-fs-body: 15px;      /* list rows, notes */
-  --bw-fs-key: 18px;       /* key legends (h x 0.032) */
-  --bw-fs-title: 24px;     /* track title, panel titles */
-  --bw-fs-value: 34px;     /* readouts: bar, key, % */
-  --bw-fs-big: 56px;       /* the one big readout: time to drop */
+  /* ---------------------------------------------------------------- sizes (UISettings x 3.7795) */
+  --bw-icon:        37.8px;     /* iconSizeDefault: toolbars, icon buttons, generic buttons */
+  --bw-icon-md:     30.24px;    /* iconSizeMedium: sub toolbars, check boxes */
+  --bw-row:         26.46px;    /* listItemHeight: rows, text fields, combos, frame headers */
+  --bw-item-md:     56.69px;    /* mediumItemHeight */
+  --bw-item-big:    94.49px;    /* bigItemHeight */
+  --bw-side:        189px;      /* sidePanelWidth */
+  --bw-vc-btn:      64.26px;    /* VCButton default size (17 mm) */
+  --bw-key-h:       var(--bw-vc-btn);
+  --bw-radius:      3px;        /* text fields, combos, spin boxes */
+  --bw-stripe:      2.65px;     /* MenuBarEntry checked underline */
 
-  /* spacing: 4 px grid; keys sit 4 px apart, as freedj's key rows */
-  --bw-1: 4px; --bw-2: 8px; --bw-3: 12px; --bw-4: 16px; --bw-6: 24px;
-  --bw-radius: 2px;        /* every key, pill and panel (screen.rs rect_filled(r, 2.0, ...)) */
-  --bw-key-h: 56px;        /* touch key height; 44 px minimum anywhere */
-  --bw-stripe: 5px;        /* active-item stripe (h x 0.008) */
+  /* ---------------------------------------------------------------- type */
+  --bw-font: "Beatwash Roboto Condensed", "Roboto Condensed", "Arial Narrow", Arial, sans-serif;
+  --bw-fs-body:    17px;        /* textSizeDefault */
+  --bw-fs-menu:    11.9px;      /* MenuBarEntry label (x 0.7), bold */
+  --bw-fs-caption: 13.23px;     /* VC frame, slider, label (3.5 mm) */
+  --bw-fs-sub:     10.2px;
+  --bw-fs-key:     10.2px;      /* VCButton caption (x 0.6) */
+  --bw-fs-title:   22px;
+  --bw-fs-value:   34px;        /* deck readouts */
+  --bw-fs-big:     56px;        /* the one big readout: time to drop */
+
+  /* ---------------------------------------------------------------- Font Awesome glyphs, as QLC+ 5 draws them
+     (Font Awesome Free 7, CC BY 4.0; icons/fa/NOTICE.txt) */
+  --bw-glyph-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 448 512'%3E%3Cpath fill='%23aaaaaa' d='M201.4 406.6c12.5 12.5 32.8 12.5 45.3 0l192-192c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0L224 338.7 54.6 169.4c-12.5-12.5-32.8-12.5-45.3 0s-12.5 32.8 0 45.3l192 192z'/%3E%3C/svg%3E");   /* combo arrow, #AAA */
+  --bw-glyph-check:   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 448 512'%3E%3Cpath fill='%2300ff00' d='M434.8 70.1c14.3 10.4 17.5 30.4 7.1 44.7l-256 352c-5.5 7.6-14 12.3-23.4 13.1s-18.5-2.7-25.1-9.3l-128-128c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l101.5 101.5 234-321.7c10.4-14.3 30.4-17.5 44.7-7.1z'/%3E%3C/svg%3E");   /* check box tick, lime */
+  --bw-glyph-caret:   url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 320 512'%3E%3Cpath fill='%23ffffff' d='M140.3 376.8c12.6 10.2 31.1 9.5 42.8-2.2l128-128c9.2-9.2 11.9-22.9 6.9-34.9S301.4 192 288.5 192l-256 0c-12.9 0-24.6 7.8-29.6 19.8S.7 237.5 9.9 246.6l128 128 2.4 2.2z'/%3E%3C/svg%3E");   /* section box caret, white */
+  --bw-glyph-stop:    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='%23ff0000' d='M188.6 .1c-17 0-33.3 6.7-45.3 18.7L19.2 143C7.2 155 .5 171.2 .5 188.2l0 135.6c0 17 6.7 33.3 18.7 45.3L143.4 493.2c12 12 28.3 18.7 45.3 18.7l135.6 0c17 0 33.3-6.7 45.3-18.7L493.6 369c12-12 18.7-28.3 18.7-45.3l0-135.6c0-17-6.7-33.3-18.7-45.3L369.5 18.8c-12-12-28.3-18.7-45.3-18.7L188.6 .1z'/%3E%3C/svg%3E");   /* stop all, red */
+
+  /* spacing: QLC+ lays widgets 1, 2, 3 and 5 px apart */
+  --bw-1: 2px; --bw-2: 5px; --bw-3: 8px; --bw-4: 12px; --bw-6: 18.9px;
 }
 
 /* ------------------------------------------------------------------ base */
-.bw{background:var(--bw-body);color:var(--bw-text);font:300 var(--bw-fs-body)/1.35 var(--bw-font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
-.bw-screen{background:var(--bw-screen);color:var(--bw-text)}
-.bw-titlebar{background:var(--bw-bar);color:var(--bw-text);font:300 22px/1 var(--bw-font);padding:14px 16px;text-transform:uppercase}
-.bw-caption{font:300 var(--bw-fs-caption)/1.2 var(--bw-font);color:var(--bw-dim);text-transform:uppercase;letter-spacing:.02em}
-/* caption with bracket ticks either side, over a group of keys (CUE / LOOP, CALL) */
-.bw-bracket{display:flex;align-items:flex-start;gap:8px;font:300 var(--bw-fs-caption)/1 var(--bw-font);color:var(--bw-dim);text-transform:uppercase}
-.bw-bracket::before,.bw-bracket::after{content:"";flex:1;height:5px;border:1px solid var(--bw-faint);border-bottom:0;margin-top:5px}
-.bw-bracket::before{border-right:0}.bw-bracket::after{border-left:0}
-:where(.bw) :focus-visible{outline:2px solid var(--bw-text);outline-offset:2px}
+.bw{background:var(--bw-body);color:var(--bw-text);font:400 var(--bw-fs-body)/1.25 var(--bw-font);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
+.bw-screen{background:var(--bw-body);color:var(--bw-text);box-shadow:inset 0 0 0 2px var(--bw-vc-edge)}
+/* page title: a section header (SectionBox, Simple Desk "Fixture List") */
+.bw-titlebar{display:flex;align-items:center;min-height:var(--bw-icon);margin:0;padding:0 var(--bw-3);background:var(--bw-section);border-bottom:1px solid var(--bw-section-div);color:var(--bw-text);font:400 var(--bw-fs-body)/1.1 var(--bw-font)}
+.bw-caption{font:400 var(--bw-fs-caption)/1.2 var(--bw-font);color:var(--bw-dim)}
+/* caption over a group of controls, with a hairline to the right */
+.bw-bracket{display:flex;align-items:center;gap:var(--bw-2);font:400 var(--bw-fs-caption)/1 var(--bw-font);color:var(--bw-dim)}
+.bw-bracket::after{content:"";flex:1;height:1px;background:var(--bw-faint)}
+:where(.bw) :focus-visible{outline:2px solid var(--bw-highlight);outline-offset:1px}
 
-/* ------------------------------------------------------------------ keys */
-/* A key: solid face, 2 px corners, white legend in Ubuntu Light caps. No borders, no
-   gradients, no shadows. Lit = the whole face fills with the lamp colour. */
-.bw-key{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--bw-key-h);min-width:44px;padding:0 var(--bw-3);
-  background:var(--bw-key);color:var(--bw-text);border:0;border-radius:var(--bw-radius);font:300 var(--bw-fs-key)/1.1 var(--bw-font);text-transform:uppercase;
-  cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;text-align:center;text-decoration:none}
-.bw-key small{font:300 var(--bw-fs-sub)/1 var(--bw-font)}
-.bw-key small::before{content:"\2013\00a0"}
-.bw-key:active,.bw-key.is-down{background:var(--bw-key-hi)}
-.bw-key.is-on,.bw-key[aria-pressed="true"],.bw-key[aria-current="page"],.bw-key[aria-checked="true"]{background:var(--bw-blue)}
-.bw-key.is-armed{background:var(--bw-orange)}
-.bw-key.is-danger{background:var(--bw-red)}
-.bw-key.is-live{background:var(--bw-green)}
-.bw-key.is-select{background:var(--bw-select);color:var(--bw-ink-on-select)}
+/* ------------------------------------------------------------------ main toolbar (MainView) */
+/* The top bar: #222 to #111, entries 5 px apart. An entry is a QLC+ icon over-height with a
+   bold label; hover and the current one get the #444 to #171717 gradient, the current one
+   a 2.65 px #12B4FF underline. */
+.bw-menubar{display:flex;align-items:stretch;gap:5px;min-height:var(--bw-icon);background:linear-gradient(var(--bw-tb-top),var(--bw-tb-end));color:var(--bw-text)}
+.bw-menu{position:relative;display:flex;align-items:center;gap:4px;height:var(--bw-icon);padding:0 4px 0 0;border:0;background:none;color:var(--bw-text);text-decoration:none;
+  font:700 var(--bw-fs-menu)/1 var(--bw-font);white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.bw-menu>img{width:calc(var(--bw-icon) - 4px);height:calc(var(--bw-icon) - 4px);flex:none}
+.bw-menu>span{position:relative;height:100%;display:flex;align-items:center}
+.bw-menu>span::after{content:"";position:absolute;left:0;right:0;bottom:2px;height:var(--bw-stripe);border-radius:1.32px}
+.bw-menu:hover,.bw-menu[aria-current="page"],.bw-menu.is-on{background:linear-gradient(var(--bw-tb-hover-top),var(--bw-tb-hover-end))}
+.bw-menu:active{background:linear-gradient(var(--bw-bg-light),var(--bw-bg-medium))}
+.bw-menu[aria-current="page"]>span::after,.bw-menu.is-on>span::after{background:var(--bw-tb-sel)}
+.bw-menu:disabled,.bw-menu.is-off{opacity:.3;cursor:not-allowed}
+/* The app bar every page shares: the main toolbar, sticky so Stop All is always in view.
+   .bw-brand is Beatwash's mark at the left, .bw-tabs the views as menu entries,
+   .bw-status the page's state in the middle (it takes the spare width), then the page's
+   own GenericButtons and .bw-stopall at the right end. Labels hide under 1240 px; under
+   820 px the status drops to its own line. */
+.bw-appbar{position:sticky;top:0;z-index:5;align-items:center;flex-wrap:wrap;column-gap:5px;row-gap:0;
+  padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+.bw-brand{display:grid;place-items:center;width:var(--bw-icon);height:var(--bw-icon);flex:none}
+.bw-brand>img{width:calc(var(--bw-icon) - 6px);height:calc(var(--bw-icon) - 6px)}
+.bw-tabs{display:flex;gap:5px;align-self:stretch;min-width:0}
+.bw-status{flex:1;min-width:0;margin:0;padding:0 var(--bw-2);display:flex;flex-wrap:wrap;gap:var(--bw-4);align-items:center;justify-content:flex-end;
+  font:400 var(--bw-fs-caption)/1.2 var(--bw-font);color:var(--bw-dim)}
+.bw-appbar>.bw-key.lo{min-height:calc(var(--bw-icon) - 6px);font-size:var(--bw-fs-caption)}
+/* Stop All: Font Awesome's octagon in red with the word on it, then a bold menu label.
+   44 px tall, not the bar's 37.8, so Kill stays easy to hit on a touch screen. Killed
+   (.on or .is-danger) it flashes red. */
+.bw-stopall{display:flex;align-items:center;gap:4px;height:44px;padding:0 6px 0 2px;border:0;background:none;color:var(--bw-text);cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.bw-stopall>b{display:grid;place-items:center;width:calc(var(--bw-icon) - 4px);height:calc(var(--bw-icon) - 4px);background:var(--bw-glyph-stop) center/contain no-repeat;
+  font:700 var(--bw-fs-key)/1 var(--bw-font);color:var(--bw-text)}
+.bw-stopall>small{font:700 var(--bw-fs-menu)/1 var(--bw-font)}
+.bw-stopall:hover{background:linear-gradient(var(--bw-tb-hover-top),var(--bw-tb-hover-end))}
+.bw-stopall:active{background:linear-gradient(var(--bw-bg-light),var(--bw-bg-medium))}
+.bw-stopall.on,.bw-stopall.is-danger{background:var(--bw-red)}
+.bw-stopall.on>b,.bw-stopall.is-danger>b{filter:brightness(0)}
+.bw-stopall.on,.bw-stopall.is-blink{animation:bw-stopall 1s steps(1) infinite}
+@keyframes bw-stopall{50%{background:linear-gradient(var(--bw-tb-hover-top),var(--bw-tb-hover-end))}}
+@media (prefers-reduced-motion:reduce){.bw-stopall.on,.bw-stopall.is-blink{animation:none}}
+@media (max-width:1240px){.bw-tabs .bw-menu>span{display:none}.bw-tabs .bw-menu{padding:0 2px}}
+@media (max-width:820px){.bw-appbar>.bw-status{order:3;flex-basis:100%;justify-content:flex-start;padding:2px var(--bw-2) 4px;background:var(--bw-tb-end)}}
+@media (max-width:600px){.bw-stopall>small{display:none}.bw-tabs{gap:0}}
+/* sub toolbar (Virtual Console, Simple Desk): #333 to #111, page tabs underlined yellow */
+.bw-toolbar{display:flex;align-items:center;gap:5px;min-height:var(--bw-icon-md);background:linear-gradient(var(--bw-tb-top-sub),var(--bw-tb-end));color:var(--bw-text)}
+.bw-toolbar .bw-menu{height:var(--bw-icon-md);font-size:var(--bw-fs-body)}
+.bw-toolbar .bw-menu[aria-current="page"]>span::after,.bw-toolbar .bw-menu.is-on>span::after{background:var(--bw-tb-sel-sub)}
+
+/* IconButton: #6F6F6F, 5 px corners, 2 px #1D1D1D edge; hover #B6B6B6, pressed #044089,
+   checked #0978FF; disabled under a black veil at 0.6 */
+.bw-iconbtn{position:relative;display:inline-grid;place-items:center;width:var(--bw-icon);height:var(--bw-icon);flex:none;padding:0;
+  background:var(--bw-bg-light);border:2px solid var(--bw-icon-edge);border-radius:5px;color:var(--bw-bg-strong);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.bw-iconbtn>img,.bw-iconbtn>svg{width:calc(100% - 12px);height:calc(100% - 12px)}
+.bw-iconbtn:hover{background:var(--bw-hover)}
+.bw-iconbtn:active{background:var(--bw-highlight-pressed)}
+.bw-iconbtn.is-on,.bw-iconbtn[aria-pressed="true"]{background:var(--bw-highlight)}
+.bw-iconbtn.flat{background:transparent;border-color:transparent}
+.bw-iconbtn:disabled::after{content:"";position:absolute;inset:-2px;border-radius:5px;background:#000;opacity:.6}
+
+/* ------------------------------------------------------------------ buttons (VCButton) */
+/* A Virtual Console button: #585858 to #444, 4 px corners; a 3 px inner border 1 px in,
+   #A0A0A0 at rest. State shows on that border: #00FF00 on, #FF0000 when a flash
+   overrides (danger), orange while monitoring (armed). Caption 10.2 px, centred, wrapping.
+   The optional action icon (flash, blackout, stop all) sits 20 px square top right. */
+.bw-key{--ring:var(--bw-vc-ring);position:relative;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:var(--bw-key-h);min-width:var(--bw-key-h);padding:4px 6px;
+  background:linear-gradient(var(--bw-vc-face-hi),var(--bw-vc-face)) border-box;border:1px solid transparent;border-radius:4px;box-shadow:inset 0 0 0 3.02px var(--ring);
+  color:var(--bw-text);font:400 var(--bw-fs-key)/.94 var(--bw-font);text-align:center;text-decoration:none;overflow-wrap:anywhere;
+  cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+.bw-key small{font:400 var(--bw-fs-sub)/1 var(--bw-font);color:var(--bw-dim)}
+.bw-key:active,.bw-key.is-down{--ring:var(--bw-vc-on)}
+.bw-key.is-on,.bw-key[aria-pressed="true"],.bw-key[aria-current="page"],.bw-key[aria-checked="true"],.bw-key.is-live{--ring:var(--bw-vc-on)}
+.bw-key.is-armed{--ring:var(--bw-vc-monitor)}
+.bw-key.is-danger{--ring:var(--bw-vc-flash)}
+.bw-key.is-select{background:var(--bw-highlight);--ring:var(--bw-highlight)}
+/* the body under the border goes black and fades out over 250 ms (QLC+'s blink when a
+   button is switched off); .is-blink repeats it while a state needs attention */
 .bw-key.is-blink{animation:bw-blink 1s steps(1) infinite}
-@keyframes bw-blink{50%{background:var(--bw-key)}}
-@media (prefers-reduced-motion:reduce){.bw-key.is-blink{animation:none}}
-.bw-key:disabled,.bw-key.is-off{background:var(--bw-key-lo);color:var(--bw-dim);cursor:not-allowed}
-/* secondary key (BACK, TAG TRACK): the dim face with a hairline edge */
-.bw-key.lo{background:var(--bw-key-lo);box-shadow:inset 0 0 0 1px var(--bw-faint);color:var(--bw-dim)}
-.bw-key.lo:active{background:var(--bw-key-hi);color:var(--bw-text)}
-.bw-key.small{--bw-key-h:44px;font-size:15px}
-/* KILL: the one key whose legend is coloured at rest (the faceplate's dim lamp, as
-   SLIP); engaged it fills red and blinks, like a flashing key on the unit */
-.bw-key.kill{background:var(--bw-key-lo);box-shadow:inset 0 0 0 1px var(--bw-faint);color:var(--bw-red);font-size:22px;letter-spacing:.04em}
-.bw-key.kill:active{background:var(--bw-key-hi)}
-.bw-key.kill.is-danger{background:var(--bw-red);box-shadow:none;color:var(--bw-text)}
-/* side key with an active stripe (LINK / FILE): green bar down the left edge */
-.bw-key.side{position:relative;justify-content:center}
-.bw-key.side.is-active::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--bw-stripe);background:var(--bw-green)}
+@keyframes bw-blink{50%{--ring:var(--bw-vc-ring);background:#000}}
+.bw-key.is-fade{animation:bw-fade 250ms linear}
+@keyframes bw-fade{from{background:#000 border-box}}
+@media (prefers-reduced-motion:reduce){.bw-key.is-blink,.bw-key.is-fade{animation:none}}
+.bw-key:disabled,.bw-key.is-off{background:linear-gradient(rgba(0,0,0,.6),rgba(0,0,0,.6)) border-box,linear-gradient(var(--bw-vc-face-hi),var(--bw-vc-face)) border-box;color:var(--bw-dim);cursor:not-allowed}
+/* action icons, as QLC+ draws on flash, blackout and stop-all buttons */
+.bw-key.act-flash,.bw-key.act-blackout,.bw-key.act-stop{padding-right:26px}
+.bw-key.act-flash::after,.bw-key.act-blackout::after,.bw-key.act-stop::after{content:"";position:absolute;right:3px;top:3px;width:20px;height:20px;background:center/contain no-repeat}
+.bw-key.act-flash::after{background-image:url(icons/qlc/flash.svg)}
+.bw-key.act-blackout::after{background-image:url(icons/qlc/blackout.svg)}
+.bw-key.act-stop::after{background-image:url(icons/qlc/stopall.svg)}
+/* GenericButton: the plain button of QLC+'s editors and dialogs (Back, Cancel, Save).
+   #555 with a 2 px #232323 edge, 17 px; hover #0978FF, pressed #044089 */
+.bw-key.lo{--ring:transparent;min-height:var(--bw-icon);min-width:0;padding:0 var(--bw-3);background:var(--bw-bg-control);border:2px solid var(--bw-bg-strong);border-radius:0;box-shadow:none;
+  font:400 var(--bw-fs-body)/1.1 var(--bw-font);color:var(--bw-text);overflow-wrap:normal}
+.bw-key.lo:hover{background:var(--bw-highlight)}
+.bw-key.lo:active{background:var(--bw-highlight-pressed)}
+.bw-key.lo.is-on,.bw-key.lo[aria-pressed="true"],.bw-key.lo[aria-checked="true"],.bw-key.lo[aria-current="page"]{background:var(--bw-highlight)}
+.bw-key.lo:disabled{background:var(--bw-bg-control);opacity:.3}
+.bw-key.small{--bw-key-h:var(--bw-icon)}
+/* KILL: QLC+'s Stop All. A VC button with the stop-all icon; engaged, its border goes red
+   and the body blinks */
+.bw-key.kill{padding-right:26px;font-size:var(--bw-fs-body);font-weight:700}
+.bw-key.kill::after{content:"";position:absolute;right:3px;top:3px;width:20px;height:20px;background:url(icons/qlc/stopall.svg) center/contain no-repeat}
+.bw-key.kill.is-danger{--ring:var(--bw-vc-flash)}
+/* side key (a source picker): a lime stripe down the left edge when active */
+.bw-key.side{justify-content:center}
+.bw-key.side.is-active::before{content:"";position:absolute;left:3px;top:3px;bottom:3px;width:4px;background:var(--bw-vc-on)}
 .bw-keys{display:grid;gap:var(--bw-1)}
 
-/* pad: a key with its colour bar along the bottom and its name top-left (hot cue pads) */
-.bw-pad{position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;min-height:64px;padding:8px 10px 0;
-  background:var(--bw-key);color:var(--bw-text);border:0;border-radius:var(--bw-radius);font:300 16px/1.1 var(--bw-font);text-transform:uppercase;text-align:left;cursor:pointer;
-  touch-action:manipulation;-webkit-user-select:none;user-select:none}
-.bw-pad .bar{display:flex;height:5px;margin:8px 0 10px}
+/* pad: a VC button with its colours as a bar along the bottom (looks, groups) */
+.bw-pad{--ring:var(--bw-vc-ring);position:relative;display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;min-height:var(--bw-vc-btn);padding:7px 7px 0;
+  background:linear-gradient(var(--bw-vc-face-hi),var(--bw-vc-face)) border-box;border:1px solid transparent;border-radius:4px;box-shadow:inset 0 0 0 3.02px var(--ring);
+  color:var(--bw-text);font:400 var(--bw-fs-caption)/1 var(--bw-font);text-align:left;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.bw-pad .bar{display:flex;height:5px;margin:6px 0 8px}
 .bw-pad .bar i{flex:1}
-.bw-pad:active{background:var(--bw-key-hi)}
-.bw-pad.is-on,.bw-pad[aria-pressed="true"]{background:var(--bw-blue)}
+.bw-pad:active{--ring:var(--bw-vc-on)}
+.bw-pad.is-on,.bw-pad[aria-pressed="true"]{--ring:var(--bw-vc-on)}
 
-/* pill: small solid tag (MT, +-16) */
-.bw-pill{display:inline-block;padding:3px 8px;border-radius:var(--bw-radius);font:300 14px/1.1 var(--bw-font);color:var(--bw-text);background:var(--bw-key);text-transform:uppercase}
-.bw-pill.red{background:var(--bw-red)} .bw-pill.orange{background:var(--bw-orange)} .bw-pill.blue{background:var(--bw-blue)} .bw-pill.green{background:var(--bw-green)}
-/* outlined tag on the screen (A.CUE) */
-.bw-tag{display:inline-block;padding:4px 10px;border:1px solid var(--bw-text);border-radius:var(--bw-radius);font:300 14px/1 var(--bw-font);color:var(--bw-text);text-transform:uppercase}
+/* pill: QLC+'s count badge (#0978FF, 1 px white edge, 3 px corners) */
+.bw-pill{display:inline-block;padding:1px 5px;border:1px solid var(--bw-text);border-radius:3px;font:400 var(--bw-fs-caption)/1.1 var(--bw-font);color:var(--bw-text);background:var(--bw-highlight)}
+.bw-pill.red{background:var(--bw-red)} .bw-pill.blue{background:var(--bw-highlight)}
+.bw-pill.orange{background:var(--bw-orange);color:var(--bw-ink-on-select)} .bw-pill.green{background:var(--bw-green);color:var(--bw-ink-on-select)}
+/* outlined tag (DMXPercentageButton's white edge) */
+.bw-tag{display:inline-block;padding:2px 6px;border:2px solid var(--bw-text);border-radius:5px;font:700 var(--bw-fs-caption)/1 var(--bw-font);color:var(--bw-text)}
 .bw-tag.red{border-color:var(--bw-red);color:var(--bw-red)} .bw-tag.orange{border-color:var(--bw-orange);color:var(--bw-orange)}
 
-/* ------------------------------------------------------------------ readouts (on the screen) */
+/* ------------------------------------------------------------------ readouts */
 .bw-readout{display:grid;gap:2px}
-.bw-readout>small{font:300 13px/1 var(--bw-font);color:var(--bw-text);text-transform:uppercase}
+.bw-readout>small{font:400 var(--bw-fs-caption)/1 var(--bw-font);color:var(--bw-dim)}
 .bw-readout>small.warn{color:var(--bw-orange)}
-.bw-readout>b{font:300 var(--bw-fs-value)/1 var(--bw-font);white-space:nowrap}
+.bw-readout>b{font:400 var(--bw-fs-value)/1 var(--bw-font);white-space:nowrap}
 .bw-readout>b sub,.bw-readout>b .dec{font-size:.55em;vertical-align:baseline}
 .bw-readout.big>b{font-size:var(--bw-fs-big)}
-/* readout in a panel (BPM): KEY_LO face, caption bottom-right */
-.bw-readout.panel{background:var(--bw-key-lo);border-radius:var(--bw-radius);padding:10px 12px 6px}
-.bw-readout.panel>small{order:2;justify-self:end;font-size:var(--bw-fs-caption)}
+/* readout in a box: a VC label (#333, 2 px #6F6F6F edge) */
+.bw-readout.panel{background:var(--bw-bg-medium);box-shadow:inset 0 0 0 2px var(--bw-vc-edge);padding:6px 8px 4px}
+.bw-readout.panel>small{order:2;justify-self:end}
+/* VC label */
+.bw-vlabel{display:flex;align-items:center;justify-content:center;min-height:30.24px;padding:0 4px;background:var(--bw-bg-medium);box-shadow:inset 0 0 0 2px var(--bw-vc-edge);
+  font:400 var(--bw-fs-caption)/1.1 var(--bw-font);color:var(--bw-text);text-align:center}
 
-/* ------------------------------------------------------------------ panels, lists, tables */
-.bw-panel{background:var(--bw-key-lo);border-radius:var(--bw-radius);padding:var(--bw-3) var(--bw-4)}
-.bw-panel>h3{margin:0 0 var(--bw-2);font:300 var(--bw-fs-caption)/1 var(--bw-font);color:var(--bw-blue);text-transform:uppercase}
+/* ------------------------------------------------------------------ frames, panels, sections */
+/* VC frame: #333, 2 px #6F6F6F edge, 13.23 px. Its header is 1 px in: the caption on a
+   #666 to #000 gradient. A solo frame (one of its buttons at a time) has a red edge and a
+   #BC0A0A to #370303 header. */
+.bw-frame{position:relative;min-width:0;background:var(--bw-bg-medium);box-shadow:inset 0 0 0 2px var(--bw-vc-edge);padding:calc(var(--bw-row) + 4px) 5px 5px;font-size:var(--bw-fs-caption)}
+.bw-frame>.bw-frame-head,.bw-panel>h3{position:absolute;left:1px;top:1px;right:1px;height:calc(var(--bw-row) - 2px);display:flex;align-items:center;gap:1px;margin:0;padding:0 4px 0 2px;
+  background:linear-gradient(var(--bw-frame-head-top),var(--bw-frame-head-end));color:var(--bw-text);font:400 var(--bw-fs-caption)/1 var(--bw-font);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bw-frame.solo{box-shadow:inset 0 0 0 2px var(--bw-solo-edge)}
+.bw-frame.solo>.bw-frame-head{background:linear-gradient(var(--bw-solo-head-top),var(--bw-solo-head-end))}
+.bw-panel{position:relative;min-width:0;background:var(--bw-bg-medium);box-shadow:inset 0 0 0 2px var(--bw-vc-edge);padding:calc(var(--bw-row) + 6px) var(--bw-3) var(--bw-3)}
+/* section header (SectionBox, "Fixture List"): #31456B with a #22304A rule */
+.bw-section{display:flex;align-items:center;gap:var(--bw-2);min-height:var(--bw-row);margin:0;padding:0 var(--bw-2);background:var(--bw-section);border-bottom:1px solid var(--bw-section-div);
+  color:var(--bw-text);font:400 var(--bw-fs-body)/1.1 var(--bw-font)}
+/* list rows: 26.46 px, 17 px; the selected row fills #0978FF */
 .bw-list{list-style:none;margin:0;padding:0;background:var(--bw-screen)}
-.bw-list>li,.bw-list>button{display:flex;align-items:center;gap:var(--bw-3);width:100%;min-height:44px;padding:0 var(--bw-4);background:none;border:0;color:var(--bw-text);font:300 18px/1.2 var(--bw-font);text-align:left;cursor:pointer}
-.bw-list>li.is-sel,.bw-list>[aria-selected="true"]{background:var(--bw-text);color:var(--bw-ink-on-select)}
-.bw-table{width:100%;border-collapse:collapse;background:var(--bw-screen);font:300 16px/1.2 var(--bw-font)}
-.bw-table th{font:300 var(--bw-fs-caption)/1 var(--bw-font);color:var(--bw-dim);text-transform:uppercase;text-align:left;padding:10px 12px;border-bottom:1px solid var(--bw-faint)}
-.bw-table td{padding:8px 12px;border-bottom:1px solid #15191f;white-space:nowrap}
-.bw-table tr.is-sel td{background:var(--bw-text);color:var(--bw-ink-on-select)}
+.bw-list>li,.bw-list>button{display:flex;align-items:center;gap:var(--bw-2);width:100%;min-height:var(--bw-row);padding:0 var(--bw-2);background:none;border:0;color:var(--bw-text);font:400 var(--bw-fs-body)/1.2 var(--bw-font);text-align:left;cursor:pointer}
+.bw-list>li.is-sel,.bw-list>[aria-selected="true"]{background:var(--bw-highlight);color:var(--bw-text)}
+.bw-table{width:100%;border-collapse:collapse;background:var(--bw-screen);font:400 var(--bw-fs-body)/1.2 var(--bw-font)}
+.bw-table th{height:var(--bw-row);font:400 var(--bw-fs-caption)/1 var(--bw-font);color:var(--bw-text);text-align:left;padding:0 var(--bw-2);background:var(--bw-section);border-bottom:1px solid var(--bw-section-div)}
+.bw-table td{height:var(--bw-row);padding:2px var(--bw-2);border-bottom:1px solid var(--bw-bg-medium);white-space:nowrap}
+.bw-table tr.is-sel td{background:var(--bw-highlight)}
 .bw-table tr.is-bad td{color:var(--bw-red)}
 
 /* ------------------------------------------------------------------ inputs */
-.bw-input,.bw-select{min-height:44px;padding:0 12px;background:var(--bw-key-lo);color:var(--bw-text);border:0;border-radius:var(--bw-radius);box-shadow:inset 0 0 0 1px var(--bw-faint);font:300 16px/1 var(--bw-font)}
-.bw-input:focus,.bw-select:focus{outline:none;box-shadow:inset 0 0 0 2px var(--bw-blue)}
-.bw-input::placeholder{color:var(--bw-dim)}
-/* fader: a dark slot and a light cap with a centre line (the tempo fader, lying down) */
-.bw-fader{-webkit-appearance:none;appearance:none;width:100%;height:44px;background:transparent;cursor:pointer}
-.bw-fader::-webkit-slider-runnable-track{height:8px;background:var(--bw-screen);border-radius:var(--bw-radius);box-shadow:inset 0 0 0 1px var(--bw-faint)}
-.bw-fader::-moz-range-track{height:8px;background:var(--bw-screen);border-radius:var(--bw-radius);box-shadow:inset 0 0 0 1px var(--bw-faint)}
-.bw-fader::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:40px;margin-top:-16px;border:0;border-radius:var(--bw-radius);background:linear-gradient(90deg,transparent 10px,var(--bw-key) 10px 12px,transparent 12px),var(--bw-select)}
-.bw-fader::-moz-range-thumb{width:22px;height:40px;border:0;border-radius:var(--bw-radius);background:linear-gradient(90deg,transparent 10px,var(--bw-key) 10px 12px,transparent 12px),var(--bw-select)}
-/* meter / progress: a 3 px line, filled in blue (the stems download bar) */
-.bw-meter{height:4px;background:var(--bw-faint);border-radius:1px;overflow:hidden}
-.bw-meter>i{display:block;height:100%;background:var(--bw-blue)}
+/* CustomTextEdit and CustomComboBox: #555, 3 px corners, 1 px #232323 edge (focus #0978FF),
+   17 px; the combo's arrow is Font Awesome's chevron-down in #AAA */
+.bw-input,.bw-select,:where(.bw input:not([type]),.bw input[type=text],.bw input[type=number],.bw input[type=search],.bw input[type=email],.bw input[type=url],.bw input[type=password],.bw textarea),:where(.bw select){min-height:var(--bw-row);padding:0 6px;background:var(--bw-bg-control);color:var(--bw-text);border:1px solid var(--bw-bg-strong);border-radius:var(--bw-radius);box-shadow:none;font:400 var(--bw-fs-body)/1 var(--bw-font)}
+.bw-input:focus,.bw-select:focus,:where(.bw input:not([type]),.bw input[type=text],.bw input[type=number],.bw input[type=search],.bw input[type=email],.bw input[type=url],.bw input[type=password],.bw textarea):focus,:where(.bw select):focus{outline:none;border-color:var(--bw-highlight)}
+.bw-input::placeholder,:where(.bw input:not([type]),.bw input[type=text],.bw input[type=number],.bw input[type=search],.bw input[type=email],.bw input[type=url],.bw input[type=password],.bw textarea)::placeholder{color:var(--bw-fg-medium)}
+.bw-select,:where(.bw select){-webkit-appearance:none;appearance:none;padding-right:24px;cursor:pointer;
+  background:var(--bw-bg-control) var(--bw-glyph-chevron) right 6px center/11.9px 13.6px no-repeat}
+.bw-select:hover,:where(.bw select):hover{background-color:var(--bw-bg-light)}
+/* CustomCheckBox: #555, 5 px corners, 2 px #232323 edge, a lime check when ticked */
+.bw-check,:where(.bw input[type=checkbox]){-webkit-appearance:none;appearance:none;flex:none;width:var(--bw-icon-md);height:var(--bw-icon-md);margin:0;background:var(--bw-bg-control) center/62% no-repeat;border:2px solid var(--bw-bg-strong);border-radius:5px;cursor:pointer}
+.bw-check:hover,:where(.bw input[type=checkbox]):hover{background-color:var(--bw-bg-light)}
+.bw-check:focus-visible,:where(.bw input[type=checkbox]):focus-visible{outline:none;border-color:var(--bw-highlight)}
+.bw-check:checked,:where(.bw input[type=checkbox]):checked{background-image:var(--bw-glyph-check)}
+.bw-check:disabled,:where(.bw input[type=checkbox]):disabled{opacity:.3;cursor:not-allowed}
+
+/* fader, lying down: CustomSlider. A 4 px #6F6F6F track filled #0978FF to the value and a
+   21 px white handle with corners 1/5 of its size. widgets.js keeps --p (the fill) current. */
+.bw-fader,:where(.bw input[type=range]){--p:0%;-webkit-appearance:none;appearance:none;width:100%;height:var(--bw-icon);margin:0;background:transparent;cursor:pointer}
+.bw-fader::-webkit-slider-runnable-track,:where(.bw input[type=range])::-webkit-slider-runnable-track{height:4px;border-radius:2px;background:linear-gradient(90deg,var(--bw-highlight) var(--p),var(--bw-bg-light) var(--p))}
+.bw-fader::-moz-range-track,:where(.bw input[type=range])::-moz-range-track{height:4px;border-radius:2px;background:var(--bw-bg-light)}
+.bw-fader::-moz-range-progress,:where(.bw input[type=range])::-moz-range-progress{height:4px;border-radius:2px;background:var(--bw-highlight)}
+.bw-fader::-webkit-slider-thumb,:where(.bw input[type=range])::-webkit-slider-thumb{-webkit-appearance:none;width:21px;height:21px;margin-top:-8.5px;border:0;border-radius:4.2px;background:var(--bw-text)}
+.bw-fader::-moz-range-thumb,:where(.bw input[type=range])::-moz-range-thumb{width:21px;height:21px;border:0;border-radius:4.2px;background:var(--bw-text)}
+.bw-fader:disabled,:where(.bw input[type=range]):disabled{opacity:.3}
+/* fader, standing up: QLCPlusFader in a VC slider. A 5 px #38B0FF track whose unused top
+   is #BDBEBF, and the 37.8 px handle: grey with a black centre line (red for the grand
+   master); pressed, the centre goes red (white for the grand master). */
+.bw-fader.v{writing-mode:vertical-lr;direction:rtl;width:var(--bw-icon);height:auto;min-height:113px}
+.bw-fader.v::-webkit-slider-runnable-track{width:5px;height:100%;border-radius:2px;background:linear-gradient(0deg,var(--bw-fader-fill) var(--p),var(--bw-fader-empty) var(--p))}
+.bw-fader.v::-moz-range-track{width:5px;height:100%;border-radius:2px;background:var(--bw-fader-empty)}
+.bw-fader.v::-moz-range-progress{width:5px;border-radius:2px;background:var(--bw-fader-fill)}
+.bw-fader.v::-webkit-slider-thumb{width:37.8px;height:28.35px;margin:0 0 0 -16.4px;border:1px solid var(--bw-fader-edge);border-radius:4px;
+  background:var(--bw-fader-handle)}
+.bw-fader.v::-moz-range-thumb{width:35.8px;height:26.35px;border:1px solid var(--bw-fader-edge);border-radius:4px;background:var(--bw-fader-handle)}
+.bw-fader.v:active::-webkit-slider-thumb{background:var(--bw-fader-handle-on)}
+.bw-fader.v:active::-moz-range-thumb{background:var(--bw-fader-handle-on)}
+.bw-fader.v.gm::-webkit-slider-thumb{background:var(--bw-gm-handle)}
+.bw-fader.v.gm::-moz-range-thumb{background:var(--bw-gm-handle)}
+.bw-fader.v.gm:active::-webkit-slider-thumb{background:var(--bw-gm-handle-on)}
+.bw-fader.v.gm:active::-moz-range-thumb{background:var(--bw-gm-handle-on)}
+/* VC slider: #444, 2 px #6F6F6F edge, 2 px corners; value on top, fader, caption below */
+.bw-vslider{display:grid;grid-template-rows:auto minmax(0,1fr) auto;justify-items:center;gap:2px;min-width:56.69px;min-height:151.18px;padding:3px 2px;background:var(--bw-vc-face);border-radius:2px;
+  box-shadow:inset 0 0 0 2px var(--bw-vc-edge);font:400 var(--bw-fs-caption)/15.5px var(--bw-font);color:var(--bw-text);text-align:center}
+.bw-vslider>.bw-fader.v{height:100%}
+/* meter / progress: CustomSlider's track, no handle */
+.bw-meter{height:4px;background:var(--bw-bg-light);border-radius:2px;overflow:hidden}
+.bw-meter>i{display:block;height:100%;background:var(--bw-highlight)}
 .bw-meter.orange>i{background:var(--bw-orange)} .bw-meter.red>i{background:var(--bw-red)} .bw-meter.green>i{background:var(--bw-green)}
 
 /* ------------------------------------------------------------------ "More" / "Advanced" disclosure
-   Settings a DJ rarely touches sit closed behind one of these. */
-.bw-more>summary{display:flex;align-items:center;gap:var(--bw-2);min-height:44px;cursor:pointer;list-style:none;
-  font:300 var(--bw-fs-body)/1.2 var(--bw-font);color:var(--bw-text);text-transform:uppercase;letter-spacing:.02em}
+   SectionBox: a #31456B header row with a caret; settings a DJ rarely touches sit closed. */
+.bw-more>summary{display:flex;align-items:center;gap:var(--bw-2);min-height:var(--bw-icon);padding:0 var(--bw-2);cursor:pointer;list-style:none;
+  background:var(--bw-section);border-bottom:1px solid var(--bw-section-div);font:400 var(--bw-fs-body)/1.2 var(--bw-font);color:var(--bw-text)}
+.bw-more>summary:hover{background:var(--bw-highlight)}
 .bw-more>summary::-webkit-details-marker{display:none}
-.bw-more>summary::before{content:"\25B8";color:var(--bw-blue)}
-.bw-more[open]>summary::before{content:"\25BE"}
-.bw-more>summary:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--bw-blue);border-radius:var(--bw-radius)}
+.bw-more>summary::before{content:"";flex:none;width:12px;height:16px;transform:rotate(-90deg);transition:transform .1s;
+  background:var(--bw-glyph-caret) center/contain no-repeat}
+.bw-more[open]>summary::before{transform:none}
+.bw-more>summary:focus-visible{outline:none;box-shadow:inset 0 0 0 2px var(--bw-highlight)}
 .bw-more>*+*{margin-top:var(--bw-2)}
 
 /* ------------------------------------------------------------------ banners and modals */
-.bw-banner{display:grid;gap:2px;padding:10px 14px 10px 18px;background:var(--bw-key-lo);border-radius:var(--bw-radius);position:relative;font:300 15px/1.35 var(--bw-font)}
-.bw-banner::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--bw-stripe);background:var(--bw-orange)}
-.bw-banner.red::before{background:var(--bw-red)} .bw-banner.green::before{background:var(--bw-green)}
-.bw-banner b{font-weight:400}
+/* banner: a VC label whose edge carries the state (orange by default, red, lime) */
+.bw-banner{--edge:var(--bw-orange);display:grid;gap:2px;padding:6px 10px;background:var(--bw-bg-strong);box-shadow:inset 0 0 0 2px var(--edge);font:400 var(--bw-fs-body)/1.3 var(--bw-font)}
+.bw-banner.red{--edge:var(--bw-red)} .bw-banner.green{--edge:var(--bw-green)} .bw-banner.blue{--edge:var(--bw-highlight)}
+.bw-banner b{font-weight:700}
 .bw-banner span{color:var(--bw-dim)}
-.bw-modal{background:var(--bw-popup);border:1px solid var(--bw-popup-edge);border-radius:var(--bw-radius);color:var(--bw-popup-text);padding:var(--bw-4);display:grid;gap:var(--bw-3);max-width:520px}
-.bw-modal h3{margin:0;font:300 20px/1.2 var(--bw-font);color:var(--bw-text)}
+/* modal: CustomPopupDialog, a #31456B title row over #333 */
+.bw-modal{background:var(--bw-bg-medium);border:1px solid var(--bw-bg-light);color:var(--bw-text);padding:0 var(--bw-3) var(--bw-3);display:grid;gap:var(--bw-3);max-width:520px}
+.bw-modal h3{margin:0 calc(-1*var(--bw-3));padding:0 var(--bw-3);min-height:var(--bw-icon);display:flex;align-items:center;background:var(--bw-section);border-bottom:1px solid var(--bw-section-div);font:400 var(--bw-fs-body)/1.2 var(--bw-font)}
 
 /* ------------------------------------------------------------------ fixtures (stage) */
-.bw-fixture{display:grid;justify-items:center;gap:4px;font:300 var(--bw-fs-caption)/1.2 var(--bw-font);color:var(--bw-dim);text-transform:uppercase}
-.bw-fixture .lamp{width:44px;height:44px;border-radius:50%;background:var(--bw-screen);box-shadow:inset 0 0 0 1px var(--bw-faint)}
-.bw-fixture.bar .lamp{width:100%;min-width:88px;height:14px;border-radius:var(--bw-radius)}
-.bw-fixture b{font-weight:300;color:var(--bw-text)}
+.bw-fixture{display:grid;justify-items:center;gap:4px;font:400 var(--bw-fs-caption)/1.2 var(--bw-font);color:var(--bw-dim)}
+.bw-fixture .lamp{width:44px;height:44px;border-radius:50%;background:var(--bw-bg-stronger);box-shadow:inset 0 0 0 1px var(--bw-faint)}
+.bw-fixture.bar .lamp{width:100%;min-width:88px;height:14px;border-radius:2px}
+.bw-fixture b{font-weight:400;color:var(--bw-text)}
+/* Simple Desk channel strip colours */
+.bw-strip{background:var(--bw-fixture-odd);border:1px solid var(--bw-border-dark)}
+.bw-strip.even{background:var(--bw-fixture-even)}
+.bw-strip.is-override{background:var(--bw-vc-flash)}

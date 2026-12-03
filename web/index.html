@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#2b2e33">
+<meta name="theme-color" content="#222222">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,7 +12,8 @@
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/web/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/web/apple-touch-icon.png">
-<link rel="preload" href="/web/fonts/ubuntu-300.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/web/fonts/roboto-condensed-400.woff2" as="font" type="font/woff2" crossorigin>
+<script src="/web/widgets.js"></script>
 <link rel="stylesheet" href="/web/tokens.css">
 <link rel="stylesheet" href="/web/style.css">
 <link rel="stylesheet" href="/web/editor.css">
@@ -20,16 +21,22 @@
 <link rel="stylesheet" href="/web/setup.css">
 <script type="importmap">{"imports": {"three": "/web/vendor/three/three.module.min.js", "three/addons/": "/web/vendor/three/addons/"}}</script>
 </head>
-<body>
-<header class="top">
-  <div class="brand"><img src="/web/icon.svg" alt="" width="28" height="28"><span>Beatwash</span></div>
-  <div class="status" id="status"></div>
-  <nav class="tabs" aria-label="Views">
-    <a href="#live" data-view="live">Live</a>
-    <a href="#stage" data-view="stage">Stage</a>
-    <a href="#patch" data-view="patch">Patch</a>
-    <a href="#effects" data-view="effects">Effects</a>
+<body class="bw">
+<header class="top bw-menubar bw-appbar">
+  <span class="bw-brand"><img src="/web/icon.svg" alt="Beatwash" width="34" height="34"></span>
+  <nav class="tabs bw-tabs" aria-label="Views">
+    <a class="bw-menu" href="#live" data-view="live"><img src="/web/icons/qlc/virtualconsole.svg" alt=""><span>Live</span></a>
+    <a class="bw-menu" href="#stage" data-view="stage"><img src="/web/icons/qlc/3dview.svg" alt=""><span>Stage</span></a>
+    <a class="bw-menu" href="#patch" data-view="patch"><img src="/web/icons/qlc/editor.svg" alt=""><span>Patch</span></a>
+    <a class="bw-menu" href="#effects" data-view="effects"><img src="/web/icons/qlc/functions.svg" alt=""><span>Effects</span></a>
+    <a class="bw-menu" href="/cues"><img src="/web/icons/qlc/cuelist.svg" alt=""><span>Cues</span></a>
+    <a class="bw-menu" href="/outputs"><img src="/web/icons/qlc/inputoutput.svg" alt=""><span>Outputs</span></a>
   </nav>
+  <div class="bw-status" id="status"></div>
+  <div class="killbar" id="killbar">
+    <p id="killnote">Output live <kbd>Esc</kbd> kills</p>
+    <button class="bw-stopall" id="kill" aria-pressed="false"><b>Kill</b><small>All output</small></button>
+  </div>
 </header>
 
 <main id="v-live">
@@ -87,45 +94,48 @@
       <div class="next row" style="justify-content:space-between"><span id="next"></span><button class="btn small" id="newscene">Next scene</button></div>
     </section>
 
-    <section class="panel" aria-label="Direction">
+    <section class="panel vc" aria-label="Direction">
       <div class="ph"><h2>Direction</h2><span>Limits the engine works inside</span></div>
       <div class="ctl">
-        <div class="crow"><small>Look</small><div class="looks" id="looks"></div></div>
-        <div class="crow"><small>Energy</small><div class="seg" id="energy"></div></div>
-        <div class="crow"><small>Speed</small><div class="seg seg3" id="speed"></div></div>
-        <div class="crow"><small>Tempo</small><div class="seg seg3" id="tempo"><button id="tap" title="Tap along with the beat to set the tempo the lights follow">Tap</button><button id="tapclear" title="Follow the music's tempo again">Follow music</button></div></div>
-        <div class="crow"><div class="fader"><label for="master" class="note">Master</label><input id="master" type="range" min="0" max="100" value="100"><span id="mval">100</span></div></div>
-        <div class="crow"><small>Override</small>
+        <div class="bw-frame solo crow c-looks"><small class="bw-frame-head">Look</small><div class="looks" id="looks"></div></div>
+        <div class="bw-frame solo crow c-energy"><small class="bw-frame-head">Energy</small><div class="seg" id="energy"></div></div>
+        <div class="bw-frame solo crow c-speed"><small class="bw-frame-head">Speed</small><div class="seg seg3" id="speed"></div></div>
+        <div class="bw-frame crow c-tempo"><small class="bw-frame-head">Tempo</small><div class="seg seg2" id="tempo"><button id="tap" class="act-flash" title="Tap along with the beat to set the tempo the lights follow">Tap</button><button id="tapclear" title="Follow the music's tempo again">Follow music</button></div></div>
+        <div class="bw-frame crow c-levels"><small class="bw-frame-head">Levels</small>
+          <div class="bw-vslider"><span id="mval">100</span><input id="master" class="bw-fader v gm" type="range" min="0" max="100" value="100"><label for="master">Master</label></div>
+        </div>
+        <div class="bw-frame crow c-over"><small class="bw-frame-head">Override</small>
           <div class="acts">
             <button class="act" id="hold" aria-pressed="false">Hold look</button>
-            <button class="act" id="flash" aria-pressed="false">Flash<small> hold</small></button>
-            <button class="act" id="strobe" aria-pressed="false">Strobe<small> hold</small></button>
-            <button class="act" id="black" aria-pressed="false">Blackout</button>
+            <button class="act act-flash" id="flash" aria-pressed="false">Flash<small> hold</small></button>
+            <button class="act act-flash" id="strobe" aria-pressed="false">Strobe<small> hold</small></button>
+            <button class="act act-blackout" id="black" aria-pressed="false">Blackout</button>
           </div>
         </div>
-        <div class="crow" id="fogrow" hidden><small>Fog</small>
+        <div class="bw-frame crow c-atmos" id="fogrow" hidden><small class="bw-frame-head">Fog</small>
           <div class="fogctl">
             <button class="act" id="fogarm" aria-pressed="false">Arm fog</button>
-            <button class="act" id="fognow" disabled>Fog now</button>
+            <button class="act act-flash" id="fognow" disabled>Fog now</button>
             <span class="note" id="fognote">Off. Arm it to get short bursts on drops.</span>
           </div>
         </div>
-        <div class="crow" id="hazerow" hidden><small>Haze</small>
+        <div class="bw-frame crow c-atmos" id="hazerow" hidden><small class="bw-frame-head">Haze</small>
           <div class="fogctl">
             <button class="act" id="hazeon" aria-pressed="false">Haze off</button>
-            <div class="fader"><label for="hazelvl" class="note">Level</label><input id="hazelvl" type="range" min="0" max="100" value="30"><span id="hazeval">30</span></div>
+            <div class="fader"><label for="hazelvl" class="note">Level</label><input id="hazelvl" class="bw-fader" type="range" min="0" max="100" value="30"><span id="hazeval">30</span></div>
             <span class="note" id="hazenote">Off. Switch on for a thin steady haze.</span>
           </div>
         </div>
-        <div class="crow" id="laserrow" hidden><small>Lasers</small>
+        <div class="bw-frame crow c-atmos" id="laserrow" hidden><small class="bw-frame-head">Lasers</small>
           <div class="fogctl">
             <button class="act" id="laserarm" aria-pressed="false">Arm lasers</button>
             <button class="act" id="laseroff" disabled>Disarm</button>
             <span class="note" id="lasernote">Off.</span>
           </div>
-          <div class="confirm" id="laserconfirm" hidden>
+          <div class="confirm bw-modal" id="laserconfirm" hidden>
+            <h3>Arm the lasers?</h3>
             <p>Lasers run their own sound show during drops once armed. Arm them only if every laser is mounted above head height and can't reach anyone's eyes, on the floor or a stage.</p>
-            <div class="row"><button class="act" id="laseryes">They're above head height. Arm</button><button class="act" id="laserno">Cancel</button></div>
+            <div class="row"><button class="act" id="laseryes">They're above head height. Arm</button><button class="btn" id="laserno">Cancel</button></div>
           </div>
         </div>
       </div>
@@ -254,10 +264,6 @@
   </details>
 </main>
 
-<div class="killbar" id="killbar">
-  <p id="killnote">Output live <kbd>Esc</kbd> kills</p>
-  <button class="kill" id="kill"><b>Kill</b><small>All output</small></button>
-</div>
 <script src="/web/fixture-icons.js"></script>
 <script src="/web/editor.js"></script>
 <script src="/web/app.js"></script>

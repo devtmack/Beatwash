@@ -305,9 +305,10 @@ maintainer's explicit approval in writing.
 
 ## Design system (mandatory for UI work)
 
-The UI is based on audiodestrukt/freedj-3000, a GPL-2.0 replica of a CDJ-3000 screen and
-faceplate. Use its measured values and visual approach, but **never copy its code**.
-Keep Beatwash's own name, logo and branding; never use Pioneer names or logos.
+The UI looks like QLC+ 5, the open-source lighting console (Apache-2.0). Use the values
+read from its QML (`UISettings.qml` and its widgets) and its unchanged icons
+(`web/icons/qlc/`), but **never copy its code**. Keep Beatwash's own name, logo and
+branding.
 
 - `DESIGN.md` and `web/tokens.css` define every color, font, size, spacing, border,
   radius and component state. Every page uses **only** those tokens and components
@@ -315,7 +316,7 @@ Keep Beatwash's own name, logo and branding; never use Pioneer names or logos.
   itself needs the maintainer's approval.
 - **Do not invent styles.** No new colors, gradients, glows, shadows, radii, or one-off
   button styles. If an element is missing from DESIGN.md, add it there first, matched to
-  a freedj reference, then use it.
+  the QLC+ widget that does the same job, then use it.
 - Check every UI change with screenshots at desktop and iPad sizes before merging.
 - Simpler is better. Each page shows what a DJ uses at a gig; settings they rarely touch
   (inputs, tablets, controllers, the channel map, custom fixture types, built-in effects,
@@ -323,8 +324,12 @@ Keep Beatwash's own name, logo and branding; never use Pioneer names or logos.
   disclosure. Kill, blackout, master, and fog and laser arming always stay in view.
   Open a disclosure by itself when it hides a problem (the channel map on an overlap,
   Live's "More settings" names an Off or Test pattern output in its summary).
-- Pages should read as a charcoal faceplate with a black screen inset, like freedj, not as
-  a web dashboard.
+- Pages should read as a QLC+ console, not as a web dashboard: show controls are Virtual
+  Console buttons that show state on their inner ring (lime on, orange armed, red
+  danger), grouped in VC frames; admin actions are flat GenericButtons; editors use
+  section headers. Text is Roboto Condensed in sentence case, never capitals.
+- Every page shares the app bar (`.bw-appbar`): brand, views, status and Kill as QLC+'s
+  Stop All. Load `web/widgets.js` on every page so faders show their fill.
 
 ## Licence (GPL-3.0-or-later)
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **New look.** Every page now looks like QLC+, the open-source lighting console: its
+  greys, Roboto Condensed type, its icons, Virtual Console buttons that show their state
+  on the ring, frames, faders and dialogs. Every page shares one app bar with the views
+  and Kill (QLC+'s Stop All), so Kill is in the same place everywhere. `DESIGN.md`
+  documents the new design system.
+
 ## 0.3.0
 
 The first public release. Beatwash is now free and open source under GPL-3.0-or-later.

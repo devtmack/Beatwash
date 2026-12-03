@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-body { margin: 0; padding: var(--bw-4); }
-main { max-width: 38rem; margin: auto; }
+body { margin: 0; }
+main { width: calc(100% - 2 * var(--bw-3)); max-width: 38rem; margin: var(--bw-3) auto var(--bw-6); }
 h1 { margin: 0; }
 .bw-panel { display: grid; gap: var(--bw-4); margin: var(--bw-2); }
 label { display: grid; gap: var(--bw-1); }

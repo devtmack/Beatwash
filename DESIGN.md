@@ -1,98 +1,160 @@
 # Beatwash design system
 
-Every page (Live, Patch, Effects, `/console`, and the 3D stage's chrome) is built
-**only** from `web/tokens.css`: its `--bw-*` tokens and `.bw-*` component classes. If you
-need something that isn't here, add it to `tokens.css` and this file first, matched to a
-freedj-3000 reference, then use it. Never invent a colour, gradient, glow, shadow,
-radius or one-off button.
+Beatwash looks like **QLC+ 5**, the open-source lighting console. Every page (Live, Stage,
+Patch, Effects, the setup wizard, `/cues`, `/outputs`, `/midi`, `/venues`, `/console` and
+the pairing page) is built **only** from `web/tokens.css`: its `--bw-*` tokens and `.bw-*`
+component classes. If you need something that isn't here, find the QLC+ widget that does
+the same job, add it to `tokens.css` and this file first with the value read from QLC+,
+then use it. Never invent a colour, gradient, glow, shadow, radius or one-off button.
 
-The live specimen, with every element in every state beside the freedj screen it was
-measured from, is the reference for review:
-https://claude.ai/artifact/JjS4QSVp5N1wXPXfYbeyYD
+The mockup Tyler approved, with every widget beside the QLC+ screen it copies, is the
+reference for review: https://claude.ai/artifact/XoWYLPnYZXjpP1ZeptZzga
 
 ## Source
 
-[audiodestrukt/freedj-3000](https://github.com/audiodestrukt/freedj-3000) (GPL-2.0).
-Values were measured from its **own touch skin**: the palette in
-`crates/app/src/screen.rs`, its key drawing (`fn key`), and the App Store screenshots in
-`ios/appstore/screenshots/`. Its CDJ-3000 replica (`cdj3000.rs`, `cdjface.rs`) was used
-only for the hot-cue pad shape, the "red legend at rest" kill idiom (SLIP), deck-screen
-waveform colours and the modal. No freedj code is copied, and Beatwash never uses
-Pioneer names, logos or the CDJ's screen layout.
+[QLC+](https://github.com/mcallegari/qlcplus) 5 (Apache-2.0, Massimo Callegari). Values are
+read from its QML: `qmlui/qml/UISettings.qml` (colours, sizes, fonts) and the widget files
+(`MenuBarEntry`, `IconButton`, `GenericButton`, `CustomTextEdit`, `CustomComboBox`,
+`CustomCheckBox`, `SectionBox`, `QLCPlusFader`, and the Virtual Console's `VCButtonItem`,
+`VCFrameItem`, `VCSliderItem`, `VCLabelItem`). QLC+ sizes in millimetres; at 96 dpi
+1 mm = 3.7795 px, which is where values like 37.8 px come from.
+
+**Values and unchanged icons only.** No QLC+ code or QML is copied. The icons in
+`web/icons/qlc/` are QLC+'s own SVGs, unchanged, under Apache-2.0 (`LICENSE.txt` and
+`NOTICE.txt` beside them). The few control glyphs QLC+ 5 draws with Font Awesome Free
+(check, combo chevron, section caret, the stop octagon) come from Font Awesome Free 7,
+CC BY 4.0 (`web/icons/fa/`). The face is Roboto Condensed, as QLC+ 5 sets, SIL OFL 1.1
+(`web/fonts/`). Beatwash keeps its own name and logo and isn't part of or endorsed by
+QLC+.
 
 ## Principles
 
-1. **Two surfaces.** The page is the unit's body (`--bw-body` #2b2e33). Everything you
-   operate sits on the black screen (`--bw-screen` #030406), in `.bw-screen` blocks.
-2. **Keys are solid.** A key is a filled face with 2 px corners: no borders (except the
-   secondary and input hairline), no gradients, no shadows, no glow.
-3. **Lit means filled.** State shows by filling the whole face with a lamp colour.
-   Saturated colour means state and nothing else.
-4. **One typeface.** Ubuntu Light (300), as egui draws freedj, in caps for legends and
-   captions, and as large light numerals for readouts.
-5. **4 px grid.** Keys in a row sit 4 px apart. Touch targets are at least 44 px; keys
-   are 56 px tall by default.
+1. **A console, not a web page.** Dark greys from #161616 to #8F8F8F, white text, one
+   blue (#0978FF) for checked, focused and selected. The page is the Virtual Console page
+   (#333).
+2. **Two kinds of button.** Show controls (looks, energy, speed, tap, flash, strobe,
+   blackout, fog, lasers) are VC buttons: a #585858 to #444 face with a 3 px inner ring.
+   Everything else (save, add, cancel, settings) is a GenericButton: flat #555 with a 2 px
+   #232323 edge that goes blue on hover.
+3. **State on the ring.** A VC button shows its state on its inner ring, never by filling
+   the face: #A0A0A0 at rest, #00FF00 on, orange armed, red danger. GenericButtons,
+   check boxes, list rows and tabs use the blue fill.
+4. **Frames and section headers.** Live groups controls in VC frames (2 px #6F6F6F edge,
+   a caption on a #666 to #000 strip; a **solo frame** has a red edge and caption, and
+   holds buttons of which only one is on). Editors (Patch, Effects, Stage's side panel,
+   the setup wizard, Cues) put content under #31456B section headers.
+5. **One typeface.** Roboto Condensed, regular and bold, in sentence case. No caps.
+6. **QLC+ sizes.** Toolbars and icon buttons 37.8 px, rows and fields 26.46 px, VC buttons
+   64.26 px. Kill is 44 px so it stays easy to hit on a touch screen.
 
 ## Tokens
 
+The QLC+ palette, named as in `UISettings.qml`:
+
 | Token | Value | Use |
 | --- | --- | --- |
-| `--bw-body` | #2b2e33 | Page background (the unit's body) |
-| `--bw-screen` | #030406 | The black screen behind controls, lists, the deck |
-| `--bw-bar` | #1a273d | Title bars on the screen |
-| `--bw-key` | #3a4658 | Key and pad face |
-| `--bw-key-lo` | #2a3340 | Panels, secondary keys, inputs, disabled keys |
-| `--bw-key-hi` | #55647a | Face while pressed |
-| `--bw-select` | #d8dce2 | Selected key of a mode pair (dark legend), fader cap |
-| `--bw-text` | #f6f7f8 | Legends, values; selected list row |
-| `--bw-dim` | #9aa3ae | Captions, secondary text |
-| `--bw-faint` | #4a525c | Hairlines, bracket ticks, secondary key edge |
-| `--bw-blue` | #2f7fe0 | On, selected, current view |
-| `--bw-orange` | #f08a1e | Armed (fog, lasers, MIDI learn), warnings, "drop in" |
-| `--bw-red` | #e02a2a | Danger: blackout on, kill, errors, overlaps |
-| `--bw-green` | #3cc850 | Live, connected, firing, active-item stripe |
-| `--bw-gold` | #f0b020 | The master source only |
-| `--bw-popup`, `-edge`, `-text` | #1a1a1a, #aaaaaa, #c8c8c8 | Modals |
-| `--bw-wave-blue`, `--bw-wave-orange` | #41a6f5, #ff7300 | Phrase timeline: builds, drops |
+| `--bw-bg-stronger` | #161616 | The 3D stage and XY pad field, the DMX preview |
+| `--bw-bg-strong` | #232323 | Inset areas: lists, the deck, tables, banners |
+| `--bw-bg-medium` | #333333 | The VC page, frames, labels, dialogs |
+| `--bw-bg-control` | #555555 | Text fields, combos, GenericButtons |
+| `--bw-bg-light` | #6F6F6F | Widget edges, icon buttons, hairlines |
+| `--bw-bg-lighter` | #8F8F8F | Split handles, "already patched" channels |
+| `--bw-fg-main`, `--bw-fg-medium`, `--bw-fg-light` | #FFF, #888, #AAA | Text, beat lamps at rest, captions |
+| `--bw-section`, `--bw-section-div` | #31456B, #22304A | Section headers and their underline |
+| `--bw-highlight`, `--bw-highlight-pressed` | #0978FF, #044089 | Checked, focused, selected; pressed GenericButton |
+| `--bw-hover` | #B6B6B6 | Icon button hover |
+| `--bw-selection` | #FFFF00 | Selected fixture (stage, channel map) |
+| `--bw-tb-top`, `--bw-tb-end` | #222, #111 | The app bar gradient |
+| `--bw-tb-hover-top`, `--bw-tb-hover-end` | #444, #171717 | Menu entry hover and current |
+| `--bw-tb-sel`, `--bw-tb-sel-sub` | #12B4FF, #FFFF00 | Current view underline; sub toolbar underline |
+| `--bw-vc-face`, `--bw-vc-face-hi` | #444, #585858 | VC button face |
+| `--bw-vc-edge`, `--bw-vc-ring` | #6F6F6F, #A0A0A0 | Frame and slider edge; VC button ring at rest |
+| `--bw-vc-on`, `--bw-vc-monitor`, `--bw-vc-flash` | #00FF00, #FFA500, #FF0000 | Ring on, armed, danger |
+| `--bw-frame-head-*`, `--bw-solo-head-*` | #666 to #000; #BC0A0A to #370303 | Frame and solo frame captions |
+| `--bw-fader-fill`, `--bw-fader-empty`, `--bw-fader-edge` | #38B0FF, #BDBEBF, #5C5C5C | Fader track and handle edge |
+| `--bw-fader-handle`, `--bw-gm-handle` (and `-on`) | grey or red, black centre line | Fader handle; grand master; pressed |
+| `--bw-fixture-odd`, `--bw-fixture-even` | #414B41, #42444B | Fixture rows (Simple Desk) |
 
-Type scale (`--bw-fs-*`): caption and sub 11, body 15, key 18, title 24, value 34, big
-56. Spacing: `--bw-1`..`--bw-6` = 4, 8, 12, 16, 24. Radius `--bw-radius` = 2 px. Key height
-`--bw-key-h` = 56 px. Stripe `--bw-stripe` = 5 px.
+Role tokens keep Beatwash's older names and point at the palette, so a page asks for a
+role, not a grey: `--bw-body` (#333 page), `--bw-screen` (#232323 inset), `--bw-bar`
+(section header), `--bw-key` (VC face), `--bw-key-lo` (#555 controls), `--bw-text`,
+`--bw-dim` (#AAA), `--bw-faint` (#6F6F6F hairlines), and the state colours `--bw-blue`
+(#0978FF), `--bw-green` (#00FF00), `--bw-orange` (#FFA500), `--bw-red` (#FF0000),
+`--bw-gold` (#FFFF00, the master source). The deck's phrase timeline uses
+`--bw-wave-blue` (#38B0FF) for builds and `--bw-wave-orange` for drops. The `--bw-cue-*`
+swatches are data (a look's colours), not chrome.
+
+Sizes: `--bw-icon` 37.8, `--bw-icon-md` 30.24, `--bw-row` 26.46, `--bw-item-md` 56.69,
+`--bw-vc-btn` (= `--bw-key-h`) 64.26 px; `--bw-radius` 3 px; `--bw-stripe` 2.65 px.
+Type (`--bw-fs-*`): body 17, caption 13.23, menu 11.9 bold, key and sub 10.2, title 22,
+value 34, big 56. Spacing `--bw-1`..`--bw-6`: 2, 5, 8, 12, 18.9 px. Glyphs
+(`--bw-glyph-chevron`, `-check`, `-caret`, `-stop`) are the Font Awesome icons inlined, so
+the pairing page draws them before a device is paired.
 
 ## Components
 
-| Class | What | States |
+| Class | QLC+ widget | States |
 | --- | --- | --- |
-| `.bw-key` | Every button, tab and toggle | default; pressed (`:active`/`.is-down`); on (`.is-on`, `aria-pressed`, `aria-current`, `aria-checked`) = blue; `.is-armed` = orange; `.is-danger` = red; `.is-live` = green; `.is-select` = light face, dark legend; `.is-blink` flashes; `:disabled`/`.is-off` = dim face, dim legend |
-| `.bw-key small` | Second legend line, drawn "– SUB" | |
-| `.bw-key.lo` | Secondary action (Cancel, Clear all) | dim face, hairline edge |
-| `.bw-key.small` | 44 px key for dense rows | |
-| `.bw-key.kill` | Kill | rest: dim face, red legend; engaged: `.is-danger.is-blink` |
-| `.bw-key.side.is-active` | Source picker | green stripe down the left edge |
-| `.bw-pad` + `.bar` | Looks, groups | name top-left, colour bar along the bottom; on = blue face |
-| `.bw-pill` (`.red`, `.orange`, `.blue`, `.green`) | Small solid tag (Hard, Fill, MT) | |
-| `.bw-tag` (`.red`, `.orange`) | Outlined tag on the screen | |
-| `.bw-titlebar` | Panel title on the screen | |
-| `.bw-caption`, `.bw-bracket` | Caption; caption with bracket ticks over a key group | |
-| `.bw-readout` (`.big`, `.panel`) | Caption + light numeral; `.dec` for the small decimal | |
-| `.bw-panel` (+ `h3` in blue) | Info panel | |
-| `.bw-list`, `.bw-table` | Rows on the screen | `.is-sel` / `aria-selected` = white row, dark text; `.is-bad` = red text |
-| `.bw-input`, `.bw-select` | Text, number and select fields | focus = 2 px blue inner edge |
-| `.bw-fader` | Range input: dark slot, light cap with a centre line | |
-| `.bw-meter` (`.orange`, `.red`, `.green`) + `<i style="width:…">` | Level, budget, cooldown | |
-| `.bw-banner` (`.red`, `.green`; orange by default) | Alerts | stripe on the left |
-| `.bw-modal` | Confirmations (laser arming) | |
-| `.bw-more` (`<details>` + `<summary>`) | "More" or "Advanced": settings a DJ rarely touches, closed by default | closed: blue ▸ and a body-size label in caps; open: ▾ |
-| `.bw-fixture` (`.bar`) + `.lamp` | Fixture on the stage view | |
+| `.bw-menubar` + `.bw-menu` (icon `img` and `span` label) | MainView toolbar, MenuBarEntry | hover and current (`aria-current="page"`, `.is-on`): lighter gradient; current adds a #12B4FF underline |
+| `.bw-appbar` with `.bw-brand`, `.bw-tabs`, `.bw-status`, `.bw-stopall` | The app bar every page shares, sticky | Stop All killed (`.on` or `.is-danger`): red, flashing (`.is-blink` or `.on`) |
+| `.bw-toolbar` | Sub toolbar (VC pages, Simple Desk) | current page: yellow underline |
+| `.bw-iconbtn` | IconButton | hover #B6B6B6, pressed #044089, `.is-on` blue |
+| `.bw-key` | VCButton | ring: rest grey; on (`.is-on`, `aria-pressed`, `aria-current`, `aria-checked`, `.is-live`, `:active`) lime; `.is-armed` orange; `.is-danger` red; `.is-blink` flashes; `.is-select` blue face; `:disabled` under a black veil |
+| `.bw-key.act-flash`, `.act-blackout`, `.kill` | VCButton action icons | QLC+'s flash, blackout and stop-all icon at the top right |
+| `.bw-key.lo` (`.small`) | GenericButton | hover blue, pressed #044089, on blue |
+| `.bw-pad` + `.bar` | VCButton holding a look or group | name top-left, colour bar along the bottom; on: lime ring |
+| `.bw-frame` (`.solo`) + `.bw-frame-head` | VCFrame, VCSoloFrame | |
+| `.bw-panel` (+ `h3`) | VCFrame used as a panel | |
+| `.bw-titlebar`, `.bw-section`, `.bw-more` (`<details>`) | SectionBox | `.bw-more` closed: caret points right |
+| `.bw-caption`, `.bw-bracket` | Caption; caption with a hairline after it | |
+| `.bw-readout` (`.big`, `.panel`) | VCLabel | `.panel` is the bordered label box |
+| `.bw-vlabel` | VCLabel | |
+| `.bw-pill` (`.red`, `.orange`, `.green`) | Badge | |
+| `.bw-tag` (`.red`, `.orange`) | Outlined tag | |
+| `.bw-list`, `.bw-table` | ListView, Simple Desk rows | selected row blue; fixture rows alternate |
+| `.bw-input`, `.bw-select` (and bare fields inside `.bw`) | CustomTextEdit, CustomComboBox | focus: blue edge |
+| `.bw-check` (and bare check boxes inside `.bw`) | CustomCheckBox | ticked: lime check |
+| `.bw-fader` (and bare range inputs inside `.bw`) | CustomSlider | blue fill to the value |
+| `.bw-fader.v` (`.gm`) inside `.bw-vslider` | QLCPlusFader in a VCSlider | grey handle, red when held; `.gm` red grand-master handle |
+| `.bw-meter` (`.orange`, `.red`, `.green`) | Level bar | |
+| `.bw-banner` (`.red`, `.green`, `.blue`; orange by default) | Message box | 2 px coloured edge |
+| `.bw-modal` (+ `h3`) | Popup dialog | section header title |
+| `.bw-fixture` (`.bar`) + `.lamp` | 2D view fixture | |
+| `.bw-strip` (`.even`, `.is-override`) | Simple Desk channel strip | |
+
+`web/widgets.js` keeps each range input's fill (`--p`) in step with its value, since CSS
+can't read it. Every page loads it in the head, before its own scripts.
 
 ## Rules of use
 
-- Current view tab, selected look, selected energy and speed: `.is-on` (blue).
-- Arming fog or lasers, MIDI learn waiting: `.is-armed` (orange). Fog firing: `.is-live`.
-- Blackout on: `.is-danger`. Kill engaged: `.kill.is-danger.is-blink`, plus a red banner.
-- Flash and strobe while held: `.is-on`.
-- A newer Beatwash: `.bw-banner.green` under the Live alert, with a `.confirm` before it stops a live show.
-- An agent holding the lights (`/api/agent`): `.bw-banner` (orange) under the Live alert, saying who and what it last did, with a key to give the lights back.
-- Disabled means "not available now", never "off": an off toggle is a default key.
-- Anything a typical DJ won't touch during setup or a set goes behind a `.bw-more`. Kill, blackout, master, and fog and laser arming always stay in view.
-- Copy on keys is short and in caps via CSS; write it in sentence case in the HTML.
+- The current view is the menu entry with `aria-current="page"`. Selected look, energy
+  and speed: the VC button's ring goes lime. Looks, energy and speed sit in solo frames.
+- Arming fog or lasers, MIDI learn waiting: `.is-armed` (orange ring). Fog firing: lime.
+- Blackout on: red ring. Kill engaged: the app bar's Stop All goes red and flashes, plus a
+  red banner where the page has one.
+- Flash and strobe while held: lime ring.
+- Master is a vertical grand-master fader (`.bw-fader.v.gm`) in its own frame.
+- A newer Beatwash: `.bw-banner.green` under the Live alert, with a confirmation before it
+  stops a live show. An agent holding the lights (`/api/agent`): an orange `.bw-banner`.
+- Disabled means "not available now", never "off": an off toggle is a button at rest.
+- Anything a typical DJ won't touch during setup or a set goes behind a `.bw-more`. Kill,
+  blackout, master, and fog and laser arming always stay in view.
+- Write copy in sentence case. Nothing is set in capitals by CSS.
+
+## Where Beatwash has no QLC+ equivalent
+
+These use the nearest QLC+ pattern:
+
+- **Kill** is QLC+'s Stop All: the red octagon in the app bar, on every page.
+- **Tap tempo** is a VC button with the flash icon (QLC+'s own tap is part of its speed
+  dial).
+- **Laser confirmation** is a popup dialog.
+- **The deck** (track, phrase timeline, beat, drop countdown) is a VC frame of labels with
+  QLC+'s beat indicator lamps; the timeline colours come from the fader blue and the
+  monitor orange.
+- **The 3D stage** draws on black like QLC+'s 3D view, with the view buttons on a sub
+  toolbar and the fixture's settings under section headers; the picked fixture is marked
+  in QLC+'s selection yellow.
+- **The setup wizard** is laid out as a QLC+ dialog: a section header, the steps, the body,
+  then GenericButtons.
+- **Alerts** are message boxes: `.bw-banner` with a coloured edge.

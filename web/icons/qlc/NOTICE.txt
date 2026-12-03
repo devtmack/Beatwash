@@ -1,0 +1,10 @@
+QLC+ icons
+
+The SVG files in this folder are copied unchanged from QLC+ (Q Light Controller Plus),
+https://github.com/mcallegari/qlcplus, resources/icons/svg/.
+
+Copyright (c) Massimo Callegari and the QLC+ contributors.
+Licensed under the Apache License, Version 2.0 (LICENSE.txt in this folder).
+
+Beatwash uses them as the icons of its QLC+-style interface. Beatwash is not part of,
+or endorsed by, the QLC+ project.

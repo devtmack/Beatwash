@@ -221,7 +221,7 @@ def test_page_is_installable(tmp_path):
     html = c.get("/").text
     assert 'rel="manifest"' in html and "apple-touch-icon" in html
     assert "fonts.googleapis" not in html                  # works with no internet at the venue
-    assert c.get("/web/fonts/ubuntu-300.woff2").status_code == 200
+    assert c.get("/web/fonts/roboto-condensed-400.woff2").status_code == 200
 
 
 def test_qr_code():

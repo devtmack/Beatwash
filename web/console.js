@@ -377,7 +377,7 @@
     return Math.floor(s / 60) + ":" + ("0" + (s % 60)).slice(-2);
   }
   var phrKey = "";
-  var SECTION_SHADE = {build: "var(--bw-wave-blue)", drop: "var(--bw-wave-orange)", groove: "var(--bw-key)", intro: "var(--bw-key-lo)", outro: "var(--bw-key-lo)", break: "var(--bw-faint)"};
+  var SECTION_SHADE = {build: "var(--bw-wave-blue)", drop: "var(--bw-wave-orange)", groove: "var(--bw-bg-lighter)", intro: "var(--bw-bg-light)", outro: "var(--bw-bg-light)", break: "var(--bw-bg-control)"};
   // GO keys for the first four cue playbacks that have cues (set them up on /cues)
   var pbKey = "";
   function renderPlaybacks(list) {
@@ -518,7 +518,7 @@
       Array.prototype.slice.call(box.querySelectorAll("span")).forEach(function (s) { s.remove(); });
       var total = ph.length ? ph[ph.length - 1][1] + ph[ph.length - 1][2] - ph[0][1] : 0;
       ph.forEach(function (p) {
-        var s = el("span"); s.style.flex = "0 0 " + (p[2] / total * 100) + "%"; s.style.background = SECTION_SHADE[p[0]] || "var(--bw-key-lo)";
+        var s = el("span"); s.style.flex = "0 0 " + (p[2] / total * 100) + "%"; s.style.background = SECTION_SHADE[p[0]] || "var(--bw-bg-light)";
         box.insertBefore(s, head);
       });
     }

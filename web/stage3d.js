@@ -170,7 +170,7 @@ function init() {
   renderer.toneMappingExposure = 1.05;
   ui.canvasBox.appendChild(renderer.domElement);
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x030406);     // --bw-screen
+  scene.background = new THREE.Color(0x030406);     // near black, as QLC+'s 3D view
   scene.fog = new THREE.FogExp2(0x030406, 0.028);
   pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -187,10 +187,8 @@ function init() {
   beamFX.init();
   fogFX.init();
   new ResizeObserver(resize).observe(ui.canvasBox);
-  // Fit the view between the header and the fixed kill bar, whatever their heights.
-  const killbar = document.querySelector(".killbar");
+  // Fit the view under the app bar (which holds Kill), whatever its height.
   const fit = new ResizeObserver(fitToWindow);
-  if (killbar) fit.observe(killbar);
   fit.observe(document.querySelector("header") || document.body);
   window.addEventListener("resize", fitToWindow);
   fitToWindow();
@@ -205,12 +203,9 @@ function init() {
 
 function fitToWindow() {
   if (host) return;              // a borrowed stage keeps the height its host view gives it
-  const killbar = document.querySelector(".killbar");
-  const kh = killbar ? killbar.getBoundingClientRect().height : 0;
-  document.documentElement.style.setProperty("--killbar-h", Math.ceil(kh) + "px");
   if (!ui || !ui.sec.offsetParent) return;
   const top = ui.sec.getBoundingClientRect().top + window.scrollY;
-  ui.sec.style.setProperty("--s3-h", Math.max(420, Math.floor(window.innerHeight - top - kh)) + "px");
+  ui.sec.style.setProperty("--s3-h", Math.max(420, Math.floor(window.innerHeight - top - 8)) + "px");
 }
 
 function resize() {
@@ -1824,16 +1819,17 @@ function replaceFixture(fx) {
 }
 
 // The picked fixture is marked in the room: a ring on the floor under it and a dashed
-// drop line up to it, in the interface's "selected" blue (--bw-blue).
+// drop line up to it, in QLC+'s selection yellow (--bw-selection), as its 2D and 3D views
+// mark picked fixtures.
 function updateMarker() {
   const fx = byId[dragging ? dragging.fid : selected];
   if (!fx) { if (marker) marker.visible = false; return; }
   if (!marker) {
     marker = new THREE.Group();
     const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 1, 0)]);
-    const line = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({color: 0x2f7fe0, dashSize: 0.08, gapSize: 0.06, toneMapped: false}));
+    const line = new THREE.Line(lineGeo, new THREE.LineDashedMaterial({color: 0xffff00, dashSize: 0.08, gapSize: 0.06, toneMapped: false}));
     line.computeLineDistances();
-    const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48), new THREE.MeshBasicMaterial({color: 0x2f7fe0, toneMapped: false}));
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 48), new THREE.MeshBasicMaterial({color: 0xffff00, toneMapped: false}));
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.012;
     marker.add(line, ring);
     scene.add(marker);

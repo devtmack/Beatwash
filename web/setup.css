@@ -1,15 +1,17 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Setup wizard (#setup): layout only. Every colour, face and type style comes from
-   tokens.css (see DESIGN.md); the channel map reuses the Patch view's .uni grid. */
+   tokens.css (see DESIGN.md). Laid out as a QLC+ wizard dialog: a section header, the
+   steps as a page bar, the body, then GenericButtons. The channel map is QLC+'s DMX
+   address tool: new fixtures yellow, the second new one green, patched ones grey. */
 #v-setup{display:block}
 #v-setup[hidden]{display:none}
-.sw{display:grid;gap:var(--bw-3);padding-bottom:var(--bw-4);border-radius:var(--bw-radius)}
+.sw{display:grid;gap:var(--bw-3);padding-bottom:var(--bw-4)}
 .sw-top{display:flex;align-items:center;gap:var(--bw-2);background:var(--bw-bar);padding-right:var(--bw-2)}
 .sw-top h1{flex:1;margin:0}
 .sw-steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--bw-1);list-style:none;margin:0;padding:0 var(--bw-4)}
 .sw-steps .bw-key{width:100%}
 .sw-head{padding:0 var(--bw-4)}
-.sw-head h2{margin:0 0 var(--bw-1);font:300 var(--bw-fs-title)/1.2 var(--bw-font)}
+.sw-head h2{margin:0 0 var(--bw-1);font:400 var(--bw-fs-title)/1.2 var(--bw-font)}
 .sw-head p{margin:0;max-width:60em}
 .sw>.bw-banner{margin:0 var(--bw-4)}
 .sw-body{display:grid;gap:var(--bw-3);padding:0 var(--bw-4);align-content:start;min-height:280px}
@@ -36,9 +38,9 @@
 .sw-map{display:grid;gap:var(--bw-2)}
 .sw-map .bw-caption{margin:0}
 .sw-uni{padding:0}
-.sw-uni i.is-new{background:var(--bw-key-hi)}
-.sw-uni i.is-new2{background:var(--bw-key)}
-.sw-uni i.is-old{background:var(--bw-faint)}
+.sw-uni i.is-new{background:var(--bw-selection)}
+.sw-uni i.is-new2{background:var(--bw-drop-area)}
+.sw-uni i.is-old{background:var(--bw-bg-lighter)}
 .sw-uni i.is-clash{background:var(--bw-red)}
 .sw-map .legend{padding:0}
 .sw-stage{min-width:0}

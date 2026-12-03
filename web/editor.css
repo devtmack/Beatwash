@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Effect editor ("Your effects" on the Effects tab): layout only. Every colour, face and
-   type style comes from tokens.css (see DESIGN.md). */
-.fxe{display:grid;gap:var(--bw-3);padding-bottom:var(--bw-4);margin-bottom:var(--bw-4);border-radius:var(--bw-radius)}
+   type style comes from tokens.css (see DESIGN.md). Laid out as QLC+'s function editor:
+   the function list on the left, the editor's section headers and fields on the right. */
+.fxe{display:grid;gap:var(--bw-3);padding-bottom:var(--bw-4);margin-bottom:var(--bw-4)}
 .fxe[hidden]{display:none}
 .fxe-top{display:flex;align-items:center;flex-wrap:wrap;gap:var(--bw-1);background:var(--bw-bar);padding-right:var(--bw-2)}
 .fxe-top h2{flex:1;margin:0}

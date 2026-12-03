@@ -3,20 +3,29 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#2b2e33">
+  <meta name="theme-color" content="#222222">
   <title>Cues · Beatwash</title>
-  <link rel="preload" href="/web/fonts/ubuntu-300.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/web/fonts/roboto-condensed-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="/web/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/web/tokens.css">
+  <script src="/web/widgets.js"></script>
   <link rel="stylesheet" href="/web/cues.css">
   <script src="/web/cues.js" defer></script>
 </head>
 <body class="bw">
-  <header class="c-top">
-    <a class="bw-key lo" href="/">Back to Live</a>
-    <p class="bw-caption" id="c-summary">Manual cues</p>
+  <header class="bw-menubar bw-appbar">
+    <span class="bw-brand"><img src="/web/icon.svg" alt="Beatwash" width="32" height="32"></span>
+    <nav class="bw-tabs" aria-label="Views">
+      <a class="bw-menu" href="/#live"><img src="/web/icons/qlc/virtualconsole.svg" alt=""><span>Live</span></a>
+      <a class="bw-menu" href="/#stage"><img src="/web/icons/qlc/3dview.svg" alt=""><span>Stage</span></a>
+      <a class="bw-menu" href="/#patch"><img src="/web/icons/qlc/editor.svg" alt=""><span>Patch</span></a>
+      <a class="bw-menu" href="/#effects"><img src="/web/icons/qlc/functions.svg" alt=""><span>Effects</span></a>
+      <a class="bw-menu" href="/cues" aria-current="page"><img src="/web/icons/qlc/cuelist.svg" alt=""><span>Cues</span></a>
+      <a class="bw-menu" href="/outputs"><img src="/web/icons/qlc/inputoutput.svg" alt=""><span>Outputs</span></a>
+    </nav>
+    <p class="bw-status" id="c-summary">Manual cues</p>
     <button class="bw-key lo" id="c-release-all" type="button">Release all</button>
-    <button id="c-kill" class="bw-key kill" type="button"><b>Kill</b><small>All output</small></button>
+    <button id="c-kill" class="bw-stopall" type="button"><b>Kill</b><small>All output</small></button>
   </header>
 
   <main class="bw-screen c-main">
