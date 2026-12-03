@@ -253,3 +253,21 @@ def test_bringup_checklist_matches_the_steps_the_check_prints():
     rows = re.findall(r"^\| *(\d+) *\| *([^|]+?) *\|", md, flags=re.M)
     assert [(int(n), title) for n, title in rows] == [(i, t) for i, (_, t) in enumerate(check.STEPS, start=1)]
     assert len(md.splitlines()) < 90                 # one page
+
+
+def test_a_flickering_program_channel_is_swept_until_it_holds_still():
+    show = Show(Patch.load(RIG), ProfileLibrary(), [])
+    src = check.Manual()
+    show.set_source(src)
+    found = check.program_channels(show)
+    key, tries, fixtures = found["shehds-par-7x18-rgbwauv"]
+    assert key == "Program" and tries[:3] == [0, 1, 5] and 251 not in tries and len(fixtures) == 4
+    assert found["endyshow-bar-9x4-rgbw"][1][0] == 0
+    rep = check.Report()
+    # PARs flicker; steady at 0? no; at 1? no; at 5? yes. Bars don't flicker.
+    ask, asked = scripted(["y", "n", "n", "y", "n"])
+    check.find_program_value(rep, show, src, ask, pause=0)
+    show.compute(now=1.0)
+    assert show.frames[1][8] == 5, "PAR 1's channel 9 carries the value being tried"
+    assert "steady at 5: set the profile's Program defaultValue to 5" in rep.text()
+    assert not rep.problems

@@ -115,5 +115,7 @@ Checking a real rig one fixture at a time, steady white:
 5. If something flickers, read `notes` first (identify, program channels, curves), then
    the fixture's channel values over a few `status` calls: if the values hold still while
    the light flickers, the fixture itself is doing it (its program channel, a DMX mode on
-   the fixture, or the cable).
+   the fixture, or the cable). Agents can't write program channels; the hardware check
+   (`check_hardware.bat --only lights`, with the app closed) finds a steady value with the
+   person watching.
 6. `release` when done, and say so to the person.
