@@ -342,7 +342,7 @@
         map.appendChild(grid);
       });
       var lg = el("div", {"class": "legend"});
-      [["New fixtures", "var(--bw-key-hi)"], ["Already in the rig", "var(--bw-faint)"], ["Overlap", "var(--bw-red)"]].forEach(function (x) {
+      [["New fixtures", "var(--bw-selection)"], ["Already in the rig", "var(--bw-bg-lighter)"], ["Overlap", "var(--bw-red)"]].forEach(function (x) {
         var s = el("span", null, x[0]); s.style.setProperty("--c", x[1]); lg.appendChild(s);
       });
       map.appendChild(lg);

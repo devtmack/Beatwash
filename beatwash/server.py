@@ -34,20 +34,17 @@ PAIR_PAGE = """<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>Pair with Beatwash</title>
 <link rel="stylesheet" href="/web/tokens.css"><link rel="icon" href="/web/icon.svg">
 <style>
-body{margin:0;padding:var(--bw-6) var(--bw-4)}main{max-width:30em}
-h1{font-weight:300;font-size:var(--bw-fs-title);margin:0 0 var(--bw-3)}p{color:var(--bw-dim);margin:0 0 var(--bw-4)}
-form{display:flex;gap:var(--bw-2);flex-wrap:wrap}
-input{font:300 28px/1 var(--bw-font);letter-spacing:.3em;width:7.5em;min-height:var(--bw-key-h);padding:0 var(--bw-3);
-border-radius:var(--bw-radius);border:1px solid var(--bw-faint);background:var(--bw-key-lo);color:var(--bw-text)}
-button{font:300 var(--bw-fs-key)/1 var(--bw-font);text-transform:uppercase;min-height:var(--bw-key-h);padding:0 var(--bw-4);
-border-radius:var(--bw-radius);border:0;background:var(--bw-blue);color:var(--bw-text)}
-#msg{min-height:1.5em;margin-top:var(--bw-3)}#msg.err{color:var(--bw-red)}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:var(--bw-4)}main{max-width:32em;width:100%}
+.bw-modal p{margin:0;color:var(--bw-dim)}
+form{display:flex;gap:var(--bw-1);flex-wrap:wrap}
+#pin{font-size:var(--bw-fs-title);letter-spacing:.3em;width:7.5em;min-height:var(--bw-icon)}
+#msg{min-height:1.5em}#msg.err{color:var(--bw-red)}
 </style>
-<body class="bw"><main><h1>Pair this device with Beatwash</h1>
+<body class="bw"><main class="bw-modal"><h3>Pair this device with Beatwash</h3>
 <p>On the laptop running Beatwash, open Live, then More settings, Tablets and phones, and press <b>Pair a device</b>.
 Then scan the code with this device's camera, or type the 6-digit PIN here.</p>
-<form id="f"><input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"
- placeholder="PIN" aria-label="6-digit PIN" required><button>Pair</button></form>
+<form id="f"><input class="bw-input" id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"
+ placeholder="PIN" aria-label="6-digit PIN" required><button class="bw-key lo">Pair</button></form>
 <p id="msg" role="status"></p></main>
 <script>
 (function () {
