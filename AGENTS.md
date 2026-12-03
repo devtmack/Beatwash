@@ -439,6 +439,10 @@ architecture map:
 
 Still to verify on real hardware:
 
+- SHEHDS PAR channel 9 (Program): the printed chart has no "off" value (0-250 Auto, 251-255
+  Sound), so 0 may run a built-in program and cause flicker. The hardware check's
+  program-channel step finds a steady value; put it in the profile as `defaultValue`.
+
 - With the cable: run the hardware check (`HARDWARE_BRINGUP.md`) and verify DMX timing on the real
   SHRS09B (the laptop-side timing it prints, ideally against a DMX tester), fixture channel maps, and the XDJ-XZ link (hello packets, PSSI phrase mask,
   PWV3 waveform calibration). Fix whatever that turns up.

@@ -42,6 +42,10 @@ The check prints a **Next:** line under a failure. The usual ones:
 - **Wrong COM port:** run it again without `--port`, or with the port it names.
 - **Timing:** the numbers are measured on the laptop. If the lights flicker but the timing
   passes, try another USB port, then note it in the report.
+- **Lights flicker or change on their own at steady white:** the check then tries values on
+  each fixture type's program channel (the SHEHDS PAR's channel 9 is printed as "0-250 Auto
+  Mode", with no "off" value) and asks when it holds still. The report names the value; it
+  goes in that profile as the channel's `defaultValue`.
 - **A light at the wrong place or colour:** check its address and channel mode against the
   printed list, then note what you saw. Wrong channel maps are fixed in the profiles.
 - **XDJ-XZ not heard:** check the cable and that Windows Firewall allows Python on private

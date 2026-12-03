@@ -209,8 +209,11 @@ def check_fixtures(rep: Report, show: Show, src: Manual, ask: Ask, pause: float 
     rep.say("== Strobe and program channels ==")
     all_(LightState(intensity=1.0, color=(1, 1, 1)))
     time.sleep(pause)
-    rep.result("Steady with strobe channel at 0", yes(ask, "Are all lights steady white (no flicker, no built-in program running)?"),
+    steady = yes(ask, "Are all lights steady white (no flicker, no built-in program running)?")
+    rep.result("Steady with strobe channel at 0", steady,
                "the profiles assume 0 means strobe open and no program", step="looks")
+    if steady is False:
+        find_program_value(rep, show, src, ask, pause)
     all_(LightState(intensity=1.0, color=(1, 1, 1), strobe_hz=4.0))
     time.sleep(pause)
     rep.result("Fixture strobe works", yes(ask, "Are they flashing now (about 4 times a second)?"),
@@ -228,6 +231,55 @@ def check_fixtures(rep: Report, show: Show, src: Manual, ask: Ask, pause: float 
     src.now = {}
     time.sleep(pause)
     rep.result("Fully dark", yes(ask, "Is every light completely off, including any dim glow?"), step="looks")
+
+
+# Values tried on a program channel that flickers at its default. Printed charts often call the
+# whole low range "Auto" when the bottom of it really leaves the light under DMX control.
+PROGRAM_TRIES = (0, 1, 5, 10, 20, 50, 100, 150, 200, 250)
+
+
+def program_channels(show: Show) -> Dict[str, tuple]:
+    """Profile key -> (channel key, candidate values, fixtures) for each profile in the
+    rig with a program channel. Sound-mode ranges are left out of the candidates."""
+    found: Dict[str, tuple] = {}
+    for f in show.patch.ordered():
+        try:
+            mode = show.library.get(f.profile).mode(f.mode)
+        except KeyError:
+            continue
+        ch = next((c for c in mode.channels if c.role == "program"), None)
+        if ch is None:
+            continue
+        if f.profile not in found:
+            sound = [r for r in ch.ranges if "sound" in f"{r.detail} {r.comment}".lower()]
+            tries = [v for v in (ch.default, *PROGRAM_TRIES) if not any(r.lo <= v <= r.hi for r in sound)]
+            found[f.profile] = (ch.key, list(dict.fromkeys(tries)), [])
+        found[f.profile][2].append(f)
+    return found
+
+
+def find_program_value(rep: Report, show: Show, src: Manual, ask: Ask, pause: float = 1.5) -> None:
+    """Something wasn't steady: for each fixture type with a program channel, try values on it
+    (steady white, everything else dark) until the person sees it hold still."""
+    rep.say("")
+    rep.say("== Program channel ==")
+    for profile, (key, tries, fixtures) in program_channels(show).items():
+        names = ", ".join(f.name for f in fixtures)
+        if not yes(ask, f"Did {names} flicker or change on their own?"):
+            continue
+        found = None
+        for v in tries:
+            src.now = {f.id: LightState(intensity=1.0, color=(1, 1, 1), extra={key: v / 255}) for f in fixtures}
+            time.sleep(pause * 2)
+            ok = yes(ask, f"{key} at {v}: are {names} steady white now?")
+            if ok is None:
+                break
+            if ok:
+                found = v
+                break
+        rep.result(f"{names}: {key} value for plain DMX control", found is not None,
+                   f"steady at {found}: set the profile's {key} defaultValue to {found} ({profile})"
+                   if found is not None else f"none of {tries} held steady ({profile})", step="looks")
 
 
 def check_replug(rep: Report, out: OpenDmxOutput, show: Show, src: Manual, ask: Ask) -> None:
