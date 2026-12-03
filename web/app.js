@@ -286,6 +286,7 @@
         lastFrames[u] = arr;
       });
       renderStatus(msg);
+      renderAgent(msg.agent);
       renderLive(msg.source);
       if (msg.source.music_sources && msg.source.music_sources.rekordbox) renderRekordbox(msg.source.music_sources.rekordbox);
       if (msg.midi) renderMidiLive(msg.midi);
@@ -1196,6 +1197,22 @@
         load(r); return r;
       });
     }
+  };
+
+  // ------------------------------------------------------------------ agent hold (beatwash/agent.py)
+  // An AI agent or script driving the lights through /api/agent: say so, say what it last
+  // did, and let the DJ hand the lights back with one press.
+  function renderAgent(a) {
+    var on = !!(a && a.holding);
+    $("agent").hidden = !on;
+    if (!on) return;
+    var mins = Math.max(1, Math.round(a.expires_in_s / 60));
+    $("agent-t").textContent = (a.agent || "An AI agent") + " is controlling the lights. The music show is paused.";
+    $("agent-d").textContent = (a.last ? "Last: " + a.last + ". " : "") +
+      "Lights it hasn't set stay dark. It hands back by itself after " + mins + " min without a command.";
+  }
+  $("agent-release").onclick = function () {
+    api("POST", "/api/agent", {do: "release", agent: "Live page"});
   };
 
   // ------------------------------------------------------------------ updates (beatwash/updater.py)

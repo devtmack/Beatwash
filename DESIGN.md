@@ -92,6 +92,7 @@ Type scale (`--bw-fs-*`): caption and sub 11, body 15, key 18, title 24, value 3
 - Blackout on: `.is-danger`. Kill engaged: `.kill.is-danger.is-blink`, plus a red banner.
 - Flash and strobe while held: `.is-on`.
 - A newer Beatwash: `.bw-banner.green` under the Live alert, with a `.confirm` before it stops a live show.
+- An agent holding the lights (`/api/agent`): `.bw-banner` (orange) under the Live alert, saying who and what it last did, with a key to give the lights back.
 - Disabled means "not available now", never "off": an off toggle is a default key.
 - Anything a typical DJ won't touch during setup or a set goes behind a `.bw-more`. Kill, blackout, master, and fog and laser arming always stay in view.
 - Copy on keys is short and in caps via CSS; write it in sentence case in the HTML.

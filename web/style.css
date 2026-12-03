@@ -189,7 +189,7 @@ label.f select,label.f input{text-transform:none;font-size:16px;color:var(--bw-t
 .alert.calm::before{background:var(--bw-blue)}
 .alert b{font-weight:400}
 .alert span{color:var(--bw-dim);overflow-wrap:anywhere}
-#update .row{gap:var(--bw-1);margin-top:var(--bw-2)}
+#update .row,#agent .row{gap:var(--bw-1);margin-top:var(--bw-2)}
 .warnbox{margin:0;padding:8px 10px 8px 15px;background:var(--bw-key-lo);border-radius:var(--bw-radius);position:relative;font-size:14px}
 .warnbox::before{content:"";position:absolute;left:0;top:0;bottom:0;width:var(--bw-stripe);background:var(--bw-orange)}
 
@@ -293,7 +293,7 @@ tr.bad td{color:var(--bw-red)}
 }
 @media (max-width:1099px){
   #v-live > .cols{display:contents}
-  #v-live > .alert,#v-live > #update{order:0} #v-live > .deck{order:1} #v-live > .cols > [aria-label="Direction"]{order:2}
+  #v-live > .alert,#v-live > #update,#v-live > #agent{order:0} #v-live > .deck{order:1} #v-live > .cols > [aria-label="Direction"]{order:2}
   #v-live > [aria-label="Stage"]{order:3} #v-live > .cols > [aria-label="Engine"]{order:4} #v-live > section:not(.deck):not([aria-label="Stage"]){order:5}
   #v-live > .bw-more{order:6}
   .info{grid-template-columns:auto auto minmax(0,1fr) auto auto;grid-template-areas:"sec bar drop key bpm" "beat beat drop key bpm"}
