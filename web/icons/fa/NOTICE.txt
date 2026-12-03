@@ -1,0 +1,10 @@
+Font Awesome Free icons
+
+The SVG files in this folder are Font Awesome Free 7 icons by Fonticons, Inc.,
+https://fontawesome.com, copied unchanged (each file keeps its own licence comment).
+Icons: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Font Awesome Free licence: https://fontawesome.com/license/free
+
+web/tokens.css also draws four of them (check, chevron-down, caret-down and octagon)
+as inline SVG data, unchanged apart from the fill colour.
+QLC+ 5 draws its own controls with the same icons.
